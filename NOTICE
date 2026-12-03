@@ -1,0 +1,10 @@
+kirizuku
+Copyright (C) 2026 kasimeka
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public
+License as published by the Free Software Foundation, version 3 (LICENSE).
+
+kirizuku is a hard fork of Shizuku-Next (https://github.com/rushiranpise/Shizuku-Next), itself derived from Shizuku
+(https://github.com/RikkaApps/Shizuku), which were published under the Apache License 2.0 (LICENSES/Apache-2.0.txt).
+Their copyright notices are kept as they are; the combined work is distributed under the GNU General Public License
+version 3.
