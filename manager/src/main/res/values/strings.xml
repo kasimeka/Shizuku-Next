@@ -32,6 +32,7 @@
     <string name="diagnostics_wireless_debugging">Wireless debugging</string>
     <string name="diagnostics_adb_port">ADB port</string>
     <string name="diagnostics_wifi">Wi-Fi</string>
+    <string name="diagnostics_local_ip">Local IP</string>
     <string name="diagnostics_local_network">Local network</string>
     <string name="diagnostics_battery">Battery optimization</string>
     <string name="diagnostics_app">App</string>

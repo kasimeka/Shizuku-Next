@@ -1,7 +1,10 @@
 package moe.shizuku.manager.ui.screen
 
 import android.content.Context
+import android.net.ConnectivityManager
 import android.os.Build
+import java.net.Inet4Address
+import java.net.NetworkInterface
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -146,6 +149,10 @@ internal fun buildDiagnostics(
                     else R.string.diagnostics_not_connected
                 )
         )
+        appendLine(
+            "${context.getString(R.string.diagnostics_local_ip)}: " +
+                (currentLocalIp(context) ?: context.getString(R.string.diagnostics_unavailable))
+        )
         appendLine("${context.getString(R.string.diagnostics_local_network)}: $localNetwork")
         appendLine(
             "${context.getString(R.string.diagnostics_battery)}: " +
@@ -203,6 +210,26 @@ internal fun transportLabel(context: Context, uid: Int): String = when {
     }
 
     else -> context.getString(R.string.transport_adb)
+}
+
+/** Returns the device's current non-loopback IPv4 address (preferring the active network). */
+private fun currentLocalIp(context: Context): String? {
+    runCatching {
+        val cm = context.getSystemService(ConnectivityManager::class.java)
+        val linkProps = cm?.getLinkProperties(cm.activeNetwork)
+        linkProps?.linkAddresses
+            ?.map { it.address }
+            ?.firstOrNull { it is Inet4Address && !it.isLoopbackAddress && !it.isLinkLocalAddress }
+            ?.hostAddress
+            ?.let { return it }
+    }
+    return runCatching {
+        NetworkInterface.getNetworkInterfaces()?.asSequence()
+            ?.filter { it.isUp && !it.isLoopback }
+            ?.flatMap { it.inetAddresses.asSequence() }
+            ?.firstOrNull { it is Inet4Address && !it.isLoopbackAddress && !it.isLinkLocalAddress }
+            ?.hostAddress
+    }.getOrNull()
 }
 
 /** True when the running server is one this app started over adb. */
