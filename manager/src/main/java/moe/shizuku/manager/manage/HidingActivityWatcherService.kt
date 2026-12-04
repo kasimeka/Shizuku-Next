@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.os.Binder
+import android.os.Build
 import android.os.IBinder
 import android.os.Parcel
 import androidx.annotation.Keep
@@ -117,7 +118,8 @@ class HidingActivityWatcherService() : IHidingActivityWatcher.Stub() {
     }
 
     private fun setActivityController(controller: Any?): Boolean = runCatching {
-        HiddenApiBypass.addHiddenApiExemptions("Landroid/app/")
+        // Hidden API restrictions, and the bypass, start at Android 9.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) HiddenApiBypass.addHiddenApiExemptions("Landroid/app/")
         val am = ActivityManager::class.java.getMethod("getService").invoke(null)
             ?: return false
         val iface = Class.forName(CONTROLLER_DESCRIPTOR)
