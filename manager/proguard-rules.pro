@@ -86,6 +86,7 @@
 
 -keepattributes *Annotation*
 
+-dontoptimize
 -allowaccessmodification
 -repackageclasses rikka.shizuku
 -keepattributes SourceFile,LineNumberTable
