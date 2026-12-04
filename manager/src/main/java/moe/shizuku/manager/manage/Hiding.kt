@@ -834,6 +834,15 @@ object Hiding {
         isSignalEnabled(signal) && packageName in appsFor(signal) && !carriesSession(signal)
     }
 
+    /** All packages currently covered by an enabled, applicable hiding signal. */
+    fun activeListedPackages(): Set<String> = buildSet {
+        Signal.entries.forEach { signal ->
+            if (isSignalEnabled(signal) && !carriesSession(signal)) {
+                addAll(appsFor(signal))
+            }
+        }
+    }
+
     /** Whether the accessibility list names [packageName] and is hidden now. */
     fun isAccessibilityHiddenFor(packageName: String): Boolean =
         isSignalEnabled(Signal.ACCESSIBILITY) &&

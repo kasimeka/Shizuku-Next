@@ -18,9 +18,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
@@ -31,7 +33,9 @@ import moe.shizuku.manager.ShizukuSettings
 import moe.shizuku.manager.ktx.isUserUnlockedCompat
 import moe.shizuku.manager.manage.ForceDark
 import moe.shizuku.manager.manage.Hiding
+import moe.shizuku.manager.manage.HidingActivityWatcher
 import moe.shizuku.manager.manage.HidingGrants
+import moe.shizuku.manager.manage.HidingWatchCore
 import moe.shizuku.manager.manage.RotationOverride
 import moe.shizuku.manager.manage.Signal
 import moe.shizuku.manager.receiver.HidingRestoreReceiver
@@ -103,6 +107,7 @@ class HidingWatchService : Service() {
 
             runCatching { ContextCompat.startForegroundService(context, intent) }
                 .onFailure { Diag.warn(TAG, "could not start the hiding watch", it) }
+            wake()
         }
 
         /**
@@ -172,6 +177,12 @@ class HidingWatchService : Service() {
         private val holding = AtomicReference<String?>(null)
 
         private val running = AtomicBoolean(false)
+
+        private val wakeSignal = Channel<Unit>(Channel.CONFLATED)
+
+        fun wake() {
+            wakeSignal.trySend(Unit)
+        }
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -249,6 +260,7 @@ class HidingWatchService : Service() {
     override fun onDestroy() {
         running.set(false)
         holding.set(null)
+        runCatching { HidingActivityWatcher.detach() }
         // The display lock is device-wide, so a watch that goes away must put it back. If the
         // shell is already gone, restore keeps its saved base and the next watch tries again.
         runCatching { RotationOverride.restore() }
@@ -262,6 +274,7 @@ class HidingWatchService : Service() {
         while (scope.isActive) {
             if (!isArmed()) {
                 holding.set(null)
+                HidingActivityWatcher.detach()
                 Hiding.restoreAll()
                 ForceDark.restore()
                 RotationOverride.restore()
@@ -270,20 +283,24 @@ class HidingWatchService : Service() {
                 return
             }
 
-            // Nothing can see the foreground, so nothing can know the app that made this
-            // necessary is still open - and a device left hidden by a watch that stopped
-            // watching is worse than not hiding at all. Everything goes back and it stands down.
-            //
-            // Only reached without usage access: with it, the platform answers this question
-            // whether or not Shizuku is running, which is what lets a list hide the very
-            // transport Shizuku is using.
-            if (!Hiding.canWatch()) {
+            val restoreTrigger = HidingWatchCore.selectRestoreTrigger(
+                hasAccessibility = false,
+                accessibilityHidden = Hiding.isHeld(Signal.ACCESSIBILITY),
+                hasUsageAccess = Hiding.hasUsageAccess(),
+                hasShell = Hiding.shellAvailable()
+            )
+            if (restoreTrigger == null) {
+                HidingActivityWatcher.detach()
                 Hiding.restoreAll()
                 RotationOverride.restore()
                 notify(notification(hidingFor = null, paused = false, unavailable = true))
                 stopSelf()
                 return
             }
+
+            // Keep the synchronous pre-launch IActivityController hook in sync with active lists.
+            val listedNow = if (Hiding.isPaused()) emptySet() else Hiding.activeListedPackages()
+            HidingActivityWatcher.sync(listedNow) { wake() }
 
             // Rotation and force dark are rules of their own, and keep to them whether or not
             // hiding is paused. Both need the same answer about the app in front, so it is asked
@@ -311,7 +328,7 @@ class HidingWatchService : Service() {
                     notify(notification(hidingFor = null, paused = true))
                     paused = true
                 }
-                delay(IDLE_MS)
+                withTimeoutOrNull(IDLE_MS) { wakeSignal.receive() }
                 continue
             }
 
@@ -368,7 +385,20 @@ class HidingWatchService : Service() {
             notify(notification(hidingFor, paused = false, forcingDark = ForceDark.isApplied()))
             logState(hidingFor)
             askForTheServerBack(hidingFor)
-            delay(POLL_MS)
+
+            val hasAuxWork = ForceDark.hasWorkToDo() || RotationOverride.hasForceWork()
+            when (
+                val next = HidingWatchCore.nextWatchDelay(
+                    holding = hidingFor != null || Hiding.pendingOpening() != null,
+                    hasFastHideHook = HidingActivityWatcher.isAttached(),
+                    hasAuxWork = hasAuxWork,
+                    trigger = restoreTrigger
+                )
+            ) {
+                HidingWatchCore.WatchDelay.WaitForEvent -> wakeSignal.receive()
+                is HidingWatchCore.WatchDelay.PollAfter ->
+                    withTimeoutOrNull(next.delayMs) { wakeSignal.receive() }
+            }
         }
     }
 
