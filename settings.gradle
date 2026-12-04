@@ -48,7 +48,7 @@ dependencyResolutionManagement {
 
 include ":server", ":starter", ":stub", ":manager", ":common"
 
-// kirizuku-api, a build of its own with its own checks, at api/ (or local.properties' api.dir with api.useLocal=true).
+// kirizuku-api (github.com/kasimeka/kirizuku-api), a build of its own with its own checks, at api/ (or local.properties' api.dir with api.useLocal=true).
 // Its slices are depended on as kirizuku.api:<slice>.
 def api = "api"
 def propFile = file("local.properties")
