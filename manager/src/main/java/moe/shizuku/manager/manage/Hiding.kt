@@ -591,7 +591,11 @@ object Hiding {
         ) {
             closedApp = null
         }
-        val inFront = opening ?: foreground?.takeIf {
+        // When a non-Activity system overlay (e.g. BiometricPrompt) pauses a listed app,
+        // foreground becomes null with no other app resumed. Keep holding the active hide until
+        // another app actually resumes or the user closes the app.
+        val candidate = foreground ?: lastHidingFor
+        val inFront = opening ?: candidate?.takeIf {
             !closedByUserSince(it, hiddenSince()) && mayActFor(it)
         }
 

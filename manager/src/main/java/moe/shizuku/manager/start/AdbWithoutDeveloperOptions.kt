@@ -25,7 +25,7 @@ private const val ADB_WIFI_ENABLED = "adb_wifi_enabled"
  */
 fun applyAdbWithoutDeveloperOptions(context: Context): Boolean {
     val method = ShizukuSettings.getStartMethod()
-    val keepUsb = method != ShizukuSettings.StartMethod.WIRELESS
+    val keepUsb = method != ShizukuSettings.StartMethod.WIRELESS || ShizukuSettings.getTcpMode()
     val keepWireless = method != ShizukuSettings.StartMethod.USB
 
     // The flag first: turning it off from here does not clear the ADB settings, but if some

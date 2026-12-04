@@ -193,15 +193,6 @@ enum class AppToggleFeature(
     val offLabelRes: Int
         get() = if (signal != null) R.string.hiding_filter_shown else R.string.labs_filter_allowed
 
-    /**
-     * Whether the list is only about apps somebody installed.
-     *
-     * A setting like this is not one a system app asks about: the packages that read developer
-     * options to decide whether to run are the ones you installed, and six hundred system
-     * packages listed against a question they never ask would bury the six that do.
-     */
-    val userAppsOnly: Boolean get() = signal != null
-
     /** Whether the list cannot do anything at all without the shell. */
     val needsShell: Boolean get() = signal != null || this == AUTOSTART
 }
@@ -259,7 +250,11 @@ fun LabsToggleScreen(
     var filter by remember { mutableStateOf(ToggleFilter.ALL) }
     // The other question the list answers, and the one the app-ops list already asked: what
     // kind of app it is, so a system package can be told from something you installed.
-    var kind by remember { mutableStateOf(ManageFilter.ALL) }
+    // Hiding lists default to user apps so system packages do not bury them, while still allowing
+    // switching to System/All when a payment or banking flow depends on system apps (e.g. NFC/GMS).
+    var kind by remember(feature) {
+        mutableStateOf(if (feature.signal != null) ManageFilter.USER else ManageFilter.ALL)
+    }
     // The order this list was last left in, remembered per list: the firewall can be sorted
     // by install date while autostart is by name. Defaults to A-Z with active apps on top.
     val sort = rememberAppSort(feature.name)
@@ -418,9 +413,7 @@ fun LabsToggleScreen(
         apps, blocked, launcherless, systemPackages, userPackages, disabledPackages,
         query, filter, kind, pinned, sort.order, sort.keepInPlace
     ) {
-        val byKind = if (feature.userAppsOnly) {
-            apps.filter { it.packageName in userPackages }
-        } else when (kind) {
+        val byKind = when (kind) {
             ManageFilter.ALL -> apps
             ManageFilter.USER -> apps.filter { it.packageName in userPackages }
             ManageFilter.SYSTEM -> apps.filter { it.packageName in systemPackages }
@@ -768,9 +761,7 @@ fun LabsToggleScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                // Not on a hiding list: everything on one is an app somebody installed, so there
-                // is no second kind of app to tell it apart from.
-                if (!feature.userAppsOnly) ManageFilter.entries.forEach { option ->
+                ManageFilter.entries.forEach { option ->
                     val count = when (option) {
                         ManageFilter.ALL -> apps.size
                         ManageFilter.USER -> userPackages.size
