@@ -726,6 +726,7 @@
     <string name="intents_watchdog_off">Watchdog off</string>
     <string name="intents_watchdog_toggle">Watchdog toggle</string>
     <string name="intents_adb_command">Start via Computer</string>
+    <string name="intents_adb_command_linked">After the first start the server leaves a short way in, which follows the app through updates:</string>
     <string name="intents_status_broadcast">Status broadcast</string>
     <string name="intents_status_broadcast_extra">status extra: 1 = running, 0 = not</string>
     <string name="labs_gate_stays_on">Some apps could not be changed, so the list stays on</string>

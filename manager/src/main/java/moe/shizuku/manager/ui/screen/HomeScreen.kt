@@ -1060,7 +1060,13 @@ fun HomeScreen(bottomPadding: Dp) {
         AppAlertDialog(
             onDismissRequest = { showAdbCommand = false },
             title = { Text(stringResource(R.string.intents_adb_command)) },
-            text = { Text(Starter.adbCommand, fontFamily = FontFamily.Monospace) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(Starter.adbCommand, fontFamily = FontFamily.Monospace)
+                    Text(stringResource(R.string.intents_adb_command_linked))
+                    Text(Starter.linkedAdbCommand, fontFamily = FontFamily.Monospace)
+                }
+            },
             confirmButton = {
                 PillButton(onClick = {
                     if (ClipboardUtils.put(context, Starter.adbCommand)) {

@@ -21,6 +21,8 @@ import android.os.Parcel;
 import android.os.Process;
 import android.os.ServiceManager;
 import android.os.SystemClock;
+import android.system.ErrnoException;
+import android.system.Os;
 import android.util.Log;
 
 import androidx.annotation.NonNull;
@@ -177,6 +179,7 @@ public class ShizukuService implements ServerHost {
         assert ai != null;
         managerAppId = Uids.appId(ai.uid);
 
+        linkStarter(ai);
         watchManagerApk(ai.sourceDir);
 
         BinderSender.register(server);
@@ -320,12 +323,33 @@ public class ShizukuService implements ServerHost {
 
     private static final long MANAGER_APK_SETTLE_MS = 1500;
 
+    /** Where adb finds the starter once the server has run: adb shell /data/local/tmp/kirizuku */
+    private static final File STARTER_LINK = new File("/data/local/tmp/kirizuku");
+
+    /**
+     * Points [STARTER_LINK] at the installed manager's starter, so a start over USB after this one is a short
+     * command rather than a path through the APK's randomised folder. Replaced in one rename, so adb never sees it
+     * missing; a server that cannot write there (a root one in another mount namespace) just goes without.
+     */
+    private static void linkStarter(ApplicationInfo ai) {
+        File starter = new File(ai.nativeLibraryDir, "libshizuku.so");
+        File staged = new File(STARTER_LINK.getPath() + ".new");
+        try {
+            staged.delete();
+            Os.symlink(starter.getPath(), staged.getPath());
+            Os.rename(staged.getPath(), STARTER_LINK.getPath());
+        } catch (ErrnoException e) {
+            LOGGER.w(e, "could not link %s to %s", STARTER_LINK, starter);
+        }
+    }
+
     /**
      * Updates the stored manager app id from the package manager.
      *
      * Returns true when the id changed, so the caller can move the APK watch to the new path.
      */
     private boolean updateManagerAppId(ApplicationInfo ai) {
+        linkStarter(ai);
         int appId = Uids.appId(ai.uid);
         if (appId != managerAppId) {
             LOGGER.i("manager app id changed from %d to %d", managerAppId, appId);

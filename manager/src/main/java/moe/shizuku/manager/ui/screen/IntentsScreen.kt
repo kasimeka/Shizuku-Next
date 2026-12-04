@@ -151,7 +151,11 @@ fun IntentsScreen(onBack: () -> Unit) {
                         SegmentedListItem(
                             headlineContent = { Text(stringResource(R.string.intents_adb_command)) },
                             supportingContent = {
-                                Text(Starter.adbCommand, fontFamily = FontFamily.Monospace)
+                                Column {
+                                    Text(Starter.adbCommand, fontFamily = FontFamily.Monospace)
+                                    Text(stringResource(R.string.intents_adb_command_linked))
+                                    Text(Starter.linkedAdbCommand, fontFamily = FontFamily.Monospace)
+                                }
                             },
                             trailingContent = {
                                 PillButtonQuiet(onClick = { copy("Copied", Starter.adbCommand) }) {
