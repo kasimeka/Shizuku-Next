@@ -1,5 +1,5 @@
 #!/system/bin/sh
-# kish: a shell with kirizuku's identity (shell or root), from any terminal app. It runs the kish class out of the
-# installed kirizuku APK. Install it where the terminal finds commands, e.g. in Termux:
-#   cp kish $PREFIX/bin/ && chmod +x $PREFIX/bin/kish
-CLASSPATH=$(pm path MANAGER_PKG | cut -d: -f2) exec /system/bin/app_process / --nice-name=kish kish "$@"
+# kish: a shell with kirizuku's identity (shell or root), from any terminal app. kish.dex finds the installed kirizuku
+# and runs kish out of it, so neither file needs exporting again after an update. In Termux:
+#   install -m 400 kish.dex $PREFIX/lib/ && install -m 700 kish $PREFIX/bin/
+KISH_MANAGER_ID=${KISH_MANAGER_ID:-MANAGER_PKG} CLASSPATH=${KISH_DEX:-$PREFIX/lib/kish.dex} exec /system/bin/app_process / --nice-name=kish kish "$@"

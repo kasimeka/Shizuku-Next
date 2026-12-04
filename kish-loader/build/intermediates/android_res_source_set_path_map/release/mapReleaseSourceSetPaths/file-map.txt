@@ -1,0 +1,8 @@
+moe.shizuku.kish.loader.kish-loader-pngs-0 /Users/wrd/work/playground/kirizuku/kish-loader/build/generated/res/pngs/release
+moe.shizuku.kish.loader.kish-loader-updated_navigation_xml-1 /Users/wrd/work/playground/kirizuku/kish-loader/build/generated/updated_navigation_xml/release
+moe.shizuku.kish.loader.kish-loader-packageReleaseResources-2 /Users/wrd/work/playground/kirizuku/kish-loader/build/intermediates/incremental/release/packageReleaseResources/merged.dir
+moe.shizuku.kish.loader.kish-loader-packageReleaseResources-3 /Users/wrd/work/playground/kirizuku/kish-loader/build/intermediates/incremental/release/packageReleaseResources/stripped.dir
+moe.shizuku.kish.loader.kish-loader-release-4 /Users/wrd/work/playground/kirizuku/kish-loader/build/intermediates/merged_res/release/mergeReleaseResources
+moe.shizuku.kish.loader.kish-loader-main-5 /Users/wrd/work/playground/kirizuku/kish-loader/src/main/res
+moe.shizuku.kish.loader.kish-loader-release-6 /Users/wrd/work/playground/kirizuku/kish-loader/src/release/res
+gradleHome-0 /Users/wrd/.gradle

@@ -1,0 +1,32 @@
+plugins {
+    id "com.android.application"
+}
+
+// Reads the manager's application id from its model.
+evaluationDependsOn(":manager")
+
+// kish.dex: the loader a terminal app keeps (exported by the manager's terminal screen), which finds the installed
+// manager and runs kish out of it. Only its dex is used, taken by the manager as a generated asset (kishDex).
+android {
+    namespace = "moe.shizuku.kish.loader"
+    defaultConfig {
+        versionCode = rootProject.ext.versionCode
+        versionName = rootProject.ext.versionName
+        buildConfigField "String", "MANAGER_APPLICATION_ID", "\"${project(':manager').android.defaultConfig.applicationId}\""
+    }
+    buildFeatures {
+        buildConfig = true
+    }
+    buildTypes {
+        release {
+            minifyEnabled = true
+            proguardFiles = ["proguard-rules.pro"]
+        }
+    }
+    dependenciesInfo {
+        includeInApk = false
+    }
+    lint {
+        checkReleaseBuilds = false
+    }
+}

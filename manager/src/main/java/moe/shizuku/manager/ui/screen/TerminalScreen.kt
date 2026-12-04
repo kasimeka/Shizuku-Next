@@ -39,6 +39,7 @@ import moe.shizuku.manager.utils.CustomTabsHelper
 import rikka.compatibility.DeviceCompatibility
 
 private const val SH_NAME = "kish"
+private const val DEX_NAME = "kish.dex"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -78,7 +79,7 @@ fun TerminalScreen(onBack: () -> Unit) {
                     item {
                         SegmentedListItem(
                             headlineContent = { Text(stringResource(R.string.terminal_kish_export)) },
-                            supportingContent = { Text(stringResource(R.string.terminal_kish_export_description, SH_NAME)) },
+                            supportingContent = { Text(stringResource(R.string.terminal_kish_export_description, SH_NAME, DEX_NAME)) },
                             onClick = { picker.launch(null) }
                         )
                     }
@@ -87,7 +88,7 @@ fun TerminalScreen(onBack: () -> Unit) {
                             headlineContent = { Text(stringResource(R.string.terminal_kish_install)) },
                             supportingContent = {
                                 Text(
-                                    text = "cp /sdcard/chosen-folder/$SH_NAME \$PREFIX/bin/ && chmod +x \$PREFIX/bin/$SH_NAME",
+                                    text = "cd /sdcard/chosen-folder && install -m 400 $DEX_NAME \$PREFIX/lib/ && install -m 700 $SH_NAME \$PREFIX/bin/",
                                     fontFamily = FontFamily.Monospace,
                                     style = MaterialTheme.typography.bodySmall
                                 )
@@ -166,7 +167,7 @@ private fun writeKish(context: Context, tree: Uri) {
             while (cursor.moveToNext()) {
                 val id = cursor.getString(0)
                 val name = cursor.getString(1)
-                if (name == SH_NAME) {
+                if (name == SH_NAME || name == DEX_NAME) {
                     runCatching {
                         DocumentsContract.deleteDocument(
                             cr,
@@ -183,7 +184,7 @@ private fun writeKish(context: Context, tree: Uri) {
             val created = DocumentsContract.createDocument(cr, doc, "application/octet-stream", name) ?: return
             cr.openOutputStream(created)?.use { output ->
                 context.assets.open(name).use { input ->
-                    if (name == SH_NAME) {
+                    if (name == SH_NAME || name == DEX_NAME) {
                         input.bufferedReader().use {
                             output.write(it.readText().replace("MANAGER_PKG", context.packageName).toByteArray())
                         }
@@ -196,4 +197,5 @@ private fun writeKish(context: Context, tree: Uri) {
     }
 
     writeToDocument(SH_NAME)
+    writeToDocument(DEX_NAME)
 }

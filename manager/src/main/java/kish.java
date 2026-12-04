@@ -26,8 +26,8 @@ import rikka.shizuku.protocol.Grant;
 import stub.dalvik.system.VMRuntimeHidden;
 
 /**
- * kish, run out of the manager's own APK by app_process as the terminal app's uid (the exported script, assets/kish,
- * is the command line). It asks the manager for the server's binder, makes sure the terminal app may use it, and runs
+ * kish, run out of the manager's own APK by app_process as the terminal app's uid: started by kish.dex (the
+ * kish-loader module), which found the APK, or straight from the APK on the class path where pm path works (adb). It asks the manager for the server's binder, makes sure the terminal app may use it, and runs
  * the remote shell.
  */
 public final class kish {
@@ -126,9 +126,12 @@ public final class kish {
         return dash > 0 ? folder.substring(0, dash) : folder;
     }
 
-    /** The APK on the class path, with any links resolved. */
+    /** The installed APK: as kish.dex found it, or the one on the class path, with any links resolved. */
     private static File apk() {
-        File first = new File(System.getProperty("java.class.path", "").split(File.pathSeparator, 2)[0]);
+        String found = System.getProperty("kish.apk");
+        File first = found != null
+                ? new File(found)
+                : new File(System.getProperty("java.class.path", "").split(File.pathSeparator, 2)[0]);
         try {
             return first.getCanonicalFile();
         } catch (IOException e) {
@@ -195,7 +198,10 @@ public final class kish {
         answered = true;
 
         try {
-            File libraries = new File(apk().getParentFile(), "lib/" + VMRuntimeHidden.getRuntime().vmInstructionSet());
+            String found = System.getProperty("kish.libs");
+            File libraries = found != null
+                    ? new File(found)
+                    : new File(apk().getParentFile(), "lib/" + VMRuntimeHidden.getRuntime().vmInstructionSet());
             KishLibrary.load(libraries.getPath());
         } catch (Throwable tr) {
             tr.printStackTrace(System.err);

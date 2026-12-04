@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- This module's APK is never installed: only its classes.dex is, as kish.dex, by a terminal app. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="moe.shizuku.kish.loader"
+    android:versionCode="2205"
+    android:versionName="14.0.42-next" >
+
+    <uses-sdk
+        android:minSdkVersion="24"
+        android:targetSdkVersion="36" />
+
+    <application android:extractNativeLibs="false" />
+
+</manifest>

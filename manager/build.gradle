@@ -154,8 +154,12 @@ afterEvaluate {
     tasks.getByName("optimizeReleaseResources").finalizedBy(collapseReleaseResourceNames)
 }
 
-// The stub APK the stealth screen installs is assembled on device around the stub module's dex, which is an asset.
-abstract class StubDex extends DefaultTask {
+// A module's dex as an asset: the stub's, which the stealth screen assembles a stub APK around on device, and
+// kish-loader's, which the terminal screen exports as kish.dex.
+abstract class ModuleDex extends DefaultTask {
+    @Input
+    abstract Property<String> getAssetName()
+
     @InputFiles
     abstract ConfigurableFileCollection getApk()
 
@@ -174,22 +178,28 @@ abstract class StubDex extends DefaultTask {
     @TaskAction
     void extract() {
         def dexes = apk.files.collect { archives.zipTree(it).matching { include "classes*.dex" } }
-        // One dex, which is all the stub assembled on device can carry; a multidex stub fails here, not on device.
+        // One dex, which is all either use carries; a module that grew to several fails here, not on device.
         def dex = objects.fileCollection().from(dexes).singleFile
+        def name = assetName.get()
         fileSystem.sync {
-            from(dex) { rename { "stub_shizuku.dex" } }
+            from(dex) { rename { name } }
             into outputDir
         }
     }
 }
 
-def stubDex = tasks.register("stubDex", StubDex) {
-    dependsOn ":stub:assembleRelease"
-    apk.from(project(":stub").layout.buildDirectory.dir("outputs/apk/release").map {
-        it.asFileTree.matching { include "*.apk" }
-    })
-    outputDir = layout.buildDirectory.dir("generated/stubDex")
+def moduleDex(String task, String module, String asset) {
+    tasks.register(task, ModuleDex) {
+        dependsOn "$module:assembleRelease"
+        apk.from(project(module).layout.buildDirectory.dir("outputs/apk/release").map {
+            it.asFileTree.matching { include "*.apk" }
+        })
+        assetName = asset
+        outputDir = layout.buildDirectory.dir("generated/$task")
+    }
 }
+def stubDex = moduleDex("stubDex", ":stub", "stub_shizuku.dex")
+def kishDex = moduleDex("kishDex", ":kish-loader", "kish.dex")
 
 base {
     archivesName = "kirizuku-v${rootProject.ext.versionName}"
@@ -199,6 +209,7 @@ base {
 androidComponents {
     onVariants(selector().all()) { variant ->
         variant.sources.assets?.addGeneratedSourceDirectory(stubDex) { it.outputDir }
+        variant.sources.assets?.addGeneratedSourceDirectory(kishDex) { it.outputDir }
     }
     onVariants(selector().withBuildType("release")) { variant ->
         def name = variant.name.capitalize()

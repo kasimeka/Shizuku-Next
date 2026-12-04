@@ -750,9 +750,9 @@
     <string name="terminal_tutorial_miui">Users have reported that MIUI breaks the Storage Access Framework, which is used by the export function.</string>
     <string name="terminal_tutorial_miui_2">If you are using MIUI, you may have to extract the file from the assets folder in Shizuku\'s APK.</string>
     <string name="terminal_kish_export">Tap to export kish to a folder</string>
-    <string name="terminal_kish_export_description">One small script, %1$s. It runs kish out of this app as installed, so it never needs exporting again after an update. A file of that name in the folder is replaced.</string>
+    <string name="terminal_kish_export_description">Two small files: the script, %1$s, and %2$s, which finds this app as installed and runs kish out of it, so neither needs exporting again after an update. Files of those names in the folder are replaced.</string>
     <string name="terminal_kish_install">Copy it to where your terminal app finds commands. In Termux:</string>
-    <string name="terminal_kish_by_hand">Or write it yourself: it is this one line</string>
+    <string name="terminal_kish_by_hand">With kish.dex in place, the script is this one line</string>
 
     <!-- Stealth -->
     <string name="stealth_description">Hide Shizuku from apps that refuse to run when it is installed. A clone with a different package name is exported for you to install.</string>
