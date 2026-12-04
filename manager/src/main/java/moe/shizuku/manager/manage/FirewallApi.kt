@@ -4,7 +4,7 @@ import android.os.Build
 import android.os.IBinder
 import moe.shizuku.manager.utils.Diag
 import rikka.shizuku.ShizukuBinderWrapper
-import rikka.shizuku.SystemServiceHelper
+import rikka.shizuku.SystemServices
 
 /**
  * The platform's firewall by its system API, for the ROMs whose connectivity command cannot do it.
@@ -157,7 +157,7 @@ object FirewallApi {
      */
     private fun <T> withService(block: (Any) -> T): T? {
         val service = runCatching {
-            val binder: IBinder = SystemServiceHelper.getSystemService("connectivity")
+            val binder: IBinder = checkNotNull(SystemServices.get("connectivity")) { "no connectivity service" }
                 ?: return null
 
             Class.forName("android.net.IConnectivityManager\$Stub")

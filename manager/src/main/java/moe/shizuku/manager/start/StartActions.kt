@@ -12,6 +12,7 @@ import moe.shizuku.manager.utils.EnvironmentUtils
 import moe.shizuku.manager.utils.ShizukuStateMachine
 import moe.shizuku.manager.worker.AdbStartWorker
 import rikka.shizuku.Shizuku
+import rikka.shizuku.ShizukuManager
 
 /**
  * The one-tap repair behind the "no ADB port" card: open the port and then start over
@@ -46,7 +47,7 @@ fun stopShizuku(context: Context): Boolean {
     if (!ShizukuStateMachine.isRunning()) return true
 
     ShizukuStateMachine.set(ShizukuStateMachine.State.STOPPING)
-    return runCatching { Shizuku.exit() }.isSuccess
+    return runCatching { ShizukuManager.exit() }.isSuccess
 }
 
 /**

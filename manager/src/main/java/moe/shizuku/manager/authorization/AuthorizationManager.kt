@@ -12,6 +12,8 @@ import moe.shizuku.manager.utils.ShizukuSystemApis
 import rikka.shizuku.server.ServerConstants
 import rikka.parcelablelist.ParcelableListSlice
 import rikka.shizuku.Shizuku
+import rikka.shizuku.ShizukuManager
+import rikka.shizuku.protocol.Grant
 import java.util.*
 
 /** One process that attached to the Shizuku service. */
@@ -25,10 +27,6 @@ data class ClientProcessInfo(
 
 object AuthorizationManager {
 
-    private const val FLAG_ALLOWED = 1 shl 1
-    private const val FLAG_DENIED = 1 shl 2
-    private const val MASK_PERMISSION = FLAG_ALLOWED or FLAG_DENIED
-
     private fun getApplications(userId: Int): List<PackageInfo> {
         val data = Parcel.obtain()
         val reply = Parcel.obtain()
@@ -36,7 +34,7 @@ object AuthorizationManager {
             data.writeInterfaceToken("moe.shizuku.server.IShizukuService")
             data.writeInt(userId)
             try {
-                Shizuku.getBinder()!!.transact(ServerConstants.BINDER_TRANSACTION_getApplications, data, reply, 0)
+                checkNotNull(Shizuku.binder).transact(ServerConstants.BINDER_TRANSACTION_getApplications, data, reply, 0)
             } catch (e: Throwable) {
                 throw RuntimeException(e)
             }
@@ -49,29 +47,8 @@ object AuthorizationManager {
         }
     }
 
-    fun getPackages(exclude: List<String> = emptyList<String>()): List<PackageInfo> {
-        val packages: MutableList<PackageInfo> = ArrayList()
-        if (Shizuku.isPreV11() || (Shizuku.getVersion() == 11 && Shizuku.getServerPatchVersion() < 3)) {
-            val allPackages: MutableList<PackageInfo> = ArrayList()
-            for (user in ShizukuSystemApis.getUsers(useCache = false)) {
-                try {
-                    allPackages.addAll(ShizukuSystemApis.getInstalledPackages((PackageManager.GET_META_DATA or PackageManager.GET_PERMISSIONS).toLong(), user.id))
-                } catch (e: Throwable) {
-                    LOGGER.w(e, "getInstalledPackages")
-                }
-            }
-            for (pi in allPackages) {
-                if (pi.packageName in exclude) continue
-                if (pi.applicationInfo?.metaData?.getBoolean("moe.shizuku.client.V3_SUPPORT") != true) continue
-                if (pi.requestedPermissions?.contains(Manifest.permission.API_V23) != true) continue
-
-                packages.add(pi)
-            }
-        } else {
-            packages.addAll(getApplications(-1))
-        }
-        return packages
-    }
+    fun getPackages(exclude: List<String> = emptyList<String>()): List<PackageInfo> =
+        getApplications(-1).filter { it.packageName !in exclude }
 
     /**
      * The processes of [uids] that are attached to the service right now.
@@ -80,7 +57,7 @@ object AuthorizationManager {
      * every process the app has running, and it does not persist anything.
      */
     fun getClientProcesses(uids: IntArray): List<ClientProcessInfo> {
-        if (uids.isEmpty() || Shizuku.getBinder() == null) return emptyList()
+        if (uids.isEmpty() || Shizuku.binder == null) return emptyList()
 
         val data = Parcel.obtain()
         val reply = Parcel.obtain()
@@ -88,7 +65,7 @@ object AuthorizationManager {
             data.writeInterfaceToken("moe.shizuku.server.IShizukuService")
             data.writeInt(uids.size)
             data.writeIntArray(uids)
-            Shizuku.getBinder()!!.transact(
+            checkNotNull(Shizuku.binder).transact(
                 ServerConstants.BINDER_TRANSACTION_getClientProcesses, data, reply, 0
             )
             reply.readException()
@@ -116,7 +93,7 @@ object AuthorizationManager {
 
     /** Stops one attached client process. The app itself is not force-stopped. */
     fun stopClientProcess(uid: Int, pid: Int): Boolean {
-        if (pid <= 0 || Shizuku.getBinder() == null) return false
+        if (pid <= 0 || Shizuku.binder == null) return false
 
         val data = Parcel.obtain()
         val reply = Parcel.obtain()
@@ -124,7 +101,7 @@ object AuthorizationManager {
             data.writeInterfaceToken("moe.shizuku.server.IShizukuService")
             data.writeInt(uid)
             data.writeInt(pid)
-            Shizuku.getBinder()!!.transact(
+            checkNotNull(Shizuku.binder).transact(
                 ServerConstants.BINDER_TRANSACTION_stopClientProcess, data, reply, 0
             )
             reply.readException()
@@ -138,27 +115,9 @@ object AuthorizationManager {
         }
     }
 
-    fun granted(packageName: String, uid: Int): Boolean {
-        return if (Shizuku.isPreV11()) {
-            ShizukuSystemApis.checkPermission(Manifest.permission.API_V23, packageName, uid / 100000) == PackageManager.PERMISSION_GRANTED
-        } else {
-            (Shizuku.getFlagsForUid(uid, MASK_PERMISSION) and FLAG_ALLOWED) == FLAG_ALLOWED
-        }
-    }
+    fun granted(packageName: String, uid: Int): Boolean = ShizukuManager.storedGrant(uid) == Grant.Allowed
 
-    fun grant(packageName: String, uid: Int) {
-        if (Shizuku.isPreV11()) {
-            ShizukuSystemApis.grantRuntimePermission(packageName, Manifest.permission.API_V23, uid / 100000)
-        } else {
-            Shizuku.updateFlagsForUid(uid, MASK_PERMISSION, FLAG_ALLOWED)
-        }
-    }
+    fun grant(packageName: String, uid: Int) = ShizukuManager.setStoredGrant(uid, Grant.Allowed)
 
-    fun revoke(packageName: String, uid: Int) {
-        if (Shizuku.isPreV11()) {
-            ShizukuSystemApis.revokeRuntimePermission(packageName, Manifest.permission.API_V23, uid / 100000)
-        } else {
-            Shizuku.updateFlagsForUid(uid, MASK_PERMISSION, 0)
-        }
-    }
+    fun revoke(packageName: String, uid: Int) = ShizukuManager.setStoredGrant(uid, null)
 }

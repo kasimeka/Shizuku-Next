@@ -15,9 +15,8 @@ android {
 
 dependencies {
     implementation project(":common")
-    implementation project(":shared")
-    implementation project(":server-shared")
-    compileOnly project(":provider")
+    implementation "kirizuku.api:protocol"
+    implementation "kirizuku.api:server"
     implementation "androidx.annotation:annotation:1.3.0"
     implementation libs.hidden.compat
     compileOnly libs.hidden.stub

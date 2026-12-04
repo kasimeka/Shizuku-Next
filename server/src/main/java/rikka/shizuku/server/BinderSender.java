@@ -8,6 +8,7 @@ import static android.app.ActivityManagerHidden.UID_OBSERVER_IDLE;
 import android.app.ActivityManagerHidden;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.os.Binder;
 import android.os.Build;
 import android.os.RemoteException;
 import android.text.TextUtils;
@@ -23,7 +24,6 @@ import rikka.hidden.compat.PackageManagerApis;
 import rikka.shizuku.server.util.Android17Compat;
 import rikka.hidden.compat.adapter.ProcessObserverAdapter;
 import rikka.hidden.compat.adapter.UidObserverAdapter;
-import rikka.shizuku.server.util.Logger;
 
 public class BinderSender {
 
@@ -32,7 +32,7 @@ public class BinderSender {
     private static final String PERMISSION_MANAGER = "moe.shizuku.manager.permission.MANAGER";
     private static final String PERMISSION = "moe.shizuku.manager.permission.API_V23";
 
-    private static ShizukuService sShizukuService;
+    private static Binder sShizukuService;
 
     private static class ProcessObserver extends ProcessObserverAdapter {
 
@@ -170,7 +170,7 @@ public class BinderSender {
         }
     }
 
-    public static void register(ShizukuService shizukuService) {
+    public static void register(Binder shizukuService) {
         sShizukuService = shizukuService;
 
         try {

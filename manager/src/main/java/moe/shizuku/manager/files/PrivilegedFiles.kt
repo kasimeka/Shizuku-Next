@@ -15,6 +15,10 @@ import moe.shizuku.manager.BuildConfig
 import moe.shizuku.manager.utils.Diag
 import moe.shizuku.manager.utils.ShizukuStateMachine
 import rikka.shizuku.Shizuku
+import rikka.shizuku.UserServices
+import rikka.shizuku.protocol.UserServiceId
+import rikka.shizuku.protocol.UserServiceLifetime
+import rikka.shizuku.protocol.UserServiceOptions
 
 /**
  * Files, opened as the shell.
@@ -60,24 +64,27 @@ object PrivilegedFiles {
     }
 
     private val args by lazy {
-        Shizuku.UserServiceArgs(
-            // The app's own package as it is *now*, not as it was built: Stealth mode renames the
-            // package, and a component named by the build-time id then points at a package that no
-            // longer exists - which is what made the file browser and the installer fail on a
-            // hidden copy while everything else worked. The service class keeps its name, so only
-            // the package half of this needed to change.
-            ComponentName(
-                ShizukuApplication.appContext.packageName,
-                PrivilegedFilesService::class.java.name
-            )
-        )
+        UserServiceOptions(
+            id =
+                UserServiceId(
+                    // The app's own package as it is *now*, not as it was built: Stealth mode renames the
+                    // package, and a component named by the build-time id then points at a package that no
+                    // longer exists - which is what made the file browser and the installer fail on a
+                    // hidden copy while everything else worked. The service class keeps its name, so only
+                    // the package half of this needed to change.
+                    ComponentName(
+                        ShizukuApplication.appContext.packageName,
+                        PrivilegedFilesService::class.java.name
+                    ),
+                    SERVICE_TAG,
+                ),
+            processNameSuffix = PROCESS_SUFFIX,
+            versionCode = BuildConfig.VERSION_CODE,
+            debuggable = BuildConfig.DEBUG,
             // Not a daemon: the service exists for this app's screens, and a process left running
             // after the app is gone would be a thing the user never asked to keep.
-            .daemon(false)
-            .processNameSuffix(PROCESS_SUFFIX)
-            .debuggable(BuildConfig.DEBUG)
-            .version(BuildConfig.VERSION_CODE)
-            .tag(SERVICE_TAG)
+            lifetime = UserServiceLifetime.WhileBound,
+        )
     }
 
     private val lock = Any()
@@ -208,7 +215,7 @@ object PrivilegedFiles {
         }
 
         runCatching { current?.destroy() }
-        runCatching { Shizuku.unbindUserService(args, connection, false) }
+        runCatching { UserServices.unbind(args.id) }
     }
 
     /** Runs [call] against the service, binding first if there is nothing to run it against. */
@@ -245,7 +252,7 @@ object PrivilegedFiles {
         }
 
         if (startBinding) {
-            val asked = runCatching { Shizuku.bindUserService(args, connection) }
+            val asked = runCatching { UserServices.bind(args, connection) }
             if (asked.isFailure) {
                 Diag.warn(TAG, "binding the privileged file service failed", asked.exceptionOrNull())
                 complete(latch)

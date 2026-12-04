@@ -656,7 +656,7 @@
     <string name="modules_error_script_too_large">A script in that module is larger than a script may be, so it was refused.</string>
     <string name="modules_error_install_failed">The module could not be installed.</string>
     <string name="tools_terminal">Terminal apps</string>
-    <string name="tools_terminal_summary">Run shell commands in any terminal app, using rish</string>
+    <string name="tools_terminal_summary">Run shell commands in any terminal app, using kish</string>
     <string name="tools_battery">Battery optimization</string>
     <string name="intents_title">Intents</string>
     <string name="about_package">Package</string>
@@ -753,6 +753,10 @@
     <string name="terminal_tutorial_2">Use your terminal app to copy the files to its private files directory.</string>
     <string name="terminal_tutorial_2_description">Tip: If your terminal app\'s home directory (~) is in the private files directory, placing the files there will allow you to run %1$s without writing the path.\n\nOtherwise, you can create an alias for %2$s in your terminal app\'s %3$s configuration file.</string>
     <string name="terminal_tutorial_3">Open a shell with the following command:</string>
+    <string name="terminal_kish_export">Tap to export kish to a folder</string>
+    <string name="terminal_kish_export_description">One small script, %1$s. It runs kish out of this app as installed, so it never needs exporting again after an update. A file of that name in the folder is replaced.</string>
+    <string name="terminal_kish_install">Copy it to where your terminal app finds commands. In Termux:</string>
+    <string name="terminal_kish_by_hand">Or write it yourself: it is this one line</string>
 
     <!-- Stealth -->
     <string name="stealth_description">Hide Shizuku from apps that refuse to run when it is installed. A clone with a different package name is exported for you to install.</string>
@@ -761,7 +765,7 @@
     <string name="stealth_warning_compatibility_3">Tap this card to copy a code snippet you can send to the developer so their \"Shizuku installed\" check will work when Shizuku is hidden.</string>
     <string name="stealth_warning_detection">Some apps may still be able to detect Shizuku even when hidden.</string>
     <string name="stealth_info_reconfigure">You will need to re-pair and re-configure Shizuku after installing the hidden version.</string>
-    <string name="stealth_info_rish">Rish users: re-export the files after installing the hidden version.</string>
+    <string name="stealth_info_rish">kish users: export kish again after installing the hidden version, or put its new package name in the line.</string>
     <string name="stealth_info_intents">Intent users: update your intents with the new package name.</string>
     <string name="stealth_info_update">You must update Shizuku through the app when using the hidden version because it has a different signature.</string>
     <string name="stealth_package_name">Package name (optional)</string>

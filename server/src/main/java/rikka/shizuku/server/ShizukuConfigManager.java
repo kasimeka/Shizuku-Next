@@ -29,11 +29,13 @@ import kotlin.collections.ArraysKt;
 import rikka.hidden.compat.PackageManagerApis;
 import rikka.shizuku.server.util.Android17Compat;
 import rikka.shizuku.server.util.InstalledPackagesCompat;
-import rikka.shizuku.server.util.UserHandleCompat;
+import rikka.shizuku.protocol.PermissionFlags;
 import rikka.shizuku.server.util.UsersCompat;
 import rikka.shizuku.server.ktx.HandlerKt;
 
-public class ShizukuConfigManager extends ConfigManager {
+public class ShizukuConfigManager {
+
+    private static final Logger LOGGER = new Logger("ShizukuConfigManager");
 
     private static final Gson GSON_IN = new GsonBuilder()
             .create();
@@ -265,13 +267,13 @@ public class ShizukuConfigManager extends ConfigManager {
                     }
 
                     if (!Android17Compat.grantRuntimePermission(pi.packageName, PERMISSION,
-                            UserHandleCompat.getUserId(uid))) {
+                            Uids.userId(uid))) {
                         LOGGER.w("could not restore %s for %s", PERMISSION, pi.packageName);
                     }
                     continue;
                 }
 
-                updateLocked(uid, packages, ConfigManager.MASK_PERMISSION, ConfigManager.FLAG_ALLOWED);
+                updateLocked(uid, packages, PermissionFlags.MASK_PERMISSION, PermissionFlags.ALLOWED);
                 changed = true;
             }
         }

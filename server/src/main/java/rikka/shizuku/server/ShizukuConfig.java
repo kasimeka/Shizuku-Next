@@ -4,6 +4,9 @@ import androidx.annotation.NonNull;
 
 import com.google.gson.annotations.SerializedName;
 
+import rikka.shizuku.protocol.Grant;
+import rikka.shizuku.protocol.PermissionFlags;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -17,7 +20,7 @@ public class ShizukuConfig {
     @SerializedName("packages")
     public List<PackageEntry> packages = new ArrayList<>();
 
-    public static class PackageEntry extends ConfigPackageEntry {
+    public static class PackageEntry {
 
         @SerializedName("uid")
         public final int uid;
@@ -34,14 +37,8 @@ public class ShizukuConfig {
             this.packages = new ArrayList<>();
         }
 
-        @Override
         public boolean isAllowed() {
-            return (flags & ConfigManager.FLAG_ALLOWED) != 0;
-        }
-
-        @Override
-        public boolean isDenied() {
-            return (flags & ConfigManager.FLAG_DENIED) != 0;
+            return PermissionFlags.grantOf(flags) == Grant.Allowed;
         }
     }
 

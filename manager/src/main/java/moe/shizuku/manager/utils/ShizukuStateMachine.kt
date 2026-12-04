@@ -27,6 +27,7 @@ import moe.shizuku.manager.start.applyAdbWithoutDeveloperOptions
 import moe.shizuku.manager.start.grantLocalHotspotPermissionIfNeeded
 import moe.shizuku.manager.start.grantWriteSecureSettingsIfNeeded
 import moe.shizuku.manager.start.writeGlobalSetting
+import rikka.shizuku.Delivery
 import rikka.shizuku.Shizuku
 
 private val appContext = ShizukuApplication.appContext
@@ -68,12 +69,8 @@ object ShizukuStateMachine {
     private val listeners = CopyOnWriteArrayList<(State) -> Unit>()
 
     init {
-        Shizuku.addBinderReceivedListenerSticky(
-            Shizuku.OnBinderReceivedListener { set(State.RUNNING) }
-        )
-        Shizuku.addBinderDeadListener(
-            Shizuku.OnBinderDeadListener { setDead() }
-        )
+        Shizuku.addBinderReceivedListener({ set(State.RUNNING) }, Delivery.IncludeCurrent)
+        Shizuku.addBinderDeadListener({ setDead() })
     }
 
     fun get(): State = state.get()
@@ -115,7 +112,7 @@ object ShizukuStateMachine {
                 // the removed HomeViewModel).
                 runCatching {
                     ShizukuSettings.setLastLaunchMode(
-                        if (Shizuku.getUid() == 0) ShizukuSettings.LaunchMethod.ROOT
+                        if (Shizuku.requireServer().uid == 0) ShizukuSettings.LaunchMethod.ROOT
                         else ShizukuSettings.LaunchMethod.ADB
                     )
                 }

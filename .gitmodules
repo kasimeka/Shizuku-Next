@@ -1,4 +1,4 @@
 [submodule "api"]
 	path = api
-	url = https://github.com/rushiranpise/Shizuku-API
-	branch = master
+	url = https://github.com/kasimeka/Shizuku-API
+	branch = main

@@ -37,9 +37,9 @@
     public static void main(java.lang.String[]);
 }
 
-# Entrance of shell
--keep class moe.shizuku.manager.shell.Shell {
-    public static void main(java.lang.String[], java.lang.String, android.os.IBinder, android.os.Handler);
+# Entrance of kish, which app_process runs from this APK by name
+-keep class kish {
+    public static void main(java.lang.String[]);
 }
 
 -assumenosideeffects class android.util.Log {
@@ -50,9 +50,9 @@
     public *** d(...);
 }
 
-#noinspection ShrinkerUnresolvedReference
--assumenosideeffects class rikka.shizuku.server.util.Logger {
+-assumenosideeffects class rikka.shizuku.server.Logger {
     public *** d(...);
+    public *** v(...);
 }
 
 # com.reandroid.ARSCLIB implements android/xmlpull stubs which R8 tries to strip, causing crashes on release builds
@@ -94,3 +94,8 @@
 
 -dontwarn androidx.window.extensions.**
 -dontwarn androidx.window.sidecar.**
+
+# SDK 37's android.jar no longer has FingerprintManager; androidx.core's FingerprintManagerCompat only reaches it on the
+# old devices that still do.
+-dontwarn android.hardware.fingerprint.FingerprintManager
+-dontwarn android.hardware.fingerprint.FingerprintManager$*

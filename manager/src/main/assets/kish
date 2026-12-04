@@ -1,0 +1,5 @@
+#!/system/bin/sh
+# kish: a shell with kirizuku's identity (shell or root), from any terminal app.
+# Install it where the terminal finds commands, e.g. in Termux: cp kish $PREFIX/bin/ && chmod +x $PREFIX/bin/kish
+# It is one line, and runs the kish class out of the installed kirizuku APK:
+CLASSPATH=$(pm path MANAGER_PKG | cut -d: -f2) exec /system/bin/app_process / kish "$@"

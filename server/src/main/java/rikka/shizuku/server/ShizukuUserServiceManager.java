@@ -3,46 +3,38 @@ package rikka.shizuku.server;
 import android.content.pm.PackageInfo;
 import android.util.ArrayMap;
 
+import androidx.annotation.NonNull;
+
 import java.io.File;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.List;
 import java.util.Map;
 
 import moe.shizuku.starter.ServiceStarter;
 import rikka.shizuku.server.util.Android17Compat;
 import rikka.shizuku.server.util.UsersCompat;
-import rikka.shizuku.server.util.UserHandleCompat;
 
-public class ShizukuUserServiceManager extends UserServiceManager {
+/** How kirizuku starts user services, and how it notices that the app behind one went away or was updated. */
+public class ShizukuUserServiceManager implements UserServiceHost {
+
+    private static final Logger LOGGER = new Logger("ShizukuUserServices");
 
     private final Map<UserServiceRecord, ApkChangedListener> apkChangedListeners = new ArrayMap<>();
-    private final Map<String, List<UserServiceRecord>> userServiceRecords = Collections.synchronizedMap(new ArrayMap<>());
 
-    public ShizukuUserServiceManager() {
-        super();
-    }
-
+    @NonNull
     @Override
-    public String getUserServiceStartCmd(
-            UserServiceRecord record, String key, String token, String packageName,
-            String classname, String processNameSuffix, int callingUid, boolean use32Bits, boolean debug) {
-
+    public String startCommand(@NonNull UserServiceLaunch launch, boolean use32Bit) {
         String appProcess = "/system/bin/app_process";
-        if (use32Bits && new File("/system/bin/app_process32").exists()) {
+        if (use32Bit && new File("/system/bin/app_process32").exists()) {
             appProcess = "/system/bin/app_process32";
         }
         return ServiceStarter.commandForUserService(
                 appProcess,
                 ShizukuService.getManagerApplicationInfo().sourceDir,
                 ShizukuService.MANAGER_APPLICATION_ID,
-                token, packageName, classname, processNameSuffix, callingUid, debug);
+                launch);
     }
 
     @Override
-    public void onUserServiceRecordCreated(UserServiceRecord record, PackageInfo packageInfo) {
-        super.onUserServiceRecordCreated(record, packageInfo);
-
+    public void onRecordCreated(@NonNull UserServiceRecord record, @NonNull PackageInfo packageInfo) {
         String packageName = packageInfo.packageName;
         ApkChangedListener listener = new ApkChangedListener() {
             @Override
@@ -58,10 +50,10 @@ public class ShizukuUserServiceManager extends UserServiceManager {
                 }
 
                 if (newSourceDir == null) {
-                    LOGGER.v("remove record %s because package %s has been removed", record.token, packageName);
-                    record.removeSelf();
+                    LOGGER.v("remove record %s because package %s has been removed", record.getToken(), packageName);
+                    record.remove();
                 } else {
-                    LOGGER.v("update apk listener for record %s since package %s is upgrading", record.token, packageName);
+                    LOGGER.v("update apk listener for record %s since package %s is upgrading", record.getToken(), packageName);
                     ApkChangedObservers.stop(this);
                     ApkChangedObservers.start(newSourceDir, this);
                 }
@@ -69,16 +61,19 @@ public class ShizukuUserServiceManager extends UserServiceManager {
         };
 
         ApkChangedObservers.start(packageInfo.applicationInfo.sourceDir, listener);
-        apkChangedListeners.put(record, listener);
+        synchronized (apkChangedListeners) {
+            apkChangedListeners.put(record, listener);
+        }
     }
 
     @Override
-    public void onUserServiceRecordRemoved(UserServiceRecord record) {
-        super.onUserServiceRecordRemoved(record);
-        ApkChangedListener listener = apkChangedListeners.get(record);
+    public void onRecordRemoved(@NonNull UserServiceRecord record) {
+        ApkChangedListener listener;
+        synchronized (apkChangedListeners) {
+            listener = apkChangedListeners.remove(record);
+        }
         if (listener != null) {
             ApkChangedObservers.stop(listener);
-            apkChangedListeners.remove(record);
         }
     }
 }

@@ -153,7 +153,7 @@ fun HomeScreen(bottomPadding: Dp) {
     val context = LocalContext.current
 
     var running by remember { mutableStateOf(ShizukuStateMachine.isRunning()) }
-    var uid by remember { mutableStateOf(if (running) runCatching { Shizuku.getUid() }.getOrDefault(-1) else -1) }
+    var uid by remember { mutableStateOf(if (running) runCatching { Shizuku.requireServer().uid }.getOrDefault(-1) else -1) }
     var batteryIgnored by remember {
         mutableStateOf(SettingsHelper.isIgnoringBatteryOptimizations(context))
     }
@@ -332,7 +332,7 @@ fun HomeScreen(bottomPadding: Dp) {
             wirelessDebugging = LabSwitch.WIRELESS_DEBUGGING.isOn() ?: wirelessDebugging
             // Reset rather than keep: the card must not show the uid of a server that is
             // gone.
-            uid = if (running) runCatching { Shizuku.getUid() }.getOrDefault(-1) else -1
+            uid = if (running) runCatching { Shizuku.requireServer().uid }.getOrDefault(-1) else -1
             // Both of these can spawn a shell: the probe when the cached one is not root, and the
             // guard because it asks the same question. Off the main thread for that reason, and
             // resolved here so the card cannot describe a root that is no longer there.

@@ -1,10 +1,9 @@
-import java.nio.file.Paths
-import org.gradle.process.ExecOperations
+import com.android.build.api.artifact.SingleArtifact
 import com.android.build.gradle.internal.tasks.CompileArtProfileTask
+import org.gradle.process.ExecOperations
 
 plugins {
     id "com.android.application"
-    id "org.jetbrains.kotlin.android"
     id "org.jetbrains.kotlin.plugin.compose"
     id "org.jetbrains.kotlin.plugin.serialization"
     id "dev.rikka.tools.refine"
@@ -58,13 +57,10 @@ android {
     externalNativeBuild {
         cmake {
             path = file("src/main/jni/CMakeLists.txt")
-            version = "3.31.0+"
+            version = "3.22.1"
         }
     }
-    kotlinOptions {
-        jvmTarget = "21"
-    }
-    packagingOptions {
+    packaging {
         jniLibs {
             useLegacyPackaging = true
         }
@@ -132,57 +128,91 @@ materialThemeBuilder {
 }
 
 def collapseReleaseResourceNames = tasks.register("collapseReleaseResourceNames") {
-    def aapt2 = Paths.get(project.android.sdkDirectory.path, "build-tools", project.android.buildToolsVersion, "aapt2")
-    def zip = Paths.get(project.buildDir.path, "intermediates",
-        "optimized_processed_res", "release", "optimizeReleaseResources", "resources-release-optimize.ap_")
+    def aapt2 = new File(androidComponents.sdkComponents.sdkDirectory.get().asFile,
+        "build-tools/${android.buildToolsVersion}/aapt2")
+    def zip = layout.buildDirectory.file(
+        "intermediates/optimized_processed_res/release/optimizeReleaseResources/resources-release-optimize.ap_")
+    def execOps = services.get(ExecOperations)
     doLast {
-        def optimized = new File("${zip}.opt")
-        def execOps = services.get(ExecOperations)
+        def resources = zip.get().asFile
+        def optimized = new File("${resources}.opt")
         execOps.exec {
-            commandLine aapt2.toFile(), "optimize", "--collapse-resource-names",
+            commandLine aapt2, "optimize", "--collapse-resource-names",
                 "--resources-config-path", "aapt2-resources.cfg",
-                "-o", optimized, zip.toFile()
+                "-o", optimized, resources
             ignoreExitValue = false
         }
         if (optimized.exists()) {
-            delete(zip.toFile())
-            optimized.renameTo(zip.toFile())
+            resources.delete()
+            optimized.renameTo(resources)
         }
     }
 }
 
 afterEvaluate {
     tasks.getByName("optimizeReleaseResources").finalizedBy(collapseReleaseResourceNames)
-    tasks.getByName("preReleaseBuild").dependsOn(":shell:assembleRelease")
-    tasks.getByName("preDebugBuild").dependsOn(":shell:assembleDebug")
-
-    // The stub APK the stealth screen installs is assembled on device around this dex, so it has
-    // to be in the assets before they are packaged - the same arrangement rish's dex uses.
-    tasks.getByName("preReleaseBuild").dependsOn(":stub:assembleRelease")
-    tasks.getByName("preDebugBuild").dependsOn(":stub:assembleDebug")
 }
 
-android.applicationVariants.configureEach { variant ->
-    variant.outputs.configureEach {
-        outputFileName = "kirizuku-v${variant.versionName}-${variant.name}.apk"
+// The stub APK the stealth screen installs is assembled on device around the stub module's dex, which is an asset.
+abstract class StubDex extends DefaultTask {
+    @InputFiles
+    abstract ConfigurableFileCollection getApk()
 
-        variant.assembleProvider.get().doLast {
-            def outDir = new File(rootDir, "out")
-            def mappingDir = new File(outDir, "mapping").absolutePath
-            def apkDir = new File(outDir, "apk").absolutePath
+    @OutputDirectory
+    abstract DirectoryProperty getOutputDir()
 
-            if (variant.getBuildType().isMinifyEnabled()) {
-                copy {
-                    from variant.mappingFileProvider.get()
-                    into mappingDir
-                    rename { String fileName -> "mapping-${variant.versionName}.txt" }
-                }
-                copy {
-                    from outputFile
-                    into apkDir
-                }
+    @Inject
+    abstract ArchiveOperations getArchives()
+
+    @Inject
+    abstract FileSystemOperations getFileSystem()
+
+    @TaskAction
+    void extract() {
+        fileSystem.sync {
+            from(apk.files.collect { archives.zipTree(it) }) {
+                include "classes.dex"
+                rename { "stub_shizuku.dex" }
             }
+            into outputDir
         }
+    }
+}
+
+def stubDex = tasks.register("stubDex", StubDex) {
+    dependsOn ":stub:assembleRelease"
+    apk.from(project(":stub").layout.buildDirectory.dir("outputs/apk/release").map {
+        it.asFileTree.matching { include "*.apk" }
+    })
+    outputDir = layout.buildDirectory.dir("generated/stubDex")
+}
+
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(stubDex) { it.outputDir }
+    }
+}
+
+base {
+    archivesName = "kirizuku-v${rootProject.ext.versionName}"
+}
+
+// A minified build's APK and mapping, kept under out/ by version.
+androidComponents {
+    onVariants(selector().withBuildType("release")) { variant ->
+        def name = variant.name.capitalize()
+        def keep = tasks.register("keep${name}Outputs", Copy) {
+            from(variant.artifacts.get(SingleArtifact.APK.INSTANCE)) {
+                include "*.apk"
+                into "apk"
+            }
+            from(variant.artifacts.get(SingleArtifact.OBFUSCATION_MAPPING_FILE.INSTANCE)) {
+                rename { "mapping-${rootProject.ext.versionName}.txt" }
+                into "mapping"
+            }
+            into new File(rootDir, "out")
+        }
+        tasks.matching { it.name == "assemble${name}" }.configureEach { finalizedBy keep }
     }
 }
 
@@ -200,10 +230,11 @@ dependencies {
     implementation "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.10.2"
 
     implementation project(":server")
-    implementation project(":rish")
+    implementation "kirizuku.api:kish"
     implementation project(":starter")
-    implementation project(":api")
-    implementation project(":provider")
+    implementation "kirizuku.api:protocol"
+    implementation "kirizuku.api:client"
+    implementation "kirizuku.api:provider"
 
     implementation libs.hidden.compat
     compileOnly libs.hidden.stub

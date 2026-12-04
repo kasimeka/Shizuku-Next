@@ -1,6 +1,5 @@
 plugins {
     id "com.android.library"
-    id "org.jetbrains.kotlin.android"
     id "dev.rikka.tools.refine"
 }
 
@@ -19,13 +18,11 @@ dependencies {
     implementation "com.google.code.gson:gson:2.13.1"
     api "dev.rikka.rikkax.parcelablelist:parcelablelist:2.0.1"
 
-    implementation project(":aidl")
     implementation project(":common")
-    implementation project(":shared")
-    compileOnly project(":provider")
     implementation project(":starter")
-    implementation project(":rish")
-    implementation project(":server-shared")
+    implementation "kirizuku.api:protocol"
+    implementation "kirizuku.api:kish"
+    implementation "kirizuku.api:server"
     implementation libs.hidden.compat
     compileOnly libs.hidden.stub
 }

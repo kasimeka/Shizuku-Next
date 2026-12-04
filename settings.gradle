@@ -8,13 +8,13 @@ pluginManagement {
         }
     }
     plugins {
-        id "com.android.application" version "8.11.1"
-        id "com.android.library" version "8.11.1"
-        id "org.jetbrains.kotlin.android" version "2.2.20"
+        // AGP must match kirizuku-api's (api/settings.gradle.kts), which this build includes.
+        id "com.android.application" version "9.2.1"
+        id "com.android.library" version "9.2.1"
         id "org.jetbrains.kotlin.plugin.compose" version "2.2.20"
         id "org.jetbrains.kotlin.plugin.serialization" version "2.2.20"
-        id "dev.rikka.tools.autoresconfig" version "1.2.2"
-        id "dev.rikka.tools.materialthemebuilder" version "1.5.1"
+        id "dev.rikka.tools.autoresconfig" version "1.3.0"
+        id "dev.rikka.tools.materialthemebuilder" version "1.6.0"
         id "dev.rikka.tools.refine" version "4.4.0"
     }
 
@@ -46,37 +46,23 @@ dependencyResolutionManagement {
     }
 }
 
-include ":server", ":starter", ":shell", ":stub", ":manager", ":common"
+include ":server", ":starter", ":stub", ":manager", ":common"
 
-def root = "api"
-
+// kirizuku-api, a build of its own with its own checks, at api/ (or local.properties' api.dir with api.useLocal=true).
+// Its slices are depended on as kirizuku.api:<slice>.
+def api = "api"
 def propFile = file("local.properties")
-def props = new Properties()
-
 if (propFile.canRead()) {
-    props.load(new FileInputStream(propFile))
-
-    if (props != null) {
-        if (props["api.useLocal"].equals("true")) {
-            root = props["api.dir"]
+    def props = new Properties()
+    propFile.withInputStream { props.load(it) }
+    if (props["api.useLocal"] == "true") {
+        api = props["api.dir"]
+    }
+}
+includeBuild(api) {
+    dependencySubstitution {
+        ["protocol", "client", "provider", "server", "kish"].each { slice ->
+            substitute module("kirizuku.api:$slice") using project(":$slice")
         }
     }
 }
-
-include ":aidl"
-project(":aidl").projectDir = file("$root${File.separator}aidl")
-
-include ":rish"
-project(":rish").projectDir = file("$root${File.separator}rish")
-
-include ":shared"
-project(":shared").projectDir = file("$root${File.separator}shared")
-
-include ":api"
-project(":api").projectDir = file("$root${File.separator}api")
-
-include ":provider"
-project(":provider").projectDir = file("$root${File.separator}provider")
-
-include ":server-shared"
-project(":server-shared").projectDir = file("$root${File.separator}server-shared")

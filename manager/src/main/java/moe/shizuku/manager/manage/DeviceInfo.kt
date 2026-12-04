@@ -723,11 +723,11 @@ object DeviceInfo {
 
     fun shizuku(): ShizukuState {
         val running = runCatching { Shizuku.pingBinder() }.getOrDefault(false)
-        val version = runCatching { Shizuku.getVersion() }.getOrNull()
+        val version = runCatching { Shizuku.requireServer().version }.getOrNull()
 
         return ShizukuState(
             running = running,
-            uid = if (running) runCatching { Shizuku.getUid() }.getOrNull() else null,
+            uid = if (running) runCatching { Shizuku.requireServer().uid }.getOrNull() else null,
             version = version,
             startMethod = when (ShizukuSettings.getRunningStartMethod()) {
                 ShizukuSettings.StartMethod.WIRELESS -> "Wireless debugging"

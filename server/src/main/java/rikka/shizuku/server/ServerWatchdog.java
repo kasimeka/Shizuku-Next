@@ -7,7 +7,6 @@ import android.os.ServiceManager;
 import android.os.SystemClock;
 import android.util.Log;
 
-import rikka.shizuku.server.util.Logger;
 
 /**
  * Watches this process from the inside, and ends it when it has stopped being able to work.

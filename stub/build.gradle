@@ -28,21 +28,5 @@ android {
     }
 }
 
-// Only the dex is used. The stub APK is assembled around it on device, under a manifest generated
-// there, and it is copied into the manager's assets the way rish's dex is - which is what the
-// preReleaseBuild/preDebugBuild dependencies in manager/build.gradle are for.
-android.applicationVariants.all { variant ->
-    variant.outputs.all {
-        def dexPath = "${rootProject.rootDir.path}/manager/src/main/assets"
-        variant.assembleProvider.get().doLast {
-            copy {
-                def file = zipTree(file(outputFile)).matching { include "classes*.dex" }.singleFile
-                from file
-                into dexPath
-                rename { String fileName ->
-                    fileName.replace(file.getName(), "stub_shizuku.dex")
-                }
-            }
-        }
-    }
-}
+// Only the dex is used: the manager takes it from this module's release APK as a generated asset (its stubDex
+// task), and the stub APK is assembled around it on device, under a manifest generated there.

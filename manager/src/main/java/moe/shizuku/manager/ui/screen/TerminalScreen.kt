@@ -38,8 +38,7 @@ import moe.shizuku.manager.ui.component.SegmentedListItem
 import moe.shizuku.manager.utils.CustomTabsHelper
 import rikka.compatibility.DeviceCompatibility
 
-private const val SH_NAME = "rish"
-private const val DEX_NAME = "rish_shizuku.dex"
+private const val SH_NAME = "kish"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -47,7 +46,7 @@ fun TerminalScreen(onBack: () -> Unit) {
     val context = LocalContext.current
 
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
-        if (tree != null) writeRish(context, tree)
+        if (tree != null) writeKish(context, tree)
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
@@ -72,53 +71,35 @@ fun TerminalScreen(onBack: () -> Unit) {
                 contentPadding = PaddingValues(16.dp),
                 verticalArrangement = Arrangement.spacedBy(13.dp)
             ) {
-            // What rish is lives on the settings row; the screen goes straight to
+            // What kish is lives on the settings row; the screen goes straight to
             // the steps.
             item {
                 SegmentedColumn(modifier = Modifier.fillMaxWidth()) {
                     item {
                         SegmentedListItem(
-                            headlineContent = { Text(stringResource(R.string.terminal_tutorial_1)) },
-                            supportingContent = {
-                                Text(
-                                    stringResource(
-                                        R.string.terminal_tutorial_1_description,
-                                        SH_NAME,
-                                        DEX_NAME
-                                    )
-                                )
-                            },
+                            headlineContent = { Text(stringResource(R.string.terminal_kish_export)) },
+                            supportingContent = { Text(stringResource(R.string.terminal_kish_export_description, SH_NAME)) },
                             onClick = { picker.launch(null) }
                         )
                     }
                     item {
                         SegmentedListItem(
-                            headlineContent = { Text(stringResource(R.string.terminal_tutorial_2)) },
+                            headlineContent = { Text(stringResource(R.string.terminal_kish_install)) },
                             supportingContent = {
-                                Column {
-                                    Text(
-                                        stringResource(
-                                            R.string.terminal_tutorial_2_description,
-                                            SH_NAME,
-                                            SH_NAME,
-                                            ".bashrc"
-                                        )
-                                    )
-                                    Text(
-                                        text = "cp /sdcard/chosen-folder/* /data/data/terminal.package.name/files",
-                                        fontFamily = FontFamily.Monospace,
-                                        style = MaterialTheme.typography.bodySmall
-                                    )
-                                }
+                                Text(
+                                    text = "cp /sdcard/chosen-folder/$SH_NAME \$PREFIX/bin/ && chmod +x \$PREFIX/bin/$SH_NAME",
+                                    fontFamily = FontFamily.Monospace,
+                                    style = MaterialTheme.typography.bodySmall
+                                )
                             }
                         )
                     }
                     item {
                         SegmentedListItem(
-                            headlineContent = { Text(stringResource(R.string.terminal_tutorial_3)) },
+                            headlineContent = { Text(stringResource(R.string.terminal_kish_by_hand)) },
                             supportingContent = {
                                 Text(
-                                    text = "sh /path/to/$SH_NAME",
+                                    text = kishLine(context.packageName),
                                     fontFamily = FontFamily.Monospace,
                                     style = MaterialTheme.typography.bodySmall
                                 )
@@ -163,7 +144,11 @@ fun TerminalScreen(onBack: () -> Unit) {
     }
 }
 
-private fun writeRish(context: Context, tree: Uri) {
+/** The whole of the kish script, which runs the kish class out of this APK. */
+private fun kishLine(packageName: String) =
+    "CLASSPATH=\$(pm path $packageName | cut -d: -f2) exec /system/bin/app_process / kish \"\$@\""
+
+private fun writeKish(context: Context, tree: Uri) {
     val cr = context.contentResolver
     val doc = DocumentsContract.buildDocumentUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
     val child = DocumentsContract.buildChildDocumentsUriUsingTree(tree, DocumentsContract.getTreeDocumentId(tree))
@@ -180,7 +165,7 @@ private fun writeRish(context: Context, tree: Uri) {
             while (cursor.moveToNext()) {
                 val id = cursor.getString(0)
                 val name = cursor.getString(1)
-                if (name == SH_NAME || name == DEX_NAME) {
+                if (name == SH_NAME) {
                     runCatching {
                         DocumentsContract.deleteDocument(
                             cr,
@@ -210,5 +195,4 @@ private fun writeRish(context: Context, tree: Uri) {
     }
 
     writeToDocument(SH_NAME)
-    writeToDocument(DEX_NAME)
 }

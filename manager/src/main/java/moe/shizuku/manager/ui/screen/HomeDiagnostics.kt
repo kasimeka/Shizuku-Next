@@ -89,12 +89,12 @@ internal fun buildDiagnostics(
 
     // Binder calls all of these, and a dead service throws rather than answering.
     val apiVersion = if (running) {
-        runCatching { "${Shizuku.getVersion()}.${Shizuku.getServerPatchVersion()}" }.getOrDefault("-")
+        runCatching { "${Shizuku.requireServer().version}.${Shizuku.requireServer().patchVersion}" }.getOrDefault("-")
     } else {
         "-"
     }
     val seContext = if (running) {
-        runCatching { Shizuku.getSELinuxContext() }.getOrDefault("-")
+        runCatching { Shizuku.requireServer().seLinuxContext }.getOrDefault("-")
     } else {
         "-"
     }

@@ -10,7 +10,7 @@ import moe.shizuku.manager.utils.ShizukuStateMachine
 import org.lsposed.hiddenapibypass.HiddenApiBypass
 import rikka.shizuku.Shizuku
 import rikka.shizuku.ShizukuBinderWrapper
-import rikka.shizuku.SystemServiceHelper
+import rikka.shizuku.SystemServices
 
 /**
  * The passwords of the saved wifi networks.
@@ -122,7 +122,7 @@ object WifiPasswords {
      */
     @RequiresApi(Build.VERSION_CODES.P)
     private fun service(): Any {
-        val binder = ShizukuBinderWrapper(SystemServiceHelper.getSystemService("wifi"))
+        val binder = ShizukuBinderWrapper(checkNotNull(SystemServices.get("wifi")) { "no wifi service" })
         val stub = Class.forName(IWIFI_MANAGER_STUB)
         return requireNotNull(HiddenApiBypass.invoke(stub, null, "asInterface", binder)) {
             "the wifi service has no binder"
@@ -136,7 +136,7 @@ object WifiPasswords {
      * this class exists to avoid touching, and the public builder produces the same object.
      */
     @RequiresApi(Build.VERSION_CODES.S)
-    private fun attributionSource() = AttributionSource.Builder(Shizuku.getUid())
+    private fun attributionSource() = AttributionSource.Builder(Shizuku.requireServer().uid)
         .setPackageName(SHELL_PACKAGE)
         .setAttributionTag(SHELL_PACKAGE)
         .build()
@@ -212,7 +212,7 @@ object WifiPasswords {
     }
 
     /** What the call is made as: the name Shizuku's own uid answers to. */
-    private fun user(): String = when (Shizuku.getUid()) {
+    private fun user(): String = when (Shizuku.requireServer().uid) {
         0 -> "root"
         1000 -> "system"
         else -> "shell"

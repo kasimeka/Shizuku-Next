@@ -7,22 +7,18 @@ import android.os.Bundle;
 import android.os.IBinder;
 import android.os.Looper;
 import android.util.Log;
-import android.util.Pair;
 
-import java.util.Locale;
-
-import moe.shizuku.api.BinderContainer;
 import moe.shizuku.starter.util.IContentProviderCompat;
 import rikka.hidden.compat.ActivityManagerApis;
-import rikka.shizuku.ShizukuApiConstants;
+import rikka.shizuku.protocol.BundlesKt;
+import rikka.shizuku.protocol.UserServiceAttach;
+import rikka.shizuku.server.UserServiceLaunch;
+import rikka.shizuku.server.UserServiceProcess;
 import rikka.shizuku.starter.BuildConfig;
-import rikka.shizuku.server.UserService;
 
 public class ServiceStarter {
 
     private static final String TAG = "ShizukuServiceStarter";
-
-    private static final String EXTRA_BINDER = "moe.shizuku.privileged.api.intent.extra.BINDER";
 
     /** How many times to look for the manager's provider before giving up on the start. */
     private static final int PROVIDER_ATTEMPTS = 5;
@@ -46,21 +42,25 @@ public class ServiceStarter {
         }
     }
 
-    private static final String USER_SERVICE_CMD_FORMAT = "(CLASSPATH='%s' %s%s /system/bin " +
-            "--nice-name='%s' moe.shizuku.starter.ServiceStarter " +
-            "--manager='%s' --token='%s' --package='%s' --class='%s' --uid=%d%s)&";
 
     // DeathRecipient will automatically be unlinked when all references to the
     // binder is dropped, so we hold the reference here.
     @SuppressWarnings("FieldCanBeLocal")
     private static IBinder shizukuBinder;
 
-    public static String commandForUserService(String appProcess, String managerApkPath, String managerPackageName, String token, String packageName, String classname, String processNameSuffix, int callingUid, boolean debug) {
-        String processName = String.format("%s:%s", packageName, processNameSuffix);
-        return String.format(Locale.ENGLISH, USER_SERVICE_CMD_FORMAT,
-                managerApkPath, appProcess, debug ? (" " + DEBUG_ARGS) : "",
-                processName,
-                managerPackageName, token, packageName, classname, callingUid, debug ? (" " + "--debug-name=" + processName) : "");
+    /**
+     * The shell command that starts a user service's process in the background: this class's main, from the manager's
+     * APK, with the launch's arguments. Every part that comes from a client is quoted.
+     */
+    public static String commandForUserService(String appProcess, String managerApkPath, String managerPackageName,
+                                               UserServiceLaunch launch) {
+        boolean debug = launch.getDebug() == rikka.shizuku.server.UserServiceDebug.Debuggable;
+        return "(CLASSPATH=" + UserServiceLaunch.shellQuote(managerApkPath)
+                + " " + appProcess + (debug ? " " + DEBUG_ARGS : "") + " /system/bin"
+                + " --nice-name=" + UserServiceLaunch.shellQuote(launch.getProcessName())
+                + " moe.shizuku.starter.ServiceStarter"
+                + " --manager=" + UserServiceLaunch.shellQuote(managerPackageName)
+                + " " + launch.shellArguments() + ")&";
     }
 
     private static String managerPackageName = BuildConfig.MANAGER_APPLICATION_ID;
@@ -76,21 +76,14 @@ public class ServiceStarter {
             }
         }
 
-        IBinder service;
-        String token;
-
-        UserService.setTag(TAG);
-        Pair<IBinder, String> result = UserService.create(args);
-
-        if (result == null) {
+        UserServiceLaunch launch = UserServiceLaunch.parse(args);
+        UserServiceProcess.Started started = launch == null ? null : UserServiceProcess.start(launch);
+        if (started == null) {
             System.exit(1);
             return;
         }
 
-        service = result.first;
-        token = result.second;
-
-        if (!sendBinder(service, token)) {
+        if (!sendBinder(started.getService(), launch.getToken())) {
             System.exit(1);
         }
 
@@ -144,20 +137,17 @@ public class ServiceStarter {
                 Log.e(TAG, "retry works");
             }
 
-            Bundle extra = new Bundle();
-            extra.putParcelable(EXTRA_BINDER, new BinderContainer(binder));
-            extra.putString(ShizukuApiConstants.USER_SERVICE_ARG_TOKEN, token);
+            Bundle extra = BundlesKt.deliveryBundle(binder);
+            extra.putAll(new UserServiceAttach(token).toBundle());
 
             Bundle reply = IContentProviderCompat.call(provider, null, null, name, "sendUserService", null, extra);
 
             if (reply != null) {
-                reply.setClassLoader(BinderContainer.class.getClassLoader());
-
                 Log.i(TAG, String.format("send binder to %s in user %d", managerPackageName, userId));
-                BinderContainer container = reply.getParcelable(EXTRA_BINDER);
+                IBinder server = BundlesKt.deliveredBinder(reply);
 
-                if (container != null && container.binder != null && container.binder.pingBinder()) {
-                    shizukuBinder = container.binder;
+                if (server != null && server.pingBinder()) {
+                    shizukuBinder = server;
                     shizukuBinder.linkToDeath(() -> {
                         Log.i(TAG, "exiting...");
                         System.exit(0);

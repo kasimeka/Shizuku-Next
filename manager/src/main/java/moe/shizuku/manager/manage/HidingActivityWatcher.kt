@@ -8,6 +8,10 @@ import moe.shizuku.manager.BuildConfig
 import moe.shizuku.manager.ShizukuApplication
 import moe.shizuku.manager.utils.Diag
 import rikka.shizuku.Shizuku
+import rikka.shizuku.UserServices
+import rikka.shizuku.protocol.UserServiceId
+import rikka.shizuku.protocol.UserServiceLifetime
+import rikka.shizuku.protocol.UserServiceOptions
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
@@ -35,17 +39,20 @@ object HidingActivityWatcher {
     private val wakeHandler = AtomicReference<(() -> Unit)?>(null)
 
     private val args by lazy {
-        Shizuku.UserServiceArgs(
-            ComponentName(
-                ShizukuApplication.appContext.packageName,
-                HidingActivityWatcherService::class.java.name
-            )
+        UserServiceOptions(
+            id =
+                UserServiceId(
+                    ComponentName(
+                        ShizukuApplication.appContext.packageName,
+                        HidingActivityWatcherService::class.java.name
+                    ),
+                    SERVICE_TAG,
+                ),
+            processNameSuffix = PROCESS_SUFFIX,
+            versionCode = BuildConfig.VERSION_CODE,
+            debuggable = BuildConfig.DEBUG,
+            lifetime = UserServiceLifetime.WhileBound,
         )
-            .daemon(false)
-            .processNameSuffix(PROCESS_SUFFIX)
-            .debuggable(BuildConfig.DEBUG)
-            .version(BuildConfig.VERSION_CODE)
-            .tag(SERVICE_TAG)
     }
 
     private val callback = object : IHidingActivityCallback.Stub() {
@@ -124,7 +131,7 @@ object HidingActivityWatcher {
             if (binding) return
             binding = true
         }
-        runCatching { Shizuku.bindUserService(args, connection) }.onFailure {
+        runCatching { UserServices.bind(args, connection) }.onFailure {
             synchronized(lock) { binding = false }
             Diag.warn(TAG, "could not bind pre-launch hiding watcher", it)
         }
@@ -149,7 +156,7 @@ object HidingActivityWatcher {
         }
         if (current != null) {
             runCatching { current.stop() }
-            runCatching { Shizuku.unbindUserService(args, connection, true) }
+            runCatching { UserServices.remove(args.id) }
         }
     }
 

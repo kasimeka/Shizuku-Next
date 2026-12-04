@@ -24,19 +24,24 @@ import moe.shizuku.manager.utils.ShizukuStateMachine
 import rikka.core.res.resolveColor
 import rikka.html.text.HtmlCompat
 import rikka.shizuku.Shizuku
-import rikka.shizuku.ShizukuApiConstants.REQUEST_PERMISSION_REPLY_ALLOWED
-import rikka.shizuku.ShizukuApiConstants.REQUEST_PERMISSION_REPLY_IS_ONETIME
+import rikka.shizuku.ShizukuManager
+import rikka.shizuku.ShizukuPermission
+import rikka.shizuku.protocol.Grant
+import rikka.shizuku.protocol.GrantDuration
+import rikka.shizuku.protocol.PermissionDecision
 
 class RequestPermissionActivity : AppActivity() {
 
     private lateinit var dialog: Dialog
 
     private fun setResult(requestUid: Int, requestPid: Int, requestCode: Int, allowed: Boolean, onetime: Boolean) {
-        val data = Bundle()
-        data.putBoolean(REQUEST_PERMISSION_REPLY_ALLOWED, allowed)
-        data.putBoolean(REQUEST_PERMISSION_REPLY_IS_ONETIME, onetime)
+        val decision =
+            PermissionDecision(
+                if (allowed) Grant.Allowed else Grant.Denied,
+                if (onetime) GrantDuration.OneTime else GrantDuration.Permanent,
+            )
         try {
-            Shizuku.dispatchPermissionConfirmationResult(requestUid, requestPid, requestCode, data)
+            ShizukuManager.dispatchPermissionConfirmationResult(requestUid, requestPid, requestCode, decision)
         } catch (e: Throwable) {
             LOGGER.e("dispatchPermissionConfirmationResult")
         }
@@ -45,8 +50,8 @@ class RequestPermissionActivity : AppActivity() {
     private fun checkSelfPermission(): Boolean {
         // A server that is not the adb shell is not limited the way adb is: a root or
         // system one can grant runtime permissions itself, whatever this check answers.
-        val notAdbShell = runCatching { Shizuku.getUid() }.getOrDefault(2000) != 2000
-        val permission = Shizuku.checkRemotePermission("android.permission.GRANT_RUNTIME_PERMISSIONS") == PackageManager.PERMISSION_GRANTED
+        val notAdbShell = runCatching { Shizuku.requireServer().uid }.getOrDefault(2000) != 2000
+        val permission = ShizukuPermission.checkRemote("android.permission.GRANT_RUNTIME_PERMISSIONS") == Grant.Allowed
         if (permission || notAdbShell) return true
 
         val icon = getDrawable(R.drawable.ic_system_icon)

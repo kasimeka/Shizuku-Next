@@ -1,16 +1,6 @@
 package rikka.shizuku.server;
 
 import static android.Manifest.permission.WRITE_SECURE_SETTINGS;
-import static rikka.shizuku.ShizukuApiConstants.ATTACH_APPLICATION_API_VERSION;
-import static rikka.shizuku.ShizukuApiConstants.ATTACH_APPLICATION_PACKAGE_NAME;
-import static rikka.shizuku.ShizukuApiConstants.BIND_APPLICATION_PERMISSION_GRANTED;
-import static rikka.shizuku.ShizukuApiConstants.BIND_APPLICATION_SERVER_PATCH_VERSION;
-import static rikka.shizuku.ShizukuApiConstants.BIND_APPLICATION_SERVER_SECONTEXT;
-import static rikka.shizuku.ShizukuApiConstants.BIND_APPLICATION_SERVER_UID;
-import static rikka.shizuku.ShizukuApiConstants.BIND_APPLICATION_SERVER_VERSION;
-import static rikka.shizuku.ShizukuApiConstants.BIND_APPLICATION_SHOULD_SHOW_REQUEST_PERMISSION_RATIONALE;
-import static rikka.shizuku.ShizukuApiConstants.REQUEST_PERMISSION_REPLY_ALLOWED;
-import static rikka.shizuku.ShizukuApiConstants.REQUEST_PERMISSION_REPLY_IS_ONETIME;
 import static rikka.shizuku.server.ServerConstants.PERMISSION;
 
 import android.content.Context;
@@ -29,7 +19,6 @@ import android.os.IBinder;
 import android.os.Looper;
 import android.os.Parcel;
 import android.os.Process;
-import android.os.RemoteException;
 import android.os.ServiceManager;
 import android.os.SystemClock;
 import android.util.Log;
@@ -38,8 +27,6 @@ import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import java.io.File;
-import java.lang.reflect.Field;
-import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
@@ -49,26 +36,32 @@ import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.Stream;
 
+import kirizuku.kish.KishLibrary;
 import kotlin.collections.ArraysKt;
-import moe.shizuku.api.BinderContainer;
 import moe.shizuku.common.util.BuildUtils;
-import moe.shizuku.common.util.OsUtils;
-import moe.shizuku.server.IShizukuApplication;
 import rikka.hidden.compat.ActivityManagerApis;
 import rikka.hidden.compat.DeviceIdleControllerApis;
 import rikka.hidden.compat.PackageManagerApis;
-import rikka.shizuku.server.util.Android17Compat;
 import rikka.hidden.compat.UserManagerApis;
 import rikka.parcelablelist.ParcelableListSlice;
-import rikka.rish.RishConfig;
-import rikka.shizuku.ShizukuApiConstants;
+import rikka.shizuku.protocol.ClientApi;
+import rikka.shizuku.protocol.Grant;
+import rikka.shizuku.protocol.PermissionFlags;
+import rikka.shizuku.protocol.Protocol;
 import rikka.shizuku.server.api.IContentProviderUtils;
-import rikka.shizuku.server.util.HandlerUtil;
+import rikka.shizuku.server.util.Android17Compat;
 import rikka.shizuku.server.util.InstalledPackagesCompat;
-import rikka.shizuku.server.util.UserHandleCompat;
 import rikka.shizuku.server.util.UsersCompat;
 
-public class ShizukuService extends Service<ShizukuUserServiceManager, ShizukuClientManager, ShizukuConfigManager> {
+import static rikka.shizuku.protocol.BundlesKt.deliveryBundle;
+
+/**
+ * kirizuku's server: [ShizukuServer] answers apps, and this decides what is kirizuku's - who the manager is, where
+ * permissions are kept and how they are asked for, and the manager's own transactions.
+ */
+public class ShizukuService implements ServerHost {
+
+    private static final Logger LOGGER = new Logger("ShizukuService");
 
     public static final String MANAGER_APPLICATION_ID;
 
@@ -92,7 +85,7 @@ public class ShizukuService extends Service<ShizukuUserServiceManager, ShizukuCl
 
             LOGGER.i("Manager package name is " + packageName);
         } catch (Throwable tr) {
-            LOGGER.w("Couldn't get manager package name from CLASSPATH", tr);
+            LOGGER.w(tr, "Couldn't get manager package name from CLASSPATH");
         }
         MANAGER_APPLICATION_ID = packageName;
     }
@@ -105,7 +98,7 @@ public class ShizukuService extends Service<ShizukuUserServiceManager, ShizukuCl
 
         try {
             DdmHandleAppName.setAppName("shizuku_server", 0);
-            RishConfig.setLibraryPath(System.getProperty("shizuku.library.path"));
+            KishLibrary.load(System.getProperty("shizuku.library.path"));
 
             Looper.prepareMainLooper();
             new ShizukuService();
@@ -126,7 +119,7 @@ public class ShizukuService extends Service<ShizukuUserServiceManager, ShizukuCl
                 LOGGER.i("service " + name + " is not started, wait 1s.");
                 Thread.sleep(1000);
             } catch (InterruptedException e) {
-                LOGGER.w(e.getMessage(), e);
+                LOGGER.w(e, "interrupted waiting for %s", name);
             }
         }
     }
@@ -138,8 +131,9 @@ public class ShizukuService extends Service<ShizukuUserServiceManager, ShizukuCl
     @SuppressWarnings({"FieldCanBeLocal"})
     private final Handler mainHandler = new Handler(Looper.myLooper());
     //private final Context systemContext = HiddenApiBridge.getSystemContext();
-    private final ShizukuClientManager clientManager;
-    private final ShizukuConfigManager configManager;
+    private final ShizukuConfigManager configManager = new ShizukuConfigManager();
+    private final ShizukuServer server;
+    private final Clients clients;
     /**
      * The manager's app id, read again whenever the manager may have been reinstalled.
      *
@@ -163,9 +157,8 @@ public class ShizukuService extends Service<ShizukuUserServiceManager, ShizukuCl
     private static final long MANAGER_RECHECK_INTERVAL_MS = 2000;
 
     public ShizukuService() {
-        super();
-
-        HandlerUtil.setMainHandler(mainHandler);
+        server = new ShizukuServer(this, new UserServiceRegistry(new ShizukuUserServiceManager(), mainHandler));
+        clients = server.getClients();
 
         LOGGER.i("starting server...");
         ServerLog.phase("starting server");
@@ -182,14 +175,11 @@ public class ShizukuService extends Service<ShizukuUserServiceManager, ShizukuCl
         }
 
         assert ai != null;
-        managerAppId = UserHandleCompat.getAppId(ai.uid);
-
-        configManager = getConfigManager();
-        clientManager = getClientManager();
+        managerAppId = Uids.appId(ai.uid);
 
         watchManagerApk(ai.sourceDir);
 
-        BinderSender.register(this);
+        BinderSender.register(server);
 
         // Before the hand-over below, not after: from that point on apps are waiting on this
         // process, and a looper that stops answering while they wait is the case the manager's
@@ -248,7 +238,7 @@ public class ShizukuService extends Service<ShizukuUserServiceManager, ShizukuCl
                 ServerLog.phase("user 0 unlocked: handing the binder to the clients again");
                 // Not the snapshot: it was taken while locked, which is the reason for this pass.
                 for (int userId : UsersCompat.getUserIdsNoThrow()) {
-                    sendBinderToClient(ShizukuService.this, userId, null);
+                    sendBinderToClient(server, userId, null);
                 }
                 ServerLog.phase("handed the binder to the clients again");
             }
@@ -336,7 +326,7 @@ public class ShizukuService extends Service<ShizukuUserServiceManager, ShizukuCl
      * Returns true when the id changed, so the caller can move the APK watch to the new path.
      */
     private boolean updateManagerAppId(ApplicationInfo ai) {
-        int appId = UserHandleCompat.getAppId(ai.uid);
+        int appId = Uids.appId(ai.uid);
         if (appId != managerAppId) {
             LOGGER.i("manager app id changed from %d to %d", managerAppId, appId);
             managerAppId = appId;
@@ -355,7 +345,7 @@ public class ShizukuService extends Service<ShizukuUserServiceManager, ShizukuCl
      * every call from a client app that is not the manager passes through here.
      */
     private boolean isManagerAppId(int callingUid) {
-        int appId = UserHandleCompat.getAppId(callingUid);
+        int appId = Uids.appId(callingUid);
         if (appId == managerAppId) {
             return true;
         }
@@ -375,51 +365,37 @@ public class ShizukuService extends Service<ShizukuUserServiceManager, ShizukuCl
         return appId == managerAppId;
     }
 
+    @NonNull
     @Override
-    public ShizukuUserServiceManager onCreateUserServiceManager() {
-        return new ShizukuUserServiceManager();
+    public String getManagerPackageName() {
+        return MANAGER_APPLICATION_ID;
     }
 
     @Override
-    public ShizukuClientManager onCreateClientManager() {
-        return new ShizukuClientManager(getConfigManager());
+    public boolean isManager(int uid) {
+        return isManagerAppId(uid);
     }
 
     @Override
-    public ShizukuConfigManager onCreateConfigManager() {
-        return new ShizukuConfigManager();
-    }
-
-    @Override
-    public boolean checkCallerManagerPermission(String func, int callingUid, int callingPid) {
-        return isManagerAppId(callingUid);
-    }
-
-    private int checkCallingPermission() {
+    public boolean hasRuntimePermission(int uid, int pid) {
         try {
-            return ActivityManagerApis.checkPermission(ServerConstants.PERMISSION,
-                    Binder.getCallingPid(),
-                    Binder.getCallingUid());
+            return ActivityManagerApis.checkPermission(ServerConstants.PERMISSION, pid, uid)
+                    == PackageManager.PERMISSION_GRANTED;
         } catch (Throwable tr) {
             LOGGER.w(tr, "checkCallingPermission");
-            return PackageManager.PERMISSION_DENIED;
+            return false;
         }
     }
 
+    @Nullable
     @Override
-    public boolean checkCallerPermission(String func, int callingUid, int callingPid, @Nullable ClientRecord clientRecord) {
-        if (isManagerAppId(callingUid)) {
-            return true;
-        }
-        if (clientRecord == null && checkCallingPermission() == PackageManager.PERMISSION_GRANTED) {
-            return true;
-        }
-        return false;
+    public Grant storedGrant(int uid) {
+        ShizukuConfig.PackageEntry entry = configManager.find(uid);
+        return entry == null ? null : PermissionFlags.grantOf(entry.flags);
     }
 
     @Override
     public void exit() {
-        enforceManagerPermission("exit");
         LOGGER.i("exit");
         // An exit somebody asked for is not a hang, and the monitor would otherwise be free to
         // report one in the moment between this call and the process going away.
@@ -428,106 +404,39 @@ public class ShizukuService extends Service<ShizukuUserServiceManager, ShizukuCl
     }
 
     @Override
-    public void attachUserService(IBinder binder, Bundle options) {
-        enforceManagerPermission("func");
-
-        super.attachUserService(binder, options);
-    }
-
-    @Override
-    public void attachApplication(IShizukuApplication application, Bundle args) {
-        if (application == null || args == null) {
+    public void onAttached(@NonNull Client client) {
+        ServerLog.mark("attachApplication from " + client.getPackageName());
+        if (!client.getPackageName().equals(MANAGER_APPLICATION_ID)) {
             return;
         }
-
-        String requestPackageName = args.getString(ATTACH_APPLICATION_PACKAGE_NAME);
-        if (requestPackageName == null) {
-            return;
-        }
-
-        ServerLog.mark("attachApplication from " + requestPackageName);
-        int apiVersion = args.getInt(ATTACH_APPLICATION_API_VERSION, -1);
-
-        int callingPid = Binder.getCallingPid();
-        int callingUid = Binder.getCallingUid();
-        boolean isManager;
-        ClientRecord clientRecord = null;
-
-        List<String> packages = PackageManagerApis.getPackagesForUidNoThrow(callingUid);
-        if (!packages.contains(requestPackageName)) {
-            LOGGER.w("Request package " + requestPackageName + "does not belong to uid " + callingUid);
-            throw new SecurityException("Request package " + requestPackageName + "does not belong to uid " + callingUid);
-        }
-
-        isManager = MANAGER_APPLICATION_ID.equals(requestPackageName);
-
-        // The existing client is taken, not just looked for: asking whether one is there and
-        // adding one only when there is not left clientRecord null for a client that was already
-        // registered, and the reply below dereferences it. A second attach from the same process
-        // - a client that reconnected without its pid changing - threw that NPE before the
-        // permission answer was written.
-        clientRecord = clientManager.findClient(callingUid, callingPid);
-        if (clientRecord == null) {
-            synchronized (this) {
-                clientRecord = clientManager.addClient(callingUid, callingPid, application, requestPackageName, apiVersion);
-            }
-            if (clientRecord == null) {
-                LOGGER.w("Add client failed");
-                return;
-            }
-        }
-
-        LOGGER.d("attachApplication: %s %d %d", requestPackageName, callingUid, callingPid);
-
-        int replyServerVersion = ShizukuApiConstants.SERVER_VERSION;
-        if (apiVersion == -1) {
-            // ShizukuBinderWrapper has adapted API v13 in dev.rikka.shizuku:api 12.2.0, however
-            // attachApplication in 12.2.0 is still old, so that server treat the client as pre 13.
-            // This finally cause transactRemote fails.
-            // So we can pass 12 here to pretend we are v12 server.
-            replyServerVersion = 12;
-        }
-
-        Bundle reply = new Bundle();
-        reply.putInt(BIND_APPLICATION_SERVER_UID, OsUtils.getUid());
-        reply.putInt(BIND_APPLICATION_SERVER_VERSION, replyServerVersion);
-        reply.putString(BIND_APPLICATION_SERVER_SECONTEXT, OsUtils.getSELinuxContext());
-        reply.putInt(BIND_APPLICATION_SERVER_PATCH_VERSION, ShizukuApiConstants.SERVER_PATCH_VERSION);
-        if (!isManager) {
-            reply.putBoolean(BIND_APPLICATION_PERMISSION_GRANTED, Objects.requireNonNull(clientRecord).allowed);
-            reply.putBoolean(BIND_APPLICATION_SHOULD_SHOW_REQUEST_PERMISSION_RATIONALE, false);
-        } else {
-            // Granted to itself so a fresh install can switch wireless debugging on without
-            // anyone at a computer. The compat layer says whether the platform was reached at
-            // all: a signature it could not match is not the same thing as a platform that
-            // refused, and either way this must not pass in silence.
-            if (!Android17Compat.grantRuntimePermission(MANAGER_APPLICATION_ID,
-                    WRITE_SECURE_SETTINGS, UserHandleCompat.getUserId(callingUid))) {
-                LOGGER.w("could not grant WRITE_SECURE_SETTINGS to the manager");
-            }
-        }
-        try {
-            application.bindApplication(reply);
-        } catch (Throwable e) {
-            LOGGER.w(e, "attachApplication");
+        // Granted to itself so a fresh install can switch wireless debugging on without
+        // anyone at a computer. The compat layer says whether the platform was reached at
+        // all: a signature it could not match is not the same thing as a platform that
+        // refused, and either way this must not pass in silence.
+        if (!Android17Compat.grantRuntimePermission(MANAGER_APPLICATION_ID,
+                WRITE_SECURE_SETTINGS, Uids.userId(client.getId().getUid()))) {
+            LOGGER.w("could not grant WRITE_SECURE_SETTINGS to the manager");
         }
     }
 
     @Override
-    public void showPermissionConfirmation(int requestCode, @NonNull ClientRecord clientRecord, int callingUid, int callingPid, int userId) {
-        ApplicationInfo ai = Android17Compat.getApplicationInfo(clientRecord.packageName, 0, userId);
+    public void showPermissionConfirmation(@NonNull Client client, int requestCode) {
+        int callingUid = client.getId().getUid();
+        int callingPid = client.getId().getPid();
+        int userId = Uids.userId(callingUid);
+        ApplicationInfo ai = Android17Compat.getApplicationInfo(client.getPackageName(), 0, userId);
         if (ai == null) {
             return;
         }
 
         PackageInfo pi = Android17Compat.getPackageInfo(MANAGER_APPLICATION_ID, 0, userId);
         UserInfo userInfo = UserManagerApis.getUserInfo(userId);
-        boolean isWorkProfileUser = BuildUtils.atLeast30() ?
+        boolean isWorkProfileUser = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R ?
                 "android.os.usertype.profile.MANAGED".equals(userInfo.userType) :
                 (userInfo.flags & UserInfo.FLAG_MANAGED_PROFILE) != 0;
         if (pi == null && !isWorkProfileUser) {
             LOGGER.w("Manager not found in non work profile user %d. Revoke permission", userId);
-            clientRecord.dispatchRequestPermissionResult(requestCode, false);
+            client.dispatchPermissionResult(requestCode, Grant.Denied);
             return;
         }
 
@@ -544,66 +453,22 @@ public class ShizukuService extends Service<ShizukuUserServiceManager, ShizukuCl
     }
 
     @Override
-    public void dispatchPermissionConfirmationResult(int requestUid, int requestPid, int requestCode, Bundle data) throws RemoteException {
-        if (!isManagerAppId(Binder.getCallingUid())) {
-            LOGGER.w("dispatchPermissionConfirmationResult called not from the manager package");
+    public void onPermanentDecision(int uid, @NonNull List<String> packages, @NonNull Grant grant) {
+        boolean allowed = grant == Grant.Allowed;
+        configManager.update(uid, packages, PermissionFlags.MASK_PERMISSION, PermissionFlags.flagsOf(grant));
+        if (!allowed) {
             return;
         }
-
-        if (data == null) {
-            return;
-        }
-
-        boolean allowed = data.getBoolean(REQUEST_PERMISSION_REPLY_ALLOWED);
-        boolean onetime = data.getBoolean(REQUEST_PERMISSION_REPLY_IS_ONETIME);
-
-        LOGGER.i("dispatchPermissionConfirmationResult: uid=%d, pid=%d, requestCode=%d, allowed=%s, onetime=%s",
-                requestUid, requestPid, requestCode, Boolean.toString(allowed), Boolean.toString(onetime));
-
-        List<ClientRecord> records = clientManager.findClients(requestUid);
-        List<String> packages = new ArrayList<>();
-        if (records.isEmpty()) {
-            LOGGER.w("dispatchPermissionConfirmationResult: no client for uid %d was found", requestUid);
-        } else {
-            for (ClientRecord record : records) {
-                packages.add(record.packageName);
-                if (record.pid == requestPid) {
-                    record.allowed = allowed;
-                    record.dispatchRequestPermissionResult(requestCode, allowed);
-                } else if (!onetime) {
-                    // A permanent decision applies to every process of the app. A one-time
-                    // decision is only for the process that asked; another process of the
-                    // same UID must not silently inherit it.
-                    record.allowed = allowed;
-                }
+        int userId = Uids.userId(uid);
+        for (String packageName : PackageManagerApis.getPackagesForUidNoThrow(uid)) {
+            PackageInfo pi = Android17Compat.getPackageInfo(packageName, PackageManager.GET_PERMISSIONS, userId);
+            if (pi == null || pi.requestedPermissions == null || !ArraysKt.contains(pi.requestedPermissions, PERMISSION)) {
+                continue;
             }
-        }
-
-        if (!onetime) {
-            configManager.update(requestUid, packages, ConfigManager.MASK_PERMISSION, allowed ? ConfigManager.FLAG_ALLOWED : ConfigManager.FLAG_DENIED);
-        }
-
-        if (!onetime && allowed) {
-            int userId = UserHandleCompat.getUserId(requestUid);
-
-            for (String packageName : PackageManagerApis.getPackagesForUidNoThrow(requestUid)) {
-                PackageInfo pi = Android17Compat.getPackageInfo(packageName, PackageManager.GET_PERMISSIONS, userId);
-                if (pi == null || pi.requestedPermissions == null || !ArraysKt.contains(pi.requestedPermissions, PERMISSION)) {
-                    continue;
-                }
-
-                int deviceId = 0;//Context.DEVICE_ID_DEFAULT
-                // The answer is reported rather than assumed: a permission that was asked for
-                // and never changed has to say so, or the app that asked is told it worked.
-                if (allowed) {
-                    if (!Android17Compat.grantRuntimePermission(packageName, PERMISSION, userId)) {
-                        LOGGER.w("could not grant %s to %s", PERMISSION, packageName);
-                    }
-                } else {
-                    if (!Android17Compat.revokeRuntimePermission(packageName, PERMISSION, userId)) {
-                        LOGGER.w("could not revoke %s from %s", PERMISSION, packageName);
-                    }
-                }
+            // The answer is reported rather than assumed: a permission that was asked for
+            // and never changed has to say so, or the app that asked is told it worked.
+            if (!Android17Compat.grantRuntimePermission(packageName, PERMISSION, userId)) {
+                LOGGER.w("could not grant %s to %s", PERMISSION, packageName);
             }
         }
     }
@@ -614,8 +479,8 @@ public class ShizukuService extends Service<ShizukuUserServiceManager, ShizukuCl
             return entry.flags & mask;
         }
 
-        if (allowRuntimePermission && (mask & ConfigManager.MASK_PERMISSION) != 0) {
-            int userId = UserHandleCompat.getUserId(uid);
+        if (allowRuntimePermission && (mask & PermissionFlags.MASK_PERMISSION) != 0) {
+            int userId = Uids.userId(uid);
             for (String packageName : PackageManagerApis.getPackagesForUidNoThrow(uid)) {
                 PackageInfo pi = Android17Compat.getPackageInfo(packageName, PackageManager.GET_PERMISSIONS, userId);
                 if (pi == null || pi.requestedPermissions == null || !ArraysKt.contains(pi.requestedPermissions, PERMISSION)) {
@@ -624,7 +489,7 @@ public class ShizukuService extends Service<ShizukuUserServiceManager, ShizukuCl
 
                 try {
                     if (Android17Compat.checkPermission(PERMISSION, uid) == PackageManager.PERMISSION_GRANTED) {
-                        return ConfigManager.FLAG_ALLOWED;
+                        return PermissionFlags.ALLOWED;
                     }
                 } catch (Throwable e) {
                     LOGGER.w("getFlagsForUid");
@@ -636,35 +501,23 @@ public class ShizukuService extends Service<ShizukuUserServiceManager, ShizukuCl
 
     @Override
     public int getFlagsForUid(int uid, int mask) {
-        if (!isManagerAppId(Binder.getCallingUid())) {
-            LOGGER.w("updateFlagsForUid is allowed to be called only from the manager");
-            return 0;
-        }
         return getFlagsForUidInternal(uid, mask, true);
     }
 
     @Override
-    public void updateFlagsForUid(int uid, int mask, int value) throws RemoteException {
-        if (!isManagerAppId(Binder.getCallingUid())) {
-            LOGGER.w("updateFlagsForUid is allowed to be called only from the manager");
-            return;
-        }
+    public void updateFlagsForUid(int uid, int mask, int value) {
 
-        int userId = UserHandleCompat.getUserId(uid);
+        int userId = Uids.userId(uid);
         List<String> packages = new ArrayList<>();
 
-        if ((mask & ConfigManager.MASK_PERMISSION) != 0) {
-            boolean allowed = (value & ConfigManager.FLAG_ALLOWED) != 0;
-            boolean denied = (value & ConfigManager.FLAG_DENIED) != 0;
+        if ((mask & PermissionFlags.MASK_PERMISSION) != 0) {
+            boolean allowed = PermissionFlags.grantOf(value) == Grant.Allowed;
 
-            List<ClientRecord> records = clientManager.findClients(uid);
-            for (ClientRecord record : records) {
-                if (allowed) {
-                    record.allowed = true;
-                } else {
-                    record.allowed = false;
-                    ActivityManagerApis.forceStopPackageNoThrow(record.packageName, UserHandleCompat.getUserId(record.uid));
-                    onPermissionRevoked(record.packageName);
+            for (Client client : clients.ofUid(uid)) {
+                clients.setAllowed(client.getId(), allowed);
+                if (!allowed) {
+                    ActivityManagerApis.forceStopPackageNoThrow(client.getPackageName(), Uids.userId(uid));
+                    onPermissionRevoked(client.getPackageName());
                 }
             }
 
@@ -700,7 +553,7 @@ public class ShizukuService extends Service<ShizukuUserServiceManager, ShizukuCl
 
     private void onPermissionRevoked(String packageName) {
         // TODO add runtime permission listener
-        getUserServiceManager().removeUserServicesForPackage(packageName);
+        server.getUserServices().removeForPackage(packageName);
     }
 
     private ParcelableListSlice<PackageInfo> getApplications(int userId) {
@@ -722,7 +575,7 @@ public class ShizukuService extends Service<ShizukuUserServiceManager, ShizukuCl
                 ShizukuConfig.PackageEntry entry = configManager.find(uid);
                 if (entry != null && (entry.packages == null
                         || entry.packages.contains(pi.packageName))) {
-                    flags = entry.flags & ConfigManager.MASK_PERMISSION;
+                    flags = entry.flags & PermissionFlags.MASK_PERMISSION;
                 }
 
                 boolean client = pi.applicationInfo.metaData != null
@@ -752,13 +605,15 @@ public class ShizukuService extends Service<ShizukuUserServiceManager, ShizukuCl
     private ParcelableListSlice<Bundle> getClientProcesses(int[] uids) {
         List<Bundle> list = new ArrayList<>();
         for (int uid : uids) {
-            for (ClientRecord record : clientManager.findClients(uid)) {
+            for (Client client : clients.ofUid(uid)) {
+                ClientApi api = client.getApi();
                 Bundle process = new Bundle();
-                process.putInt(ServerConstants.KEY_CLIENT_PROCESS_UID, record.uid);
-                process.putInt(ServerConstants.KEY_CLIENT_PROCESS_PID, record.pid);
-                process.putString(ServerConstants.KEY_CLIENT_PROCESS_PACKAGE, record.packageName);
-                process.putInt(ServerConstants.KEY_CLIENT_PROCESS_API_VERSION, record.apiVersion);
-                process.putBoolean(ServerConstants.KEY_CLIENT_PROCESS_ALLOWED, record.allowed);
+                process.putInt(ServerConstants.KEY_CLIENT_PROCESS_UID, client.getId().getUid());
+                process.putInt(ServerConstants.KEY_CLIENT_PROCESS_PID, client.getId().getPid());
+                process.putString(ServerConstants.KEY_CLIENT_PROCESS_PACKAGE, client.getPackageName());
+                process.putInt(ServerConstants.KEY_CLIENT_PROCESS_API_VERSION,
+                        api instanceof ClientApi.Versioned ? ((ClientApi.Versioned) api).getVersion() : -1);
+                process.putBoolean(ServerConstants.KEY_CLIENT_PROCESS_ALLOWED, client.getAllowed());
                 list.add(process);
             }
         }
@@ -767,8 +622,8 @@ public class ShizukuService extends Service<ShizukuUserServiceManager, ShizukuCl
 
     /** Stops one attached client process. The app itself is not force-stopped. */
     private boolean stopClientProcess(int uid, int pid) {
-        ClientRecord record = clientManager.findClient(uid, pid);
-        if (record == null || pid == Process.myPid()) return false;
+        Client client = clients.find(uid, pid);
+        if (client == null || pid == Process.myPid()) return false;
 
         try {
             Process.killProcess(pid);
@@ -780,10 +635,10 @@ public class ShizukuService extends Service<ShizukuUserServiceManager, ShizukuCl
     }
 
     @Override
-    public boolean onTransact(int code, Parcel data, Parcel reply, int flags) throws RemoteException {
+    public boolean onTransact(int code, @NonNull Parcel data, @Nullable Parcel reply, int flags) {
         //LOGGER.d("transact: code=%d, calling uid=%d", code, Binder.getCallingUid());
         if (code == ServerConstants.BINDER_TRANSACTION_getApplications) {
-            data.enforceInterface(ShizukuApiConstants.BINDER_DESCRIPTOR);
+            data.enforceInterface(Protocol.DESCRIPTOR);
             int userId = data.readInt();
             ParcelableListSlice<PackageInfo> result = getApplications(userId);
             reply.writeNoException();
@@ -791,7 +646,7 @@ public class ShizukuService extends Service<ShizukuUserServiceManager, ShizukuCl
             return true;
         }
         if (code == ServerConstants.BINDER_TRANSACTION_getClientProcesses) {
-            data.enforceInterface(ShizukuApiConstants.BINDER_DESCRIPTOR);
+            data.enforceInterface(Protocol.DESCRIPTOR);
             int count = data.readInt();
             int[] uids = new int[count];
             data.readIntArray(uids);
@@ -803,7 +658,7 @@ public class ShizukuService extends Service<ShizukuUserServiceManager, ShizukuCl
             return true;
         }
         if (code == ServerConstants.BINDER_TRANSACTION_stopClientProcess) {
-            data.enforceInterface(ShizukuApiConstants.BINDER_DESCRIPTOR);
+            data.enforceInterface(Protocol.DESCRIPTOR);
             int uid = data.readInt();
             int pid = data.readInt();
             boolean stopped = isManagerAppId(Binder.getCallingUid())
@@ -812,7 +667,12 @@ public class ShizukuService extends Service<ShizukuUserServiceManager, ShizukuCl
             reply.writeInt(stopped ? 1 : 0);
             return true;
         }
-        return super.onTransact(code, data, reply, flags);
+        return false;
+    }
+
+    @NonNull
+    public ShizukuServer getServer() {
+        return server;
     }
 
     void sendBinderToClient() {
@@ -823,7 +683,7 @@ public class ShizukuService extends Service<ShizukuUserServiceManager, ShizukuCl
                 ? snapshot.keySet()
                 : UsersCompat.getUserIdsNoThrow();
         for (int userId : users) {
-            sendBinderToClient(this, userId, snapshot != null ? snapshot.get(userId) : null);
+            sendBinderToClient(server, userId, snapshot != null ? snapshot.get(userId) : null);
         }
     }
 
@@ -850,12 +710,12 @@ public class ShizukuService extends Service<ShizukuUserServiceManager, ShizukuCl
                 });
             LOGGER.i("sent binders");
         } catch (Throwable tr) {
-            LOGGER.e("exception when call getInstalledPackages", tr);
+            LOGGER.e(tr, "exception when call getInstalledPackages");
         }
     }
 
     void sendBinderToManager() {
-        sendBinderToManager(this);
+        sendBinderToManager(server);
     }
 
     private static void sendBinderToManager(Binder binder) {
@@ -942,8 +802,7 @@ public class ShizukuService extends Service<ShizukuUserServiceManager, ShizukuCl
                 return false;
             }
 
-            Bundle extra = new Bundle();
-            extra.putParcelable("moe.shizuku.privileged.api.intent.extra.BINDER", new BinderContainer(binder));
+            Bundle extra = deliveryBundle(binder);
 
             Bundle reply = IContentProviderUtils.callCompat(provider, null, name, "sendBinder", null, extra);
             if (reply != null) {
@@ -965,17 +824,5 @@ public class ShizukuService extends Service<ShizukuUserServiceManager, ShizukuCl
                 }
             }
         }
-    }
-
-    // ------ Sui only ------
-
-    @Override
-    public void dispatchPackageChanged(Intent intent) throws RemoteException {
-
-    }
-
-    @Override
-    public boolean isHidden(int uid) throws RemoteException {
-        return false;
     }
 }

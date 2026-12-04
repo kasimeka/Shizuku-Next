@@ -315,7 +315,7 @@ fun ShellScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
             InstalledPackages.all(context, PackageManager.GET_PERMISSIONS)
         }
         uid = withContext(Dispatchers.IO) {
-            runCatching { if (Shizuku.pingBinder()) Shizuku.getUid() else -1 }.getOrDefault(-1)
+            runCatching { if (Shizuku.pingBinder()) Shizuku.requireServer().uid else -1 }.getOrDefault(-1)
         }
         feed(ShellLine(context.getString(R.string.shell_intro), ShellLine.Kind.INFO))
         // Where it opens is the shell's call: shared storage if the device has it, the tmp
