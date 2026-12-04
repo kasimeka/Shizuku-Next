@@ -223,17 +223,6 @@
         Access Framework, utilisé par la fonction d\'exportation.</string>
     <string name="terminal_tutorial_miui_2">Si vous utilisez MIUI, vous devrez peut-être extraire le
         fichier du dossier assets de l\'APK de Shizuku.</string>
-    <string name="terminal_tutorial_1">Exportez les fichiers vers un nouveau dossier.</string>
-    <string name="terminal_tutorial_1_description">Deux fichiers seront exportés : %1$s et %2$s. Si
-        ces fichiers existent déjà dans le dossier sélectionné, ils seront supprimés.</string>
-    <string name="terminal_tutorial_2">Utilisez votre application terminal pour copier les fichiers
-        dans son répertoire de fichiers privés.</string>
-    <string name="terminal_tutorial_2_description">Astuce : Si le répertoire personnel (~) de votre
-        application de terminal se trouve dans le répertoire des fichiers privés, y placer les
-        fichiers vous permettra d’exécuter %1$s sans avoir à saisir le chemin.\n\nSinon, vous pouvez
-        créer un alias pour %2$s dans le fichier de configuration %3$s de votre application de
-        terminal.</string>
-    <string name="terminal_tutorial_3">Ouvrez un terminal avec la commande suivante :</string>
     <!-- Stealth -->
     <!-- Settings -->
     <string name="settings_start_on_boot">Démarrez au démarrage</string>

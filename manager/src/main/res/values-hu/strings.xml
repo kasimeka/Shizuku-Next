@@ -705,13 +705,6 @@ A Shizuku közvetlenül a párbeszédpanelből olvassa be a kódot és a portot,
         Storage Access Frameworköt, amelyet az exportálási funkció használ.</string>
     <string name="terminal_tutorial_miui_2">Ha MIUI-t használsz, lehet, hogy ki kell csomagolnod a
         fájlt a Shizuku APK-jának „eszközök” mappájából.</string>
-    <string name="terminal_tutorial_1">Exportálja a fájlokat egy új mappába.</string>
-    <string name="terminal_tutorial_1_description">Két fájl kerül exportálásra: %1$s és %2$s. Ha a
-        fájlok már léteznek a kiválasztott mappában, akkor törlődnek.</string>
-    <string name="terminal_tutorial_2">A terminálalkalmazással másolja a fájlokat a privát fájlok
-        könyvtárába.</string>
-    <string name="terminal_tutorial_2_description">Tipp: Ha a terminálalkalmazásod kezdőkönyvtára (~) a privát fájlok könyvtárában található, akkor a fájlok oda helyezése lehetővé teszi a %1$s futtatását az elérési út megadása nélkül.\n\nEgyébként létrehozhat egy aliast a %2$s számára a terminálalkalmazás %3$s konfigurációs fájljában.</string>
-    <string name="terminal_tutorial_3">Nyisson meg egy shell-t a következő paranccsal:</string>
     <!-- Stealth -->
     <string name="stealth_description">A Shizuku elrejtése azon alkalmazások elől, amelyek a Shizuku telepítése után nem futnak. A program létrehoz egy más csomagnévvel rendelkező klónt a telepítéshez.</string>
     <string name="stealth_warning_compatibility">Előfordulhat, hogy egyes Shizuku-t használó alkalmazások nem működnek, ha a Shizuku el van rejtve, mivel ezek megpróbálják felismerni, hogy a Shizuku telepítve van-e.</string>

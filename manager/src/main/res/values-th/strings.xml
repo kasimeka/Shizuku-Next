@@ -106,16 +106,6 @@
         ซึ่งใช้โดยฟังก์ชันการส่งออก</string>
     <string name="terminal_tutorial_miui_2">หากคุณใช้ MIUI คุณอาจต้องแตกไฟล์จากโฟลเดอร์สินทรัพย์ใน
         APK ของ Shizuku</string>
-    <string name="terminal_tutorial_1">ส่งออกไฟล์ไปยังโฟลเดอร์ใหม่</string>
-    <string name="terminal_tutorial_1_description">ไฟล์สองไฟล์จะถูกส่งออก: %1$s และ
-        %2$sหากมีไฟล์อยู่ในโฟลเดอร์ที่เลือกอยู่แล้ว ไฟล์เหล่านั้นจะถูกลบออก</string>
-    <string name="terminal_tutorial_2">
-        ใช้แอปเทอร์มินัลของคุณเพื่อคัดลอกไฟล์ไปยังไดเร็กทอรีไฟล์ส่วนตัว</string>
-    <string name="terminal_tutorial_2_description">เคล็ดลับ: หากไดเร็กทอรีโฮมของแอปเทอร์มินัลของคุณ
-        (~) อยู่ในไดเร็กทอรีไฟล์ส่วนตัว การวางไฟล์ไว้ที่นั่นจะทำให้คุณสามารถรัน %1$s
-        ได้โดยไม่ต้องเขียนเส้นทาง\n\nหรืออีกทางหนึ่ง คุณสามารถสร้างนามแฝงสำหรับ %2$s
-        ในไฟล์การกำหนดค่า %3$s ของแอปเทอร์มินัลของคุณได้</string>
-    <string name="terminal_tutorial_3">เปิดเชลล์ด้วยคำสั่งต่อไปนี้:</string>
     <!-- Stealth -->
     <!-- Settings -->
     <string name="settings_start_on_boot">เริ่มต้นเมื่อบูตเครื่อง</string>

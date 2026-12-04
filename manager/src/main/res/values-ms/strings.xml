@@ -110,16 +110,6 @@
         Kerja Akses Storan, yang digunakan oleh fungsi eksport.</string>
     <string name="terminal_tutorial_miui_2">Jika anda menggunakan MIUI, anda mungkin perlu
         mengekstrak fail daripada folder aset dalam APK Shizuku.</string>
-    <string name="terminal_tutorial_1">Eksport fail ke folder baharu.</string>
-    <string name="terminal_tutorial_1_description">Dua fail akan dieksport: %1$s dan %2$s. Jika fail
-        sudah wujud dalam folder yang dipilih, ia akan dipadamkan.</string>
-    <string name="terminal_tutorial_2">Gunakan apl terminal anda untuk menyalin fail ke direktori
-        fail peribadinya.</string>
-    <string name="terminal_tutorial_2_description">Petua: Jika direktori rumah apl terminal anda (~)
-        berada dalam direktori fail peribadi, meletakkan fail di sana akan membolehkan anda
-        menjalankan %1$s tanpa menulis laluan.\n\nJika tidak, anda boleh mencipta alias untuk %2$s
-        dalam fail konfigurasi %3$s apl terminal anda.</string>
-    <string name="terminal_tutorial_3">Buka shell dengan arahan berikut:</string>
     <!-- Stealth -->
     <!-- Settings -->
     <string name="settings_start_on_boot">Mulakan semasa but</string>

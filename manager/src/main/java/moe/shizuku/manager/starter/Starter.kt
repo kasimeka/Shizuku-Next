@@ -17,6 +17,7 @@ import moe.shizuku.manager.ShizukuApplication
 import moe.shizuku.manager.ShizukuSettings
 import moe.shizuku.manager.start.StartStatusReporter
 import moe.shizuku.manager.utils.ShizukuStateMachine
+import rikka.shizuku.server.ServerConstants
 
 private val app = ShizukuApplication.application
 
@@ -27,8 +28,8 @@ object Starter {
     val userCommand: String = starterFile.absolutePath
     val adbCommand = "adb shell $userCommand"
 
-    /** What adb runs once the server has started before: the server links its starter here (ShizukuService). */
-    const val linkedAdbCommand = "adb shell /data/local/tmp/kirizuku"
+    /** What adb runs once the server has started before, which links its starter there. */
+    const val linkedAdbCommand = "adb shell ${ServerConstants.STARTER_LINK}"
     val internalCommand = "$userCommand --apk=${app.applicationInfo.sourceDir}"
 
     val serviceStartedMessage = "Service started, this window will be automatically closed in 3 seconds"

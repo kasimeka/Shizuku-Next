@@ -107,16 +107,6 @@
         Framework-ը, որն օգտագործվում է արտահանման գործառույթի կողմից։</string>
     <string name="terminal_tutorial_miui_2">Եթե օգտագործում եք MIUI, հնարավոր է, որ ստիպված լինեք
         ֆայլը հանել Shizuku-ի APK ֆայլի assets պանակից։</string>
-    <string name="terminal_tutorial_1">Արտահանեք ֆայլերը նոր թղթապանակ։</string>
-    <string name="terminal_tutorial_1_description">Երկու ֆայլ կարտահանվի՝ %1$s և %2$s: Եթե ֆայլերն
-        արդեն իսկ գոյություն ունեն ընտրված թղթապանակում, դրանք կջնջվեն:</string>
-    <string name="terminal_tutorial_2">Օգտագործեք ձեր տերմինալի ծրագիրը՝ ֆայլերը դրա անձնական
-        ֆայլերի պանակում պատճենելու համար։</string>
-    <string name="terminal_tutorial_2_description">Հուշում. Եթե ձեր տերմինալի հավելվածի գլխավոր
-        գրացուցակը (~) գտնվում է մասնավոր ֆայլերի գրացուցակում, ֆայլերը այնտեղ տեղադրելը թույլ կտա
-        ձեզ գործարկել %1$s -ը՝ առանց ուղին գրելու:\n\nՀակառակ դեպքում, կարող եք ստեղծել կեղծանուն
-        %2$s -ի համար ձեր տերմինալի հավելվածի %3$s կարգավորման ֆայլում:</string>
-    <string name="terminal_tutorial_3">Բացեք shell-ը հետևյալ հրամանով.</string>
     <!-- Stealth -->
     <!-- Settings -->
     <string name="settings_start_on_boot">Սկսել boot-ից</string>

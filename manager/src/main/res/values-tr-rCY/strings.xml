@@ -323,16 +323,6 @@
         kullanılan Depolama Erişim Çerçevesini bozduğunu bildirdi.</string>
     <string name="terminal_tutorial_miui_2">Eğer MIUI kullanıyorsanız, dosyayı Shizuku\'nun
         APK\'sındaki varlıklar klasöründen çıkarmanız gerekebilir.</string>
-    <string name="terminal_tutorial_1">Dosyaları yeni bir klasöre aktarın.</string>
-    <string name="terminal_tutorial_1_description">İki dosya dışa aktarılacak: %1$s ve %2$s.
-        Dosyalar seçili klasörde zaten mevcutsa silinecek.</string>
-    <string name="terminal_tutorial_2">Terminal uygulamanızı kullanarak dosyaları özel dosyalar
-        dizinine kopyalayın.</string>
-    <string name="terminal_tutorial_2_description">İpucu: Terminal uygulamanızın ana dizini (~) özel
-        dosyalar dizinindeyse, dosyaları oraya yerleştirmek, yolu yazmadan %1$s komutunu
-        çalıştırmanıza olanak tanır.\n\nAksi takdirde, terminal uygulamanızın %3$s yapılandırma
-        dosyasında %2$s için bir takma ad oluşturabilirsiniz.</string>
-    <string name="terminal_tutorial_3">Aşağıdaki komutla bir kabuk açın:</string>
     <!-- Stealth -->
     <string name="stealth_description">Shizuku\'yu, yüklü olduğunda çalışmayı reddeden uygulamalardan gizleyin. Yüklemeniz için farklı bir paket adına sahip bir kopya dışa aktarılır.</string>
     <string name="stealth_warning_compatibility">Shizuku\'yu kullanan bazı uygulamalar, Shizuku\'nun yüklü olup olmadığını tespit etmeye çalıştıklarından Shizuku gizlendiğinde çalışmayabilir.</string>

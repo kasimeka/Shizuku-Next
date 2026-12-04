@@ -226,7 +226,7 @@ private fun plainSessionParams(apk: File): PackageInstaller.SessionParams =
  * Wakes the stub the moment it is installed.
  *
  * A package that has never been started is in the platform's "stopped" state, and a broadcast to a
- * stopped package is dropped unless the sender asked for stopped packages as well. rish does ask,
+ * stopped package is dropped unless the sender asked for stopped packages as well. kish does ask,
  * which is why the binder request works straight away, but an automation app does not - so a stub
  * that nothing had woken would sit there answering nothing, silently, until something else happened
  * to start it. One broadcast is enough: the platform clears the state as it delivers it. The status

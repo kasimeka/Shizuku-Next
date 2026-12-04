@@ -22,7 +22,7 @@ const val STUB_RECEIVER_CLASS = "moe.shizuku.stub.StubBinderRequestReceiver"
 const val STUB_ACTIVITY_CLASS = "moe.shizuku.stub.StubBinderRequestActivity"
 const val STUB_AUTOMATION_RECEIVER_CLASS = "moe.shizuku.stub.StubAutomationReceiver"
 
-/** What the stub answers: the request rish and older clients make when they want the binder. */
+/** What the stub answers: the request kish and older clients make when they want the binder. */
 const val STUB_REQUEST_ACTION = "rikka.shizuku.intent.action.REQUEST_BINDER"
 
 /**

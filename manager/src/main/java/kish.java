@@ -26,9 +26,9 @@ import rikka.shizuku.protocol.Grant;
 import stub.dalvik.system.VMRuntimeHidden;
 
 /**
- * kish, run from the manager's own APK by app_process as the terminal app's uid:
- * <pre>CLASSPATH=$(pm path moe.shizuku.privileged.api | cut -d: -f2) exec /system/bin/app_process / kish "$@"</pre>
- * It asks the manager for the server's binder, makes sure the terminal app may use it, and runs the remote shell.
+ * kish, run out of the manager's own APK by app_process as the terminal app's uid (the exported script, assets/kish,
+ * is the command line). It asks the manager for the server's binder, makes sure the terminal app may use it, and runs
+ * the remote shell.
  */
 public final class kish {
 
@@ -47,10 +47,11 @@ public final class kish {
     private static Handler handler;
 
     /**
-     * Whether a binder has been handed over already. Only read and written on the main looper,
-     * where the answer and the fallback both run.
+     * Whether a binder has been handed over, and whether the shell has started. Only read and written on the main
+     * looper, where the answer, the fallback and the binder listener all run.
      */
     private static boolean answered;
+    private static boolean started;
 
     private kish() {
     }
@@ -85,6 +86,7 @@ public final class kish {
             tr.printStackTrace(System.err);
             abort("kish: could not ask " + managerPackage() + " for the server");
         }
+        // Cleared once the shell starts or the user is asked: every step before either waits on another process.
         handler.postDelayed(() -> abort(String.format(
                 "kish: %s did not answer in %d s. It may not be installed under that name (set "
                         + "KISH_MANAGER_ID for a hidden copy), or the system is holding back its "
@@ -96,6 +98,9 @@ public final class kish {
     /** The terminal app this runs as: the uid's only package, or the one KISH_APPLICATION_ID names. */
     private static String callingPackage() {
         List<String> packages = PackageManagerApis.getPackagesForUidNoThrow(Os.getuid());
+        if (packages.isEmpty()) {
+            abort("kish: uid " + Os.getuid() + " is no app's; run kish from a terminal app");
+        }
         if (packages.size() == 1) {
             return packages.get(0);
         }
@@ -108,11 +113,11 @@ public final class kish {
     }
 
     /**
-     * The manager to ask: KISH_MANAGER_ID, else the package whose APK this runs from (its
-     * /data/app/.../<package>-<suffix>/base.apk folder), which a hidden copy is renamed to as well.
+     * The manager to ask: KISH_MANAGER_ID (or rish's MANAGER_APPLICATION_ID), else the package whose APK this runs
+     * from (its /data/app/.../<package>-<suffix>/base.apk folder), which a hidden copy is renamed to as well.
      */
     private static String managerPackage() {
-        String named = System.getenv("KISH_MANAGER_ID");
+        String named = firstNonEmpty(System.getenv("KISH_MANAGER_ID"), System.getenv("MANAGER_APPLICATION_ID"));
         if (!TextUtils.isEmpty(named)) {
             return named;
         }
@@ -188,29 +193,53 @@ public final class kish {
             return;
         }
         answered = true;
-        handler.removeCallbacksAndMessages(null);
 
-        File libraries = new File(apk().getParentFile(), "lib/" + VMRuntimeHidden.getRuntime().vmInstructionSet());
-        KishLibrary.load(libraries.getPath());
+        try {
+            File libraries = new File(apk().getParentFile(), "lib/" + VMRuntimeHidden.getRuntime().vmInstructionSet());
+            KishLibrary.load(libraries.getPath());
+        } catch (Throwable tr) {
+            tr.printStackTrace(System.err);
+            abort("kish: could not load libkish from " + apk().getParent());
+        }
 
+        // Added before the attach: the server answers it on another thread, and an answer that came between the
+        // two would be missed.
+        Shizuku.addBinderReceivedListener(() -> withPermission(() -> startShell(binder)), Delivery.FutureOnly, handler);
         Shizuku.onBinderReceived(binder, callingPackage);
-        Shizuku.addBinderReceivedListener(() -> withPermission(() -> System.exit(Kish.run(args, binder))),
-                Delivery.IncludeCurrent);
+    }
+
+    /** On the main looper; the shell runs on a thread of its own, since the server's answers come here. */
+    private static void startShell(IBinder binder) {
+        if (started) {
+            return;
+        }
+        started = true;
+        handler.removeCallbacksAndMessages(null);
+        new Thread(() -> {
+            try {
+                System.exit(Kish.run(args, binder));
+            } catch (Throwable tr) {
+                tr.printStackTrace(System.err);
+                abort("kish: the shell failed");
+            }
+        }, "kish").start();
     }
 
     private static void withPermission(Runnable granted) {
         if (ShizukuPermission.check() == Grant.Allowed) {
-            new Thread(granted, "kish").start();
+            granted.run();
         } else if (ShizukuPermission.shouldShowRationale()) {
             abort("kish: " + callingPackage + " was denied; allow it in the manager's app list");
         } else {
+            // The user answers in their own time: the timeout is for the processes, not for them.
+            handler.removeCallbacksAndMessages(null);
             ShizukuPermission.addResultListener((requestCode, grant) -> {
                 if (grant == Grant.Allowed) {
-                    new Thread(granted, "kish").start();
+                    granted.run();
                 } else {
                     abort("kish: permission denied");
                 }
-            });
+            }, handler);
             ShizukuPermission.request(PERMISSION_REQUEST_CODE);
         }
     }

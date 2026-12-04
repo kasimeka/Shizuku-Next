@@ -10,7 +10,7 @@ public class Helps {
     public static final MultiLocaleEntity HOME = new MultiLocaleEntity();
     public static final MultiLocaleEntity DOWNLOAD = new MultiLocaleEntity();
     public static final MultiLocaleEntity SUI = new MultiLocaleEntity();
-    public static final MultiLocaleEntity RISH = new MultiLocaleEntity();
+    public static final MultiLocaleEntity KISH = new MultiLocaleEntity();
     public static final MultiLocaleEntity ADB_PERMISSION = new MultiLocaleEntity();
 
     static {
@@ -38,6 +38,6 @@ public class Helps {
 
         SUI.put("en", "https://github.com/RikkaApps/Sui");
 
-        RISH.put("en", "https://github.com/RikkaApps/Shizuku-API/tree/master/rish");
+        KISH.put("en", "https://github.com/kasimeka/kirizuku-api#kish");
     }
 }

@@ -37,10 +37,10 @@ data class ShellLine(val text: String, val kind: Kind) {
 /**
  * A shell that is not a terminal.
  *
- * There is no tty to be had from an app. rish allocates its pty on the server, and only when
+ * There is no tty to be had from an app. kish allocates its pty on the server, and only when
  * the caller's own stdin already is one; an app has no terminal and cannot open `/dev/ptmx`,
  * so anything that insists on a tty an interactive `nano`, an ssh password prompt cannot
- * be run from here. That is what the rish export is for.
+ * be run from here. That is what kish is for.
  *
  * What is possible is one command at a time, and that is enough for most of it as long as the
  * two things people notice are carried: every command is prefixed with the session's working

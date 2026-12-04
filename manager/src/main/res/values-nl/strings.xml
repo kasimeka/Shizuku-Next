@@ -143,16 +143,6 @@
         Framework verstoort, dat door de exportfunctie wordt gebruikt.</string>
     <string name="terminal_tutorial_miui_2">Als u MIUI gebruikt, moet u het bestand mogelijk uit de
         map \'assets\' in de APK van Shizuku extraheren.</string>
-    <string name="terminal_tutorial_1">Exporteer de bestanden naar een nieuwe map.</string>
-    <string name="terminal_tutorial_1_description">Er worden twee bestanden geëxporteerd: %1$s en
-        %2$s. Als de bestanden al in de geselecteerde map staan, worden ze verwijderd.</string>
-    <string name="terminal_tutorial_2">Gebruik je terminal-app om de bestanden naar de bijbehorende
-        privébestandenmap te kopiëren.</string>
-    <string name="terminal_tutorial_2_description">Tip: Als de thuismap (~) van je terminal-app zich
-        in de map met privébestanden bevindt, kun je de bestanden daar plaatsen zodat je %1$s kunt
-        uitvoeren zonder het pad te hoeven schrijven.\n\nAnders kun je een alias voor %2$s aanmaken
-        in het configuratiebestand van je terminal-app %3$s.</string>
-    <string name="terminal_tutorial_3">Open een shell met de volgende opdracht:</string>
     <!-- Stealth -->
     <!-- Settings -->
     <string name="settings_start_on_boot">Starten bij het opstarten</string>

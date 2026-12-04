@@ -702,11 +702,6 @@
     <!-- Terminal -->
     <string name="terminal_tutorial_miui">Uživatelé hlásili, že MIUI narušuje rámec pro přístup k úložišti (Storage Access Framework), který používá funkce exportu.</string>
     <string name="terminal_tutorial_miui_2">Pokud používáte MIUI, budete možná muset soubor extrahovat ze složky assets v APK souboru Shizuku.</string>
-    <string name="terminal_tutorial_1">Exportujte soubory do nové složky.</string>
-    <string name="terminal_tutorial_1_description">Budou exportovány dva soubory: %1$s a %2$s. Pokud soubory již ve vybrané složce existují, budou smazány.</string>
-    <string name="terminal_tutorial_2">Pomocí terminálové aplikace zkopírujte soubory do jejího soukromého adresáře souborů.</string>
-    <string name="terminal_tutorial_2_description">Tip: Pokud se domovský adresář (~) vaší terminálové aplikace nachází v adresáři soukromých souborů, umístění souborů tam vám umožní spustit %1$s bez zápisu cesty.\n\nV opačném případě můžete vytvořit alias pro %2$s v konfiguračním souboru %3$s vaší terminálové aplikace.</string>
-    <string name="terminal_tutorial_3">Otevřete shell pomocí následujícího příkazu:</string>
     <!-- Stealth -->
     <string name="stealth_description">Skrýt Shizuku v aplikacích, které odmítají spustit, když je nainstalován. Pro instalaci se exportuje klon s jiným názvem balíčku.</string>
     <string name="stealth_warning_compatibility">Některé aplikace, které používají Shizuku, nemusí fungovat, když je Shizuku skrytý, protože se snaží zjistit, zda je Shizuku nainstalován.</string>

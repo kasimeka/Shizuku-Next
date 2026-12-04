@@ -514,11 +514,6 @@
     <!-- Terminal -->
     <string name="terminal_tutorial_miui">Nutzer haben berichtet, dass MIUI das Storage Access Framework beeinträchtigt, das von der Exportfunktion verwendet wird.</string>
     <string name="terminal_tutorial_miui_2">Wenn Sie MIUI verwenden, müssen Sie die Datei möglicherweise aus dem Ordner „assets“ in der APK von Shizuku extrahieren.</string>
-    <string name="terminal_tutorial_1">Tippen Sie hier, um die Dateien in einen neuen Ordner zu exportieren.</string>
-    <string name="terminal_tutorial_1_description">Es werden zwei Dateien exportiert: %1$s und %2$s. Falls die Dateien bereits im ausgewählten Ordner vorhanden sind, werden sie gelöscht.</string>
-    <string name="terminal_tutorial_2">Kopieren Sie die Dateien mit Ihrer Terminal-App in deren Verzeichnis für private Dateien.</string>
-    <string name="terminal_tutorial_2_description">Tipp: Wenn sich das Home-Verzeichnis (~) Ihrer Terminal-App im Verzeichnis für private Dateien befindet, können Sie %1$s ohne Pfadangabe ausführen, sobald die Dateien dort liegen.\n\nAndernfalls können Sie in der %3$s-Konfigurationsdatei Ihrer Terminal-App einen Alias für %2$s anlegen.</string>
-    <string name="terminal_tutorial_3">Öffnen Sie mit folgendem Befehl eine Shell:</string>
     <!-- Stealth -->
     <string name="stealth_description">Verbirgt Shizuku vor Apps, die nicht laufen, solange es installiert ist. Dazu wird ein Klon mit einem anderen Paketnamen exportiert, den Sie installieren.</string>
     <string name="stealth_warning_compatibility">Einige Apps, die Shizuku verwenden, funktionieren möglicherweise nicht, wenn Shizuku verborgen ist, weil sie zu erkennen versuchen, ob Shizuku installiert ist.</string>

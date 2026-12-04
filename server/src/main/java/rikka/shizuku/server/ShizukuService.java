@@ -40,7 +40,6 @@ import java.util.stream.Stream;
 
 import kirizuku.kish.KishLibrary;
 import kotlin.collections.ArraysKt;
-import moe.shizuku.common.util.BuildUtils;
 import rikka.hidden.compat.ActivityManagerApis;
 import rikka.hidden.compat.DeviceIdleControllerApis;
 import rikka.hidden.compat.PackageManagerApis;
@@ -179,7 +178,6 @@ public class ShizukuService implements ServerHost {
         assert ai != null;
         managerAppId = Uids.appId(ai.uid);
 
-        linkStarter(ai);
         watchManagerApk(ai.sourceDir);
 
         BinderSender.register(server);
@@ -263,6 +261,7 @@ public class ShizukuService implements ServerHost {
      * old APK goes before the package manager has finished recording the new one.
      */
     private void watchManagerApk(String sourceDir) {
+        linkStarter();
         if (!startManagerApkWatch(sourceDir)) {
             retryManagerApkWatch();
             return;
@@ -323,23 +322,26 @@ public class ShizukuService implements ServerHost {
 
     private static final long MANAGER_APK_SETTLE_MS = 1500;
 
-    /** Where adb finds the starter once the server has run: adb shell /data/local/tmp/kirizuku */
-    private static final File STARTER_LINK = new File("/data/local/tmp/kirizuku");
-
     /**
-     * Points [STARTER_LINK] at the installed manager's starter, so a start over USB after this one is a short
-     * command rather than a path through the APK's randomised folder. Replaced in one rename, so adb never sees it
-     * missing; a server that cannot write there (a root one in another mount namespace) just goes without.
+     * Points [ServerConstants.STARTER_LINK] at the installed manager's starter, so a start over USB after this one is
+     * a short command rather than a path through the APK's randomised folder. Done whenever the APK is watched anew,
+     * which is when its path may have changed; replaced in one rename, so adb never sees it missing. A server that
+     * cannot write there (a root one in another mount namespace) just goes without.
      */
-    private static void linkStarter(ApplicationInfo ai) {
+    private static synchronized void linkStarter() {
+        ApplicationInfo ai = getManagerApplicationInfo();
+        if (ai == null) {
+            return;
+        }
         File starter = new File(ai.nativeLibraryDir, "libshizuku.so");
-        File staged = new File(STARTER_LINK.getPath() + ".new");
+        File link = new File(ServerConstants.STARTER_LINK);
+        File staged = new File(link.getPath() + ".new");
         try {
             staged.delete();
             Os.symlink(starter.getPath(), staged.getPath());
-            Os.rename(staged.getPath(), STARTER_LINK.getPath());
+            Os.rename(staged.getPath(), link.getPath());
         } catch (ErrnoException e) {
-            LOGGER.w(e, "could not link %s to %s", STARTER_LINK, starter);
+            LOGGER.w(e, "could not link %s to %s", link, starter);
         }
     }
 
@@ -349,7 +351,6 @@ public class ShizukuService implements ServerHost {
      * Returns true when the id changed, so the caller can move the APK watch to the new path.
      */
     private boolean updateManagerAppId(ApplicationInfo ai) {
-        linkStarter(ai);
         int appId = Uids.appId(ai.uid);
         if (appId != managerAppId) {
             LOGGER.i("manager app id changed from %d to %d", managerAppId, appId);
@@ -429,7 +430,7 @@ public class ShizukuService implements ServerHost {
 
     @Override
     public void onAttached(@NonNull Client client) {
-        ServerLog.mark("attachApplication from " + client.getPackageName());
+        ServerLog.mark("attached: " + client.getPackageName());
         if (!client.getPackageName().equals(MANAGER_APPLICATION_ID)) {
             return;
         }
@@ -664,7 +665,10 @@ public class ShizukuService implements ServerHost {
         if (code == ServerConstants.BINDER_TRANSACTION_getApplications) {
             data.enforceInterface(Protocol.DESCRIPTOR);
             int userId = data.readInt();
-            ParcelableListSlice<PackageInfo> result = getApplications(userId);
+            // The installed apps and what each may do are the manager's to know.
+            ParcelableListSlice<PackageInfo> result = isManagerAppId(Binder.getCallingUid())
+                    ? getApplications(userId)
+                    : new ParcelableListSlice<>(new ArrayList<>());
             reply.writeNoException();
             result.writeToParcel(reply, android.os.Parcelable.PARCELABLE_WRITE_RETURN_VALUE);
             return true;
@@ -692,11 +696,6 @@ public class ShizukuService implements ServerHost {
             return true;
         }
         return false;
-    }
-
-    @NonNull
-    public ShizukuServer getServer() {
-        return server;
     }
 
     void sendBinderToClient() {

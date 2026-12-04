@@ -698,11 +698,6 @@
     <!-- Terminal -->
     <string name="terminal_tutorial_miui">Usuários relataram que a MIUI quebra o Storage Access Framework, que é usado pela função de exportação.</string>
     <string name="terminal_tutorial_miui_2">Se você estiver usando a MIUI, talvez seja necessário extrair o arquivo da pasta assets dentro do APK do Shizuku.</string>
-    <string name="terminal_tutorial_1">Exporte os ficheiros para uma nova pasta.</string>
-    <string name="terminal_tutorial_1_description">Dois arquivos serão exportados: %1$s e %2$s. Se os arquivos já existirem na pasta selecionada, eles serão excluídos.</string>
-    <string name="terminal_tutorial_2">Utilize a aplicação de terminal para copiar os ficheiros para o diretório de ficheiros privados.</string>
-    <string name="terminal_tutorial_2_description">Dica: se o diretório inicial (~) do seu app de terminal estiver dentro do diretório de arquivos privados, basta colocar os arquivos lá para poder executar %1$s sem digitar o caminho.\n\nOutra opção é criar um alias para %2$s no arquivo de configuração %3$s do app de terminal.</string>
-    <string name="terminal_tutorial_3">Abra um terminal com o seguinte comando:</string>
     <!-- Stealth -->
     <string name="stealth_description">Ocultar o Shizuku de apps que se recusam a abrir quando ele está instalado. Um clone com um nome de pacote diferente é exportado para você instalar.</string>
     <string name="stealth_warning_compatibility">Alguns aplicativos que usam Shizuku podem não funcionar quando Shizuku está oculto, porque tentam detectar se Shizuku está instalado.</string>

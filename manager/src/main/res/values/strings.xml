@@ -749,11 +749,6 @@
     <!-- Terminal -->
     <string name="terminal_tutorial_miui">Users have reported that MIUI breaks the Storage Access Framework, which is used by the export function.</string>
     <string name="terminal_tutorial_miui_2">If you are using MIUI, you may have to extract the file from the assets folder in Shizuku\'s APK.</string>
-    <string name="terminal_tutorial_1">Tap to export the files to a new folder.</string>
-    <string name="terminal_tutorial_1_description">Two files will be exported: %1$s and %2$s. If the files already exist in the selected folder, they will be deleted.</string>
-    <string name="terminal_tutorial_2">Use your terminal app to copy the files to its private files directory.</string>
-    <string name="terminal_tutorial_2_description">Tip: If your terminal app\'s home directory (~) is in the private files directory, placing the files there will allow you to run %1$s without writing the path.\n\nOtherwise, you can create an alias for %2$s in your terminal app\'s %3$s configuration file.</string>
-    <string name="terminal_tutorial_3">Open a shell with the following command:</string>
     <string name="terminal_kish_export">Tap to export kish to a folder</string>
     <string name="terminal_kish_export_description">One small script, %1$s. It runs kish out of this app as installed, so it never needs exporting again after an update. A file of that name in the folder is replaced.</string>
     <string name="terminal_kish_install">Copy it to where your terminal app finds commands. In Termux:</string>

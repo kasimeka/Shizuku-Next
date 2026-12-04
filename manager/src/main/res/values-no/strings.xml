@@ -460,16 +460,6 @@
         Framework, som brukes av eksportfunksjonen.</string>
     <string name="terminal_tutorial_miui_2">Hvis du bruker MIUI, må du kanskje pakke ut filen fra
         mappen med ressurser i Shizukus APK.</string>
-    <string name="terminal_tutorial_1">Eksporter filene til en ny mappe.</string>
-    <string name="terminal_tutorial_1_description">To filer vil bli eksportert: %1$s og %2$s. Hvis
-        filene allerede finnes i den valgte mappen, vil de bli slettet.</string>
-    <string name="terminal_tutorial_2">Bruk terminalappen din til å kopiere filene til den private
-        filkatalogen.</string>
-    <string name="terminal_tutorial_2_description">Tips: Hvis hjemmekatalogen (~) til terminalappen
-        din er i mappen for private filer, vil det å plassere filene der tillate deg å kjøre %1$s
-        uten å skrive banen.\n\nEllers kan du opprette et alias for %2$s i konfigurasjonsfilen til
-        terminalappen din %3$s .</string>
-    <string name="terminal_tutorial_3">Åpne et skall med følgende kommando:</string>
     <!-- Stealth -->
     <string name="stealth_description">Skjul Shizuku for apper som nekter å kjøre når den er installert. En klone med et annet pakkenavn eksporteres slik at du kan installere.</string>
     <string name="stealth_warning_compatibility">Noen programmer som bruker Shizuku fungerer kanskje ikke når Shizuku er skjult fordi de prøver å oppdage om Shizuku er installert.</string>

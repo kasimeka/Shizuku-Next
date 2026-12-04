@@ -690,11 +690,6 @@
     <!-- Terminal -->
     <string name="terminal_tutorial_miui">用户反映 MIUI 破坏了导出功能所使用的存储访问框架。</string>
     <string name="terminal_tutorial_miui_2">如果你使用的是 MIUI 系统，则可能需要从 Shizuku 的 APK 的 assets 文件夹中提取该文件。</string>
-    <string name="terminal_tutorial_1">点击将文件导出到新文件夹。</string>
-    <string name="terminal_tutorial_1_description">将导出两个文件： %1$s 和 %2$s。如果所选文件夹中已存在这些文件，则会将其删除。</string>
-    <string name="terminal_tutorial_2">使用终端应用将文件复制到其私有文件目录。</string>
-    <string name="terminal_tutorial_2_description">提示：如果你的终端应用的主目录（~）位于私有文件目录中，将文件放在那里就可以直接运行 %1$s 而无需输入路径。\n\n否则，你可以在终端应用的 %3$s 配置文件中为 %2$s 创建一个别名。</string>
-    <string name="terminal_tutorial_3">使用以下命令打开 shell：</string>
     <!-- Stealth -->
     <string name="stealth_description">对检测到 Shizuku 安装便拒绝运行的应用隐藏 Shizuku。会导出一个使用不同包名的分身供你安装。</string>
     <string name="stealth_warning_compatibility">一些使用 Shizuku 的应用可能在隐藏时无法工作，因为它们试图检测 Shizuku 是否已安装。</string>

@@ -57,6 +57,7 @@ android {
     externalNativeBuild {
         cmake {
             path = file("src/main/jni/CMakeLists.txt")
+            // The CMake the dev shell's SDK carries (flake.nix); the native code needs nothing newer.
             version = "3.22.1"
         }
     }
@@ -167,13 +168,16 @@ abstract class StubDex extends DefaultTask {
     @Inject
     abstract FileSystemOperations getFileSystem()
 
+    @Inject
+    abstract ObjectFactory getObjects()
+
     @TaskAction
     void extract() {
+        def dexes = apk.files.collect { archives.zipTree(it).matching { include "classes*.dex" } }
+        // One dex, which is all the stub assembled on device can carry; a multidex stub fails here, not on device.
+        def dex = objects.fileCollection().from(dexes).singleFile
         fileSystem.sync {
-            from(apk.files.collect { archives.zipTree(it) }) {
-                include "classes.dex"
-                rename { "stub_shizuku.dex" }
-            }
+            from(dex) { rename { "stub_shizuku.dex" } }
             into outputDir
         }
     }
@@ -187,18 +191,15 @@ def stubDex = tasks.register("stubDex", StubDex) {
     outputDir = layout.buildDirectory.dir("generated/stubDex")
 }
 
-androidComponents {
-    onVariants(selector().all()) { variant ->
-        variant.sources.assets?.addGeneratedSourceDirectory(stubDex) { it.outputDir }
-    }
-}
-
 base {
     archivesName = "kirizuku-v${rootProject.ext.versionName}"
 }
 
 // A minified build's APK and mapping, kept under out/ by version.
 androidComponents {
+    onVariants(selector().all()) { variant ->
+        variant.sources.assets?.addGeneratedSourceDirectory(stubDex) { it.outputDir }
+    }
     onVariants(selector().withBuildType("release")) { variant ->
         def name = variant.name.capitalize()
         def keep = tasks.register("keep${name}Outputs", Copy) {

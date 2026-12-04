@@ -99,7 +99,7 @@ fun TerminalScreen(onBack: () -> Unit) {
                             headlineContent = { Text(stringResource(R.string.terminal_kish_by_hand)) },
                             supportingContent = {
                                 Text(
-                                    text = kishLine(context.packageName),
+                                    text = kishLine(context),
                                     fontFamily = FontFamily.Monospace,
                                     style = MaterialTheme.typography.bodySmall
                                 )
@@ -110,7 +110,7 @@ fun TerminalScreen(onBack: () -> Unit) {
                         SegmentedListItem(
                             headlineContent = { Text(stringResource(R.string.settings_help)) },
                             onClick = {
-                                CustomTabsHelper.launchUrlOrCopy(context, Helps.RISH.get())
+                                CustomTabsHelper.launchUrlOrCopy(context, Helps.KISH.get())
                             }
                         )
                     }
@@ -144,9 +144,10 @@ fun TerminalScreen(onBack: () -> Unit) {
     }
 }
 
-/** The whole of the kish script, which runs the kish class out of this APK. */
-private fun kishLine(packageName: String) =
-    "CLASSPATH=\$(pm path $packageName | cut -d: -f2) exec /system/bin/app_process / kish \"\$@\""
+/** The kish script's one command line (assets/kish), naming this app as installed. */
+private fun kishLine(context: Context) =
+    context.assets.open(SH_NAME).bufferedReader().useLines { lines -> lines.last { it.isNotBlank() } }
+        .replace("MANAGER_PKG", context.packageName)
 
 private fun writeKish(context: Context, tree: Uri) {
     val cr = context.contentResolver

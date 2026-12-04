@@ -32,7 +32,7 @@ public class BinderSender {
     private static final String PERMISSION_MANAGER = "moe.shizuku.manager.permission.MANAGER";
     private static final String PERMISSION = "moe.shizuku.manager.permission.API_V23";
 
-    private static Binder sShizukuService;
+    private static Binder sServer;
 
     private static class ProcessObserver extends ProcessObserverAdapter {
 
@@ -160,18 +160,18 @@ public class BinderSender {
                     granted = ActivityManagerApis.checkPermission(PERMISSION_MANAGER, pid, uid) == PackageManager.PERMISSION_GRANTED;
 
                 if (granted) {
-                    ShizukuService.sendBinderToManager(sShizukuService, userId);
+                    ShizukuService.sendBinderToManager(sServer, userId);
                     return;
                 }
             } else if (ArraysKt.contains(pi.requestedPermissions, PERMISSION)) {
-                ShizukuService.sendBinderToUserApp(sShizukuService, packageName, userId);
+                ShizukuService.sendBinderToUserApp(sServer, packageName, userId);
                 return;
             }
         }
     }
 
-    public static void register(Binder shizukuService) {
-        sShizukuService = shizukuService;
+    public static void register(Binder server) {
+        sServer = server;
 
         try {
             ActivityManagerApis.registerProcessObserver(new ProcessObserver());

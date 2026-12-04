@@ -693,11 +693,6 @@
     <!-- Terminal -->
     <string name="terminal_tutorial_miui">Пользователи сообщали, что MIUI ломает Storage Access Framework, используемый функцией экспорта.</string>
     <string name="terminal_tutorial_miui_2">Если вы используете MIUI, возможно, файл придётся извлечь из папки assets в APK Shizuku.</string>
-    <string name="terminal_tutorial_1">Нажмите, чтобы экспортировать файлы в новую папку.</string>
-    <string name="terminal_tutorial_1_description">Будут экспортированы два файла: %1$s и %2$s. Если эти файлы уже существуют в выбранной папке, они будут удалены.</string>
-    <string name="terminal_tutorial_2">Скопируйте файлы в каталог приватных файлов вашего терминального приложения.</string>
-    <string name="terminal_tutorial_2_description">Совет: если домашний каталог (~) вашего терминального приложения находится в каталоге приватных файлов, поместите файлы туда — тогда %1$s можно будет запускать без указания пути.\n\nИначе можно создать псевдоним для %2$s в файле конфигурации %3$s вашего терминального приложения.</string>
-    <string name="terminal_tutorial_3">Откройте оболочку с помощью следующей команды:</string>
     <!-- Stealth -->
     <string name="stealth_description">Скрывает Shizuku от приложений, отказывающихся работать при его установке. Для установки экспортируется клон с другим именем пакета.</string>
     <string name="stealth_warning_compatibility">Некоторые приложения, использующие Shizuku, могут не работать, пока Shizuku скрыт, поскольку они проверяют, установлен ли Shizuku.</string>

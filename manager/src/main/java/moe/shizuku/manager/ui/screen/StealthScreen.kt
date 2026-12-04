@@ -71,11 +71,11 @@ import java.io.File
 
 private const val codeSnippet = """
 import android.content.Context
-import rikka.shizuku.protocol.BinderDelivery
+import rikka.shizuku.ShizukuProvider
 
 private fun Context.shizukuPermission() =
     runCatching {
-        packageManager.getPermissionInfo(BinderDelivery.PERMISSION, 0)
+        packageManager.getPermissionInfo(ShizukuProvider.PERMISSION, 0)
     }.getOrNull()
 
 fun Context.isShizukuInstalled() =

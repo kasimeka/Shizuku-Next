@@ -21,9 +21,9 @@ public class ShizukuUserServiceManager implements UserServiceHost {
 
     @NonNull
     @Override
-    public String startCommand(@NonNull UserServiceLaunch launch, boolean use32Bit) {
+    public String startCommand(@NonNull UserServiceLaunch launch, @NonNull AppProcess appProcess32) {
         String appProcess = "/system/bin/app_process";
-        if (use32Bit && new File("/system/bin/app_process32").exists()) {
+        if (appProcess32 == AppProcess.ThirtyTwoBit && new File("/system/bin/app_process32").exists()) {
             appProcess = "/system/bin/app_process32";
         }
         return ServiceStarter.commandForUserService(

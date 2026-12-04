@@ -12,6 +12,7 @@ import moe.shizuku.starter.util.IContentProviderCompat;
 import rikka.hidden.compat.ActivityManagerApis;
 import rikka.shizuku.protocol.BundlesKt;
 import rikka.shizuku.protocol.UserServiceAttach;
+import rikka.shizuku.server.UserServiceDebug;
 import rikka.shizuku.server.UserServiceLaunch;
 import rikka.shizuku.server.UserServiceProcess;
 import rikka.shizuku.starter.BuildConfig;
@@ -42,7 +43,6 @@ public class ServiceStarter {
         }
     }
 
-
     // DeathRecipient will automatically be unlinked when all references to the
     // binder is dropped, so we hold the reference here.
     @SuppressWarnings("FieldCanBeLocal")
@@ -54,7 +54,7 @@ public class ServiceStarter {
      */
     public static String commandForUserService(String appProcess, String managerApkPath, String managerPackageName,
                                                UserServiceLaunch launch) {
-        boolean debug = launch.getDebug() == rikka.shizuku.server.UserServiceDebug.Debuggable;
+        boolean debug = launch.getDebug() == UserServiceDebug.Debuggable;
         return "(CLASSPATH=" + UserServiceLaunch.shellQuote(managerApkPath)
                 + " " + appProcess + (debug ? " " + DEBUG_ARGS : "") + " /system/bin"
                 + " --nice-name=" + UserServiceLaunch.shellQuote(launch.getProcessName())

@@ -6,6 +6,9 @@ public class ServerConstants {
 
     public static final String PERMISSION = "moe.shizuku.manager.permission.API_V23";
 
+    /** Where the server links the manager's starter, so a start over USB is adb shell /data/local/tmp/kirizuku. */
+    public static final String STARTER_LINK = "/data/local/tmp/kirizuku";
+
     /**
      * The action the manager's permission prompt answers, as [managerPackage] is installed.
      *

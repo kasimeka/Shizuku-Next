@@ -678,16 +678,6 @@ bagian pemula di bawah ShizukuServiceStarter dan bagian serah terima di bawah Bi
         Access Framework yang digunakan oleh fungsi ekspor.</string>
     <string name="terminal_tutorial_miui_2">Jika Anda menggunakan MIUI, Anda mungkin harus
         mengekstrak file dari folder aset di APK Shizuku.</string>
-    <string name="terminal_tutorial_1">Ekspor file ke folder baru.</string>
-    <string name="terminal_tutorial_1_description">Dua berkas akan diekspor: %1$s dan %2$s. Jika
-        berkas tersebut sudah ada di folder yang dipilih, berkas tersebut akan dihapus.</string>
-    <string name="terminal_tutorial_2">Gunakan aplikasi terminal Anda untuk menyalin file ke
-        direktori file privatnya.</string>
-    <string name="terminal_tutorial_2_description">Kiat: Jika direktori beranda (~) aplikasi
-        terminal Anda berada di direktori file pribadi, meletakkan file di sana akan memungkinkan
-        Anda menjalankan %1$s tanpa menuliskan jalurnya.\n\nJika tidak, Anda dapat membuat alias
-        untuk %2$s dalam file konfigurasi %3$s aplikasi terminal Anda.</string>
-    <string name="terminal_tutorial_3">Buka shell dengan perintah berikut:</string>
     <!-- Stealth -->
     <!-- Settings -->
     <string name="settings_start_on_boot">Mulai saat boot</string>

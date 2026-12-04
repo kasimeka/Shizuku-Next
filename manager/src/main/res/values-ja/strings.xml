@@ -697,11 +697,6 @@
     <!-- Terminal -->
     <string name="terminal_tutorial_miui">ユーザーからは、MIUI がエクスポート機能で使用されるストレージ アクセス フレームワークを壊すという報告があります。</string>
     <string name="terminal_tutorial_miui_2">MIUI を使用している場合は、Shizuku の APK のアセットフォルダーからファイルを抽出する必要がある場合があります。</string>
-    <string name="terminal_tutorial_1">ファイルを新しいフォルダにエクスポートします。</string>
-    <string name="terminal_tutorial_1_description">2つのファイルがエクスポートされます: %1$s と %2$s。選択したフォルダに既にファイルが存在する場合は削除されます。</string>
-    <string name="terminal_tutorial_2">ターミナル アプリを使用して、ファイルをプライベート ファイル ディレクトリにコピーします。</string>
-    <string name="terminal_tutorial_2_description">ヒント: ターミナル アプリのホーム ディレクトリ (~) がプライベート ファイルディレクトリにある場合は、そこにファイルを配置すると、パスを書き込まなくても %1$s を実行できます。\n\nそれ以外の場合は、ターミナル アプリの %3$s 構成ファイルで %2$s のエイリアスを作成できます。</string>
-    <string name="terminal_tutorial_3">次のコマンドでシェルを開きます。</string>
     <!-- Stealth -->
     <string name="stealth_description">インストール時に動作を拒否するアプリから Shizuku を非表示にします。別のパッケージ名のクローンがエクスポートされ、インストールすることができます。</string>
     <string name="stealth_warning_compatibility">一部のアプリは、Shizuku がインストールされているかどうかを検出しようとするため、Shizuku が非表示になっても動作しない場合があります。</string>
