@@ -73,4 +73,4 @@ unit tests:
 
 ## license
 
-[Apache License 2.0](LICENSE)
+[GNU General Public License v3.0](LICENSE). Code inherited from Shizuku and Shizuku-Next keeps its Apache License 2.0 notices; see [NOTICE](NOTICE).
