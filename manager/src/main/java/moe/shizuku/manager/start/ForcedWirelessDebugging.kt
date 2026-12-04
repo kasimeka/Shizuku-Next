@@ -115,9 +115,20 @@ object ForcedWirelessDebugging {
     @Volatile
     private var reservation: WifiManager.LocalOnlyHotspotReservation? = null
 
+    enum class HotspotFailure {
+        NONE,
+        INCOMPATIBLE_MODE,
+        TETHERING_DISALLOWED,
+        OTHER
+    }
+
     /** Why the last hotspot request failed, in words; read when a start gives up on the first. */
     @Volatile
     private var lastRefusal: String? = null
+
+    @Volatile
+    var lastFailure: HotspotFailure = HotspotFailure.NONE
+        private set
 
     /**
      * Whether the Wi-Fi client was on when the hotspot was raised, so that [restoreClientWifi]
@@ -391,6 +402,7 @@ object ForcedWirelessDebugging {
         }
 
         lastRefusal = null
+        lastFailure = HotspotFailure.NONE
         repeat(attempts) { attempt ->
             val result = attemptHotspot(wifi, attempt, attempts)
             if (result.reservation != null) {
@@ -453,6 +465,7 @@ object ForcedWirelessDebugging {
                         retryable = e !is SecurityException
                         Diag.warn(AppConstants.TAG, "Could not start a local-only hotspot", e)
                         lastRefusal = "${e.javaClass.simpleName}: ${e.message}"
+                        lastFailure = HotspotFailure.OTHER
                         if (cont.isActive) cont.resume(null)
                     }
                 }
@@ -460,19 +473,31 @@ object ForcedWirelessDebugging {
         }
 
         when {
-            reason != null -> Diag.warn(
-                AppConstants.TAG,
-                "Local-only hotspot refused (attempt ${attempt + 1} of $attempts): " +
-                    reasonName(reason!!).also { lastRefusal = it }
-            )
+            reason != null -> {
+                lastFailure = when (reason) {
+                    WifiManager.LocalOnlyHotspotCallback.ERROR_INCOMPATIBLE_MODE ->
+                        HotspotFailure.INCOMPATIBLE_MODE
+                    WifiManager.LocalOnlyHotspotCallback.ERROR_TETHERING_DISALLOWED ->
+                        HotspotFailure.TETHERING_DISALLOWED
+                    else -> HotspotFailure.OTHER
+                }
+                Diag.warn(
+                    AppConstants.TAG,
+                    "Local-only hotspot refused (attempt ${attempt + 1} of $attempts): " +
+                        reasonName(reason!!).also { lastRefusal = it }
+                )
+            }
             // Silence would look the same as a refusal in the log, and the difference
             // matters: a call that never answers means the Wi-Fi stack was not ready yet.
             // Only a timeout gets this line; an immediate exception has its own reason.
-            started == null && !answered && !threw -> Diag.warn(
-                AppConstants.TAG,
-                "Local-only hotspot did not answer within ${HOTSPOT_TIMEOUT_MS / 1000}s " +
-                    "(attempt ${attempt + 1} of $attempts)"
-            ).also { lastRefusal = "no answer within ${HOTSPOT_TIMEOUT_MS / 1000}s" }
+            started == null && !answered && !threw -> {
+                lastFailure = HotspotFailure.OTHER
+                Diag.warn(
+                    AppConstants.TAG,
+                    "Local-only hotspot did not answer within ${HOTSPOT_TIMEOUT_MS / 1000}s " +
+                        "(attempt ${attempt + 1} of $attempts)"
+                ).also { lastRefusal = "no answer within ${HOTSPOT_TIMEOUT_MS / 1000}s" }
+            }
         }
         return HotspotAttempt(started, retryable)
     }

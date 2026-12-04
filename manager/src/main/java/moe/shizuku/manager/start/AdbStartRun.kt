@@ -692,19 +692,29 @@ class AdbStartRun(
                     applicationContext.getString(R.string.start_failed_adb_root) to
                         StartFailureKind.GENERIC
 
-                is TimeoutException ->
-                    // Without WRITE_SECURE_SETTINGS the toggle above couldn't be switched
-                    // on, so the honest reason is the permission, not the network.
-                    applicationContext.getString(
-                        if (applicationContext.hasWriteSecureSettings()) {
-                            R.string.start_failed_no_port
-                        } else {
-                            R.string.start_failed_no_port_no_permission
-                        },
-                        // The name the app is installed under now: a hidden copy told to
-                        // grant the build-time name is told about a package that is not there.
-                        applicationContext.packageName
-                    ) to StartFailureKind.GENERIC
+                is TimeoutException -> when (ForcedWirelessDebugging.lastFailure) {
+                    ForcedWirelessDebugging.HotspotFailure.INCOMPATIBLE_MODE ->
+                        "Start without Wi-Fi could not start a local-only hotspot (incompatible mode). Turn off Portable Hotspot / tethering and try again." to
+                            StartFailureKind.GENERIC
+
+                    ForcedWirelessDebugging.HotspotFailure.TETHERING_DISALLOWED ->
+                        "Start without Wi-Fi could not start a local-only hotspot because tethering is disallowed on this device." to
+                            StartFailureKind.GENERIC
+
+                    else ->
+                        // Without WRITE_SECURE_SETTINGS the toggle above couldn't be switched
+                        // on, so the honest reason is the permission, not the network.
+                        applicationContext.getString(
+                            if (applicationContext.hasWriteSecureSettings()) {
+                                R.string.start_failed_no_port
+                            } else {
+                                R.string.start_failed_no_port_no_permission
+                            },
+                            // The name the app is installed under now: a hidden copy told to
+                            // grant the build-time name is told about a package that is not there.
+                            applicationContext.packageName
+                        ) to StartFailureKind.GENERIC
+                }
 
                 is SecurityException ->
                     applicationContext.getString(R.string.start_failed_no_auth) to
