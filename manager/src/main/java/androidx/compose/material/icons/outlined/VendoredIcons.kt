@@ -46,6 +46,14 @@ private var _ic_mi_outlined_cable: ImageVector? = null
 val Icons.Outlined.Cable: ImageVector
     get() = _ic_mi_outlined_cable ?: ImageVector.vectorResource(null, ShizukuApplication.appContext.resources, R.drawable.ic_mi_outlined_cable).also { _ic_mi_outlined_cable = it }
 
+private var _ic_mi_outlined_check_circle: ImageVector? = null
+val Icons.Outlined.CheckCircle: ImageVector
+    get() = _ic_mi_outlined_check_circle ?: ImageVector.vectorResource(null, ShizukuApplication.appContext.resources, R.drawable.ic_mi_outlined_check_circle).also { _ic_mi_outlined_check_circle = it }
+
+private var _ic_mi_outlined_close: ImageVector? = null
+val Icons.Outlined.Close: ImageVector
+    get() = _ic_mi_outlined_close ?: ImageVector.vectorResource(null, ShizukuApplication.appContext.resources, R.drawable.ic_mi_outlined_close).also { _ic_mi_outlined_close = it }
+
 private var _ic_mi_outlined_code: ImageVector? = null
 val Icons.Outlined.Code: ImageVector
     get() = _ic_mi_outlined_code ?: ImageVector.vectorResource(null, ShizukuApplication.appContext.resources, R.drawable.ic_mi_outlined_code).also { _ic_mi_outlined_code = it }
@@ -77,6 +85,10 @@ val Icons.Outlined.CreateNewFolder: ImageVector
 private var _ic_mi_outlined_dark_mode: ImageVector? = null
 val Icons.Outlined.DarkMode: ImageVector
     get() = _ic_mi_outlined_dark_mode ?: ImageVector.vectorResource(null, ShizukuApplication.appContext.resources, R.drawable.ic_mi_outlined_dark_mode).also { _ic_mi_outlined_dark_mode = it }
+
+private var _ic_mi_outlined_delete: ImageVector? = null
+val Icons.Outlined.Delete: ImageVector
+    get() = _ic_mi_outlined_delete ?: ImageVector.vectorResource(null, ShizukuApplication.appContext.resources, R.drawable.ic_mi_outlined_delete).also { _ic_mi_outlined_delete = it }
 
 private var _ic_mi_outlined_delete_forever: ImageVector? = null
 val Icons.Outlined.DeleteForever: ImageVector
@@ -114,6 +126,10 @@ private var _ic_mi_outlined_drive_file_rename_outline: ImageVector? = null
 val Icons.Outlined.DriveFileRenameOutline: ImageVector
     get() = _ic_mi_outlined_drive_file_rename_outline ?: ImageVector.vectorResource(null, ShizukuApplication.appContext.resources, R.drawable.ic_mi_outlined_drive_file_rename_outline).also { _ic_mi_outlined_drive_file_rename_outline = it }
 
+private var _ic_mi_outlined_edit: ImageVector? = null
+val Icons.Outlined.Edit: ImageVector
+    get() = _ic_mi_outlined_edit ?: ImageVector.vectorResource(null, ShizukuApplication.appContext.resources, R.drawable.ic_mi_outlined_edit).also { _ic_mi_outlined_edit = it }
+
 private var _ic_mi_outlined_extension: ImageVector? = null
 val Icons.Outlined.Extension: ImageVector
     get() = _ic_mi_outlined_extension ?: ImageVector.vectorResource(null, ShizukuApplication.appContext.resources, R.drawable.ic_mi_outlined_extension).also { _ic_mi_outlined_extension = it }
@@ -138,13 +154,29 @@ private var _ic_mi_outlined_history: ImageVector? = null
 val Icons.Outlined.History: ImageVector
     get() = _ic_mi_outlined_history ?: ImageVector.vectorResource(null, ShizukuApplication.appContext.resources, R.drawable.ic_mi_outlined_history).also { _ic_mi_outlined_history = it }
 
+private var _ic_mi_outlined_home: ImageVector? = null
+val Icons.Outlined.Home: ImageVector
+    get() = _ic_mi_outlined_home ?: ImageVector.vectorResource(null, ShizukuApplication.appContext.resources, R.drawable.ic_mi_outlined_home).also { _ic_mi_outlined_home = it }
+
 private var _ic_mi_outlined_image: ImageVector? = null
 val Icons.Outlined.Image: ImageVector
     get() = _ic_mi_outlined_image ?: ImageVector.vectorResource(null, ShizukuApplication.appContext.resources, R.drawable.ic_mi_outlined_image).also { _ic_mi_outlined_image = it }
 
+private var _ic_mi_outlined_info: ImageVector? = null
+val Icons.Outlined.Info: ImageVector
+    get() = _ic_mi_outlined_info ?: ImageVector.vectorResource(null, ShizukuApplication.appContext.resources, R.drawable.ic_mi_outlined_info).also { _ic_mi_outlined_info = it }
+
 private var _ic_mi_outlined_insert_drive_file: ImageVector? = null
 val Icons.Outlined.InsertDriveFile: ImageVector
     get() = _ic_mi_outlined_insert_drive_file ?: ImageVector.vectorResource(null, ShizukuApplication.appContext.resources, R.drawable.ic_mi_outlined_insert_drive_file).also { _ic_mi_outlined_insert_drive_file = it }
+
+private var _ic_mi_outlined_keyboard_arrow_down: ImageVector? = null
+val Icons.Outlined.KeyboardArrowDown: ImageVector
+    get() = _ic_mi_outlined_keyboard_arrow_down ?: ImageVector.vectorResource(null, ShizukuApplication.appContext.resources, R.drawable.ic_mi_outlined_keyboard_arrow_down).also { _ic_mi_outlined_keyboard_arrow_down = it }
+
+private var _ic_mi_outlined_keyboard_arrow_up: ImageVector? = null
+val Icons.Outlined.KeyboardArrowUp: ImageVector
+    get() = _ic_mi_outlined_keyboard_arrow_up ?: ImageVector.vectorResource(null, ShizukuApplication.appContext.resources, R.drawable.ic_mi_outlined_keyboard_arrow_up).also { _ic_mi_outlined_keyboard_arrow_up = it }
 
 private var _ic_mi_outlined_layers: ImageVector? = null
 val Icons.Outlined.Layers: ImageVector
@@ -158,6 +190,10 @@ private var _ic_mi_outlined_link: ImageVector? = null
 val Icons.Outlined.Link: ImageVector
     get() = _ic_mi_outlined_link ?: ImageVector.vectorResource(null, ShizukuApplication.appContext.resources, R.drawable.ic_mi_outlined_link).also { _ic_mi_outlined_link = it }
 
+private var _ic_mi_outlined_lock: ImageVector? = null
+val Icons.Outlined.Lock: ImageVector
+    get() = _ic_mi_outlined_lock ?: ImageVector.vectorResource(null, ShizukuApplication.appContext.resources, R.drawable.ic_mi_outlined_lock).also { _ic_mi_outlined_lock = it }
+
 private var _ic_mi_outlined_menu_book: ImageVector? = null
 val Icons.Outlined.MenuBook: ImageVector
     get() = _ic_mi_outlined_menu_book ?: ImageVector.vectorResource(null, ShizukuApplication.appContext.resources, R.drawable.ic_mi_outlined_menu_book).also { _ic_mi_outlined_menu_book = it }
@@ -165,6 +201,10 @@ val Icons.Outlined.MenuBook: ImageVector
 private var _ic_mi_outlined_monitor_heart: ImageVector? = null
 val Icons.Outlined.MonitorHeart: ImageVector
     get() = _ic_mi_outlined_monitor_heart ?: ImageVector.vectorResource(null, ShizukuApplication.appContext.resources, R.drawable.ic_mi_outlined_monitor_heart).also { _ic_mi_outlined_monitor_heart = it }
+
+private var _ic_mi_outlined_more_vert: ImageVector? = null
+val Icons.Outlined.MoreVert: ImageVector
+    get() = _ic_mi_outlined_more_vert ?: ImageVector.vectorResource(null, ShizukuApplication.appContext.resources, R.drawable.ic_mi_outlined_more_vert).also { _ic_mi_outlined_more_vert = it }
 
 private var _ic_mi_outlined_movie: ImageVector? = null
 val Icons.Outlined.Movie: ImageVector
@@ -194,6 +234,10 @@ private var _ic_mi_outlined_phone_android: ImageVector? = null
 val Icons.Outlined.PhoneAndroid: ImageVector
     get() = _ic_mi_outlined_phone_android ?: ImageVector.vectorResource(null, ShizukuApplication.appContext.resources, R.drawable.ic_mi_outlined_phone_android).also { _ic_mi_outlined_phone_android = it }
 
+private var _ic_mi_outlined_play_arrow: ImageVector? = null
+val Icons.Outlined.PlayArrow: ImageVector
+    get() = _ic_mi_outlined_play_arrow ?: ImageVector.vectorResource(null, ShizukuApplication.appContext.resources, R.drawable.ic_mi_outlined_play_arrow).also { _ic_mi_outlined_play_arrow = it }
+
 private var _ic_mi_outlined_power_settings_new: ImageVector? = null
 val Icons.Outlined.PowerSettingsNew: ImageVector
     get() = _ic_mi_outlined_power_settings_new ?: ImageVector.vectorResource(null, ShizukuApplication.appContext.resources, R.drawable.ic_mi_outlined_power_settings_new).also { _ic_mi_outlined_power_settings_new = it }
@@ -201,6 +245,10 @@ val Icons.Outlined.PowerSettingsNew: ImageVector
 private var _ic_mi_outlined_push_pin: ImageVector? = null
 val Icons.Outlined.PushPin: ImageVector
     get() = _ic_mi_outlined_push_pin ?: ImageVector.vectorResource(null, ShizukuApplication.appContext.resources, R.drawable.ic_mi_outlined_push_pin).also { _ic_mi_outlined_push_pin = it }
+
+private var _ic_mi_outlined_refresh: ImageVector? = null
+val Icons.Outlined.Refresh: ImageVector
+    get() = _ic_mi_outlined_refresh ?: ImageVector.vectorResource(null, ShizukuApplication.appContext.resources, R.drawable.ic_mi_outlined_refresh).also { _ic_mi_outlined_refresh = it }
 
 private var _ic_mi_outlined_remove_circle_outline: ImageVector? = null
 val Icons.Outlined.RemoveCircleOutline: ImageVector
@@ -238,9 +286,21 @@ private var _ic_mi_outlined_screen_rotation: ImageVector? = null
 val Icons.Outlined.ScreenRotation: ImageVector
     get() = _ic_mi_outlined_screen_rotation ?: ImageVector.vectorResource(null, ShizukuApplication.appContext.resources, R.drawable.ic_mi_outlined_screen_rotation).also { _ic_mi_outlined_screen_rotation = it }
 
+private var _ic_mi_outlined_search: ImageVector? = null
+val Icons.Outlined.Search: ImageVector
+    get() = _ic_mi_outlined_search ?: ImageVector.vectorResource(null, ShizukuApplication.appContext.resources, R.drawable.ic_mi_outlined_search).also { _ic_mi_outlined_search = it }
+
 private var _ic_mi_outlined_select_all: ImageVector? = null
 val Icons.Outlined.SelectAll: ImageVector
     get() = _ic_mi_outlined_select_all ?: ImageVector.vectorResource(null, ShizukuApplication.appContext.resources, R.drawable.ic_mi_outlined_select_all).also { _ic_mi_outlined_select_all = it }
+
+private var _ic_mi_outlined_settings: ImageVector? = null
+val Icons.Outlined.Settings: ImageVector
+    get() = _ic_mi_outlined_settings ?: ImageVector.vectorResource(null, ShizukuApplication.appContext.resources, R.drawable.ic_mi_outlined_settings).also { _ic_mi_outlined_settings = it }
+
+private var _ic_mi_outlined_share: ImageVector? = null
+val Icons.Outlined.Share: ImageVector
+    get() = _ic_mi_outlined_share ?: ImageVector.vectorResource(null, ShizukuApplication.appContext.resources, R.drawable.ic_mi_outlined_share).also { _ic_mi_outlined_share = it }
 
 private var _ic_mi_outlined_shield: ImageVector? = null
 val Icons.Outlined.Shield: ImageVector
@@ -253,6 +313,10 @@ val Icons.Outlined.SignalCellularAlt: ImageVector
 private var _ic_mi_outlined_sort: ImageVector? = null
 val Icons.Outlined.Sort: ImageVector
     get() = _ic_mi_outlined_sort ?: ImageVector.vectorResource(null, ShizukuApplication.appContext.resources, R.drawable.ic_mi_outlined_sort).also { _ic_mi_outlined_sort = it }
+
+private var _ic_mi_outlined_star: ImageVector? = null
+val Icons.Outlined.Star: ImageVector
+    get() = _ic_mi_outlined_star ?: ImageVector.vectorResource(null, ShizukuApplication.appContext.resources, R.drawable.ic_mi_outlined_star).also { _ic_mi_outlined_star = it }
 
 private var _ic_mi_outlined_star_border: ImageVector? = null
 val Icons.Outlined.StarBorder: ImageVector

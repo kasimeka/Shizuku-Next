@@ -14,6 +14,14 @@ private var _ic_mi_rounded_battery_saver: ImageVector? = null
 val Icons.Rounded.BatterySaver: ImageVector
     get() = _ic_mi_rounded_battery_saver ?: ImageVector.vectorResource(null, ShizukuApplication.appContext.resources, R.drawable.ic_mi_rounded_battery_saver).also { _ic_mi_rounded_battery_saver = it }
 
+private var _ic_mi_rounded_check: ImageVector? = null
+val Icons.Rounded.Check: ImageVector
+    get() = _ic_mi_rounded_check ?: ImageVector.vectorResource(null, ShizukuApplication.appContext.resources, R.drawable.ic_mi_rounded_check).also { _ic_mi_rounded_check = it }
+
+private var _ic_mi_rounded_check_circle: ImageVector? = null
+val Icons.Rounded.CheckCircle: ImageVector
+    get() = _ic_mi_rounded_check_circle ?: ImageVector.vectorResource(null, ShizukuApplication.appContext.resources, R.drawable.ic_mi_rounded_check_circle).also { _ic_mi_rounded_check_circle = it }
+
 private var _ic_mi_rounded_code: ImageVector? = null
 val Icons.Rounded.Code: ImageVector
     get() = _ic_mi_rounded_code ?: ImageVector.vectorResource(null, ShizukuApplication.appContext.resources, R.drawable.ic_mi_rounded_code).also { _ic_mi_rounded_code = it }
@@ -30,9 +38,17 @@ private var _ic_mi_rounded_expand_more: ImageVector? = null
 val Icons.Rounded.ExpandMore: ImageVector
     get() = _ic_mi_rounded_expand_more ?: ImageVector.vectorResource(null, ShizukuApplication.appContext.resources, R.drawable.ic_mi_rounded_expand_more).also { _ic_mi_rounded_expand_more = it }
 
+private var _ic_mi_rounded_info: ImageVector? = null
+val Icons.Rounded.Info: ImageVector
+    get() = _ic_mi_rounded_info ?: ImageVector.vectorResource(null, ShizukuApplication.appContext.resources, R.drawable.ic_mi_rounded_info).also { _ic_mi_rounded_info = it }
+
 private var _ic_mi_rounded_keyboard_double_arrow_down: ImageVector? = null
 val Icons.Rounded.KeyboardDoubleArrowDown: ImageVector
     get() = _ic_mi_rounded_keyboard_double_arrow_down ?: ImageVector.vectorResource(null, ShizukuApplication.appContext.resources, R.drawable.ic_mi_rounded_keyboard_double_arrow_down).also { _ic_mi_rounded_keyboard_double_arrow_down = it }
+
+private var _ic_mi_rounded_lock: ImageVector? = null
+val Icons.Rounded.Lock: ImageVector
+    get() = _ic_mi_rounded_lock ?: ImageVector.vectorResource(null, ShizukuApplication.appContext.resources, R.drawable.ic_mi_rounded_lock).also { _ic_mi_rounded_lock = it }
 
 private var _ic_mi_rounded_memory: ImageVector? = null
 val Icons.Rounded.Memory: ImageVector
@@ -42,9 +58,21 @@ private var _ic_mi_rounded_more_horiz: ImageVector? = null
 val Icons.Rounded.MoreHoriz: ImageVector
     get() = _ic_mi_rounded_more_horiz ?: ImageVector.vectorResource(null, ShizukuApplication.appContext.resources, R.drawable.ic_mi_rounded_more_horiz).also { _ic_mi_rounded_more_horiz = it }
 
+private var _ic_mi_rounded_notifications: ImageVector? = null
+val Icons.Rounded.Notifications: ImageVector
+    get() = _ic_mi_rounded_notifications ?: ImageVector.vectorResource(null, ShizukuApplication.appContext.resources, R.drawable.ic_mi_rounded_notifications).also { _ic_mi_rounded_notifications = it }
+
 private var _ic_mi_rounded_numbers: ImageVector? = null
 val Icons.Rounded.Numbers: ImageVector
     get() = _ic_mi_rounded_numbers ?: ImageVector.vectorResource(null, ShizukuApplication.appContext.resources, R.drawable.ic_mi_rounded_numbers).also { _ic_mi_rounded_numbers = it }
+
+private var _ic_mi_rounded_play_arrow: ImageVector? = null
+val Icons.Rounded.PlayArrow: ImageVector
+    get() = _ic_mi_rounded_play_arrow ?: ImageVector.vectorResource(null, ShizukuApplication.appContext.resources, R.drawable.ic_mi_rounded_play_arrow).also { _ic_mi_rounded_play_arrow = it }
+
+private var _ic_mi_rounded_refresh: ImageVector? = null
+val Icons.Rounded.Refresh: ImageVector
+    get() = _ic_mi_rounded_refresh ?: ImageVector.vectorResource(null, ShizukuApplication.appContext.resources, R.drawable.ic_mi_rounded_refresh).also { _ic_mi_rounded_refresh = it }
 
 private var _ic_mi_rounded_remove: ImageVector? = null
 val Icons.Rounded.Remove: ImageVector
