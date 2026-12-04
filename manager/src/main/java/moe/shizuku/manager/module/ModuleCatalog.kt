@@ -3,7 +3,6 @@ package moe.shizuku.manager.module
 import java.io.InputStream
 import java.net.URI
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -13,9 +12,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.Response
+import moe.shizuku.manager.utils.SimpleHttp
 
 /** A repository in the community's module index, as the index lists it. */
 @Serializable
@@ -232,11 +229,6 @@ object ModuleCatalog {
                 .getOrNull()
         }
 
-    private val client = OkHttpClient.Builder()
-        .connectTimeout(20, TimeUnit.SECONDS)
-        .readTimeout(30, TimeUnit.SECONDS)
-        .build()
-
     private val json = Json { ignoreUnknownKeys = true }
 
     suspend fun index(url: String = INDEX_URL): List<ModuleRepo> =
@@ -283,9 +275,7 @@ object ModuleCatalog {
                 }
 
                 return@withContext response.use { answer ->
-                    val body = answer.body
-                        ?: throw ModuleCatalogException("The download came back empty.")
-                    body.byteStream().use { stream -> consume(stream) }
+                    answer.byteStream().use { stream -> consume(stream) }
                 }
             }
 
@@ -300,8 +290,7 @@ object ModuleCatalog {
             for (candidate in candidateUrls(url)) {
                 try {
                     return@withContext open(candidate).use { response ->
-                        response.body?.bytes()
-                            ?: throw ModuleCatalogException("The download came back empty.")
+                        response.bytes()
                     }
                 } catch (e: CancellationException) {
                     throw e
@@ -333,12 +322,16 @@ object ModuleCatalog {
 
     private fun getOnce(url: String): String =
         open(url).use { response ->
-            response.body?.string() ?: throw ModuleCatalogException("The answer came back empty.")
+            response.string()
         }
 
-    private fun open(url: String): Response {
-        val request = Request.Builder().url(url).header("User-Agent", USER_AGENT).build()
-        val response = client.newCall(request).execute()
+    private fun open(url: String): SimpleHttp.Response {
+        val response = SimpleHttp.get(
+            url = url,
+            headers = mapOf("User-Agent" to USER_AGENT),
+            connectTimeoutMs = 20_000,
+            readTimeoutMs = 30_000,
+        )
 
         if (!response.isSuccessful) {
             val code = response.code

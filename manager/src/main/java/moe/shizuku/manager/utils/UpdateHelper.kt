@@ -12,9 +12,6 @@ import moe.shizuku.manager.R
 import moe.shizuku.manager.ShizukuApplication
 import moe.shizuku.manager.ShizukuSettings
 import moe.shizuku.manager.utils.ApkUtils.*
-import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.Response
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
@@ -23,7 +20,6 @@ object UpdateHelper {
     private val app = ShizukuApplication.application
     private val appContext = ShizukuApplication.appContext
 
-    private val client = OkHttpClient()
     private val json = Json { ignoreUnknownKeys = true }
 
     data class Version(
@@ -342,14 +338,12 @@ object UpdateHelper {
 
     private fun requestLatestRelease(): Release {
         val url = "https://api.github.com/repos/rushiranpise/Shizuku-Next/releases"
-        val request =
-            Request.Builder()
-                .url(url)
-                .header("Accept", "application/vnd.github+json")
-                .build()
 
-        client.newCall(request).execute().use { response ->
-            val body = response.body?.string().orEmpty()
+        SimpleHttp.get(
+            url = url,
+            headers = mapOf("Accept" to "application/vnd.github+json"),
+        ).use { response ->
+            val body = response.string()
 
             if (!response.isSuccessful) {
                 // An exhausted rate limit comes back as 403 (or 429) with a JSON object
@@ -406,7 +400,7 @@ object UpdateHelper {
         }
     }
 
-    private fun rateLimitMessage(response: Response): String {
+    private fun rateLimitMessage(response: SimpleHttp.Response): String {
         val reset = response.header("X-RateLimit-Reset")?.toLongOrNull()
         if (reset != null) {
             val minutes = ((reset * 1000 - System.currentTimeMillis()) / 60_000L)
@@ -419,12 +413,11 @@ object UpdateHelper {
 
     private suspend fun Release.download(): File =
         withContext(Dispatchers.IO) {
-            val request = Request.Builder().url(url).build()
-            val response = client.newCall(request).execute()
-
             val apkFile = File(appContext.cacheDir, filename)
-            apkFile.outputStream().use { out ->
-                response.body?.byteStream()?.copyTo(out)
+            SimpleHttp.get(url).use { response ->
+                apkFile.outputStream().use { out ->
+                    response.byteStream().copyTo(out)
+                }
             }
 
             val downloadedDigest = "sha256:" + apkFile.sha256()
