@@ -12,18 +12,13 @@ import androidx.core.content.edit
 import moe.shizuku.manager.ShizukuApplication
 import moe.shizuku.manager.ktx.isUserUnlockedCompat
 import moe.shizuku.manager.utils.Diag
-import org.bouncycastle.asn1.x500.X500Name
-import org.bouncycastle.asn1.x509.SubjectPublicKeyInfo
-import org.bouncycastle.cert.X509v3CertificateBuilder
-import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder
+import moe.shizuku.manager.utils.SelfSignedX509
 import rikka.core.ktx.unsafeLazy
-import java.io.ByteArrayInputStream
 import java.math.BigInteger
 import java.net.Socket
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.security.*
-import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
 import java.security.interfaces.RSAPrivateKey
 import java.security.interfaces.RSAPublicKey
@@ -93,17 +88,14 @@ class AdbKey(private val adbKeyStore: AdbKeyStore, name: String) {
         this.privateKey = getOrCreatePrivateKey()
         this.publicKey = KeyFactory.getInstance("RSA").generatePublic(RSAPublicKeySpec(privateKey.modulus, RSAKeyGenParameterSpec.F4)) as RSAPublicKey
 
-        val signer = JcaContentSignerBuilder("SHA256withRSA").build(privateKey)
-        val x509Certificate = X509v3CertificateBuilder(X500Name("CN=00"),
-                BigInteger.ONE,
-                Date(0),
-                Date(2461449600 * 1000),
-                Locale.ROOT,
-                X500Name("CN=00"),
-                SubjectPublicKeyInfo.getInstance(publicKey.encoded)
-        ).build(signer)
-        this.certificate = CertificateFactory.getInstance("X.509")
-                .generateCertificate(ByteArrayInputStream(x509Certificate.encoded)) as X509Certificate
+        this.certificate = SelfSignedX509.generate(
+            commonName = "00",
+            serialNumber = BigInteger.ONE,
+            notBefore = Date(0),
+            notAfter = Date(2461449600L * 1000L),
+            publicKey = publicKey,
+            privateKey = privateKey,
+        )
 
         Log.d(TAG, privateKey.toString())
     }

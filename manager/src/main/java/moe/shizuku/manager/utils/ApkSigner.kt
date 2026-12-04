@@ -12,12 +12,6 @@ import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
 import java.util.*
 import moe.shizuku.manager.ShizukuApplication
-import org.bouncycastle.asn1.x500.X500Name
-import org.bouncycastle.asn1.x509.SubjectPublicKeyInfo
-import org.bouncycastle.cert.X509v3CertificateBuilder
-import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter
-import org.bouncycastle.jce.provider.BouncyCastleProvider
-import org.bouncycastle.operator.jcajce.JcaContentSignerBuilder
 
 private val appContext = ShizukuApplication.appContext
 
@@ -27,11 +21,6 @@ object ApkSigner {
     private const val KEY_PASS = "keypass"
     private const val KEYSTORE_NAME = "signing-key.bks"
     private const val KEYSTORE_PASS = "storepass"
-
-    init {
-        if (Security.getProvider(BouncyCastleProvider.PROVIDER_NAME) == null)
-            Security.addProvider(BouncyCastleProvider())
-    }
 
     fun sign(input: File, output: File, key: PrivateKeyEntry) {
         val cert = key.certificate as X509Certificate
@@ -96,27 +85,20 @@ object ApkSigner {
         val now = Date()
         val validUntil = Date(now.time + 3650L * 24 * 60 * 60 * 1000)
 
-        val name = X500Name("CN=Shizuku")
-        val certHolder = X509v3CertificateBuilder(
-            name,
-            BigInteger.valueOf(SecureRandom().nextLong()),
-            now,
-            validUntil,
-            Locale.ENGLISH,
-            name,
-            SubjectPublicKeyInfo.getInstance(keyPair.public.encoded)
-        ).build(
-            JcaContentSignerBuilder("SHA256withRSA")
-                .build(keyPair.private)
+        val cert = SelfSignedX509.generate(
+            commonName = "Shizuku",
+            serialNumber = BigInteger(63, SecureRandom()).max(BigInteger.ONE),
+            notBefore = now,
+            notAfter = validUntil,
+            publicKey = keyPair.public,
+            privateKey = keyPair.private,
         )
-
-        val cert = JcaX509CertificateConverter().getCertificate(certHolder)
 
         return PrivateKeyCertificatePair(keyPair.private, cert)
     }
 
     private fun writeKeyStore(pair: PrivateKeyCertificatePair) {
-        val ks = KeyStore.getInstance("BKS", BouncyCastleProvider.PROVIDER_NAME).apply {
+        val ks = KeyStore.getInstance("BKS").apply {
             load(null)
             setKeyEntry(
                 KEY_ALIAS,
@@ -132,7 +114,7 @@ object ApkSigner {
     }
 
     private fun loadKey(): PrivateKeyEntry {
-        val ks = KeyStore.getInstance("BKS", BouncyCastleProvider.PROVIDER_NAME).apply {
+        val ks = KeyStore.getInstance("BKS").apply {
             load(keystoreFile.inputStream(), KEYSTORE_PASS.toCharArray())
         }
 
