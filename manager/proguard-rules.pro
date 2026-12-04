@@ -99,3 +99,9 @@
 # old devices that still do.
 -dontwarn android.hardware.fingerprint.FingerprintManager
 -dontwarn android.hardware.fingerprint.FingerprintManager$*
+
+# Room's own rule keeps every database class but not its constructor, which R8 drops in full mode; WorkManager makes
+# its WorkDatabase_Impl through that constructor by reflection, from androidx.startup, before anything else runs.
+-keep class * extends androidx.room.RoomDatabase {
+    <init>();
+}
