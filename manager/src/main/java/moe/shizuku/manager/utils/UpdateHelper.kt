@@ -337,7 +337,7 @@ object UpdateHelper {
         }
 
     private fun requestLatestRelease(): Release {
-        val url = "https://api.github.com/repos/rushiranpise/Shizuku-Next/releases"
+        val url = "https://api.github.com/repos/kasimeka/Kirizuku/releases"
 
         SimpleHttp.get(
             url = url,

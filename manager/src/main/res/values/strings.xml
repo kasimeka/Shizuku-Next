@@ -4,7 +4,7 @@
       docs/translations.md. Uploading this file is also what applies its settings over there, so
       a change here reaches translators on the next push and not before.
     -->
-    <string name="app_name" translatable="false">Shizuku-Next</string>
+    <string name="app_name" translatable="false">Kirizuku</string>
 
     <!-- To translators: you can leave your here -->
     <string name="home_status_adb_wireless">adb</string>
@@ -912,8 +912,8 @@
     <string name="setup_action_skip">Skip</string>
     <string name="setup_action_continue">Continue</string>
     <string name="setup_action_done">Done</string>
-    <string name="setup_welcome_title">Welcome to Shizuku-Next</string>
-    <string name="setup_welcome_body">Shizuku-Next starts and manages the Shizuku service, which lets apps use permissions that normally need adb or root. Everything here can be changed later in Settings.</string>
+    <string name="setup_welcome_title">Welcome to Kirizuku</string>
+    <string name="setup_welcome_body">Kirizuku starts and manages the Shizuku service, which lets apps use permissions that normally need adb or root. Everything here can be changed later in Settings.</string>
     <string name="setup_start_title">How should Shizuku start?</string>
     <string name="setup_start_body">This decides where the service gets its permissions. You can change it later in Settings, under Start method.</string>
     <string name="setup_root_title">Root</string>
@@ -927,12 +927,9 @@
     <string name="settings_run_setup">Run setup again</string>
     <string name="settings_run_setup_summary">The welcome steps: how Shizuku starts and what it needs</string>
     <string name="settings_help">Help</string>
-    <string name="settings_translate">Participate in translation</string>
-    <string name="settings_translate_note">Translate the app on Crowdin.</string>
-    <string name="crowdin_url">https://crowdin.com/project/Shizuku-Next</string>
     <string name="settings_report_bug">Report a bug</string>
-    <string name="settings_support_coffee">Buy me a coffee</string>
-    <string name="settings_support_coffee_note">Support the development of Shizuku-Next</string>
+    <string name="settings_source_code">Source code</string>
+    <string name="settings_source_code_note" translatable="false">github.com/kasimeka/Kirizuku</string>
     <string name="settings_contributors">Contributors</string>
     <string name="settings_contributors_hint">Drag to explore · Pinch to zoom · Tap for details</string>
     <!--
@@ -1416,7 +1413,7 @@
     <string name="accessibility_write_failed">Could not change the service. Check that Shizuku is running.</string>
     <string name="accessibility_notification_channel">Accessibility services</string>
     <string name="accessibility_notification_title">Accessibility services kept on</string>
-    <string name="accessibility_notification_text">Shizuku-Next turns locked services back on when Android switches them off.</string>
+    <string name="accessibility_notification_text">Kirizuku turns locked services back on when Android switches them off.</string>
     <string name="wifi_passwords_show">Show password</string>
     <string name="wifi_passwords_hide">Hide password</string>
     <string name="wifi_passwords_copy">Copy password</string>

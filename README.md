@@ -1,37 +1,35 @@
 <div align="center">
 
-<img src="docs/logo.png" width="132" alt="Shizuku Next">
+<img src="docs/logo.png" width="132" alt="Kirizuku">
 
-# Shizuku-Next
+# Kirizuku
 
-An enhanced fork of Shizuku that lets apps use system APIs through ADB or root.
+A lean, hard-forked Shizuku manager (forked from Shizuku-Next) that lets apps use system APIs through ADB or root.
 
 <img width="200" alt="Home screen" src="docs/screenshots/home.png">
 <img width="200" alt="Apps screen" src="docs/screenshots/apps.png">
 <img width="200" alt="Settings screen" src="docs/screenshots/settings.png">
 
-[![Stars](https://img.shields.io/github/stars/rushiranpise/Shizuku-Next?style=for-the-badge)](https://github.com/rushiranpise/Shizuku-Next/stargazers)
-[![Downloads](https://img.shields.io/github/downloads/rushiranpise/Shizuku-Next/total?style=for-the-badge)](https://github.com/rushiranpise/Shizuku-Next/releases)
-[![Latest Stable](https://img.shields.io/github/v/release/rushiranpise/Shizuku-Next?style=for-the-badge&label=Latest%20Stable)](https://github.com/rushiranpise/Shizuku-Next/releases/latest)
-[![Latest Beta](https://img.shields.io/github/v/release/rushiranpise/Shizuku-Next?include_prereleases&style=for-the-badge&label=Latest%20Beta)](https://github.com/rushiranpise/Shizuku-Next/releases)
-[![Issues](https://img.shields.io/github/issues/rushiranpise/Shizuku-Next?style=for-the-badge)](https://github.com/rushiranpise/Shizuku-Next/issues)
-[![Crowdin](https://img.shields.io/badge/Translate-Crowdin-2e3340?style=for-the-badge&logo=crowdin)](https://crowdin.com/project/Shizuku-Next)
+[![Stars](https://img.shields.io/github/stars/kasimeka/Kirizuku?style=for-the-badge)](https://github.com/kasimeka/Kirizuku/stargazers)
+[![Downloads](https://img.shields.io/github/downloads/kasimeka/Kirizuku/total?style=for-the-badge)](https://github.com/kasimeka/Kirizuku/releases)
+[![Latest Stable](https://img.shields.io/github/v/release/kasimeka/Kirizuku?style=for-the-badge&label=Latest%20Stable)](https://github.com/kasimeka/Kirizuku/releases/latest)
+[![Issues](https://img.shields.io/github/issues/kasimeka/Kirizuku?style=for-the-badge)](https://github.com/kasimeka/Kirizuku/issues)
 
 </div>
 
 ## About
 
-Shizuku-Next continues development of [thedjchi's Shizuku fork](https://github.com/thedjchi/Shizuku), based on the original [RikkaApps/Shizuku](https://github.com/RikkaApps/Shizuku).
+Kirizuku is a hard fork of [rushiranpise/Shizuku-Next](https://github.com/rushiranpise/Shizuku-Next) and [thedjchi's Shizuku fork](https://github.com/thedjchi/Shizuku), based on the original [RikkaApps/Shizuku](https://github.com/RikkaApps/Shizuku).
 
-It keeps Shizuku's package name and API, so compatible apps continue to work.
+It keeps Shizuku's package name (`moe.shizuku.privileged.api`) and API, so compatible apps continue to work.
 
-> **Important:** This fork uses a different signing key. Uninstall the official Shizuku or thedjchi's fork before installing Shizuku-Next. A server started by the previous app may remain active until stopped or the device is rebooted.
+> **Important:** This fork uses a different signing key. Uninstall the official Shizuku, thedjchi's fork, or Shizuku-Next before installing Kirizuku. A server started by the previous app may remain active until stopped or the device is rebooted.
 
 If you want the original app, visit [RikkaApps/Shizuku](https://github.com/RikkaApps/Shizuku).
 
 ## Download
 
-Get the latest build from [Releases](https://github.com/rushiranpise/Shizuku-Next/releases).
+Get the latest build from [Releases](https://github.com/kasimeka/Kirizuku/releases).
 
 ## Features
 
@@ -87,16 +85,6 @@ See the [wiki](https://github.com/thedjchi/Shizuku/wiki) for setup and troublesh
 
 The app requests permissions for features such as notifications, background services, wireless debugging, and boot startup. See the app's permission page and source code for details.
 
-## Translations
-
-Help translate Shizuku-Next on [Crowdin](https://crowdin.com/project/Shizuku-Next). See [`docs/translations.md`](docs/translations.md) for translation details.
-
-## Support the project
-
-Shizuku-Next is free and contains no ads. If you'd like to support development, you can [buy me a coffee](https://www.buymeacoffee.com/rushiranpise).
-
-Please also consider supporting the upstream projects: [thedjchi](https://www.buymeacoffee.com/thedjchi) and [RikkaApps/Shizuku](https://github.com/RikkaApps/Shizuku).
-
 ## Developer guide
 
 ### API
@@ -108,8 +96,8 @@ Shizuku may run with different privileges depending on the start method. Check t
 ### Build
 
 ```bash
-git clone --recurse-submodules https://github.com/rushiranpise/Shizuku-Next.git
-cd Shizuku-Next
+git clone --recurse-submodules https://github.com/kasimeka/Kirizuku.git
+cd Kirizuku
 ./gradlew :manager:assembleDebug
 ```
 
@@ -133,24 +121,15 @@ The debug task builds a debuggable server. In Android Studio, enable **Always in
 
 - [RikkaW / RikkaApps](https://github.com/RikkaApps/Shizuku) - original Shizuku, server, and API.
 - [thedjchi](https://github.com/thedjchi/Shizuku) - upstream fork and many inherited features.
+- [rushiranpise](https://github.com/rushiranpise/Shizuku-Next) - Shizuku-Next upstream fork this project branched from.
 - [kerneldroid](https://github.com/kerneldroid) - [Nightzuku](https://github.com/kerneldroid/Nightzuku), where the ADB modules feature comes from: the module format itself, actions and services, and the `window.Shizuku` WebUI bridge.
 - [Shevery](https://github.com/HmnDev-Tech/shevery) - the published module API and guide this app's module support is written against, and the module catalogue it searches.
 - [ShizuWall](https://github.com/AhmetCanArslan/ShizuWall) (AhmetCanArslan) - the firewall's fallback to the system API where a ROM has no connectivity command for it to use, and the technique behind it: the interface reached as Shizuku with a wrapped binder, by reflection.
 - [Xhizuku](https://github.com/xeonleonreal/Xhizuku) - the other implementation of that format, whose documentation this one is checked against.
 - [KernelSU-Next](https://github.com/KernelSU-Next/KernelSU-Next) - the card, chip and tab layout the modules list and the Material 3 interface follow.
 - [MMRL](https://github.com/MMRLApp/MMRL) - the label component whose default accent colour the module cards' size chip follows.
-- All upstream contributors and Crowdin translators.
+- All upstream contributors and translators.
 
 ## License
 
 Licensed under [Apache License 2.0](LICENSE).
-
-## Star History
-
-<a href="https://www.star-history.com/?repos=rushiranpise%2Fshizuku-next&type=date&legend=top-left">
- <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=rushiranpise/shizuku-next&type=date&theme=dark&legend=top-left" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=rushiranpise/shizuku-next&type=date&legend=top-left" />
-   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=rushiranpise/shizuku-next&type=date&legend=top-left" />
- </picture>
-</a>

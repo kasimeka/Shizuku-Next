@@ -91,7 +91,7 @@ internal object ContributorCredits {
      * credits changed.
      */
     private const val SNAPSHOT_URL =
-        "https://raw.githubusercontent.com/rushiranpise/Shizuku-Next/contributors-data/contributors.json"
+        "https://raw.githubusercontent.com/kasimeka/Kirizuku/main/manager/src/main/assets/contributors.json"
 
     /** Checking once a day is often enough for a list that changes when somebody commits. */
     private const val REFRESH_INTERVAL_MS = 24L * 60L * 60L * 1000L
@@ -155,7 +155,7 @@ internal object ContributorCredits {
             requestMethod = "GET"
             // raw.githubusercontent.com will serve a cached copy, which is exactly what is wanted
             // for a file that changes weekly.
-            setRequestProperty("User-Agent", "Shizuku-Next/${BuildConfig.VERSION_NAME}")
+            setRequestProperty("User-Agent", "Kirizuku/${BuildConfig.VERSION_NAME}")
         }
         try {
             if (connection.responseCode != HttpURLConnection.HTTP_OK) {
