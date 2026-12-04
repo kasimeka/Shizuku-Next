@@ -55,8 +55,10 @@ import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Wifi
 import moe.shizuku.manager.ui.component.AppAlertDialog
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -114,6 +116,7 @@ import moe.shizuku.manager.utils.Diag
 import moe.shizuku.manager.service.HidingWatchService
 import moe.shizuku.manager.start.isDeveloperOptionsEnabled
 import moe.shizuku.manager.start.isPermissionPermanentlyDenied
+import moe.shizuku.manager.start.StartConfigPolicy
 import moe.shizuku.manager.start.restoreDeveloperOptions
 import moe.shizuku.manager.start.localHotspotPermission
 import moe.shizuku.manager.start.localNetworkPermission
@@ -179,6 +182,9 @@ fun HomeScreen(bottomPadding: Dp) {
     var usbDebugging by remember { mutableStateOf(LabSwitch.USB_DEBUGGING.isOn() ?: false) }
     var wirelessDebugging by remember {
         mutableStateOf(LabSwitch.WIRELESS_DEBUGGING.isOn() ?: false)
+    }
+    var pendingStopToggle by remember {
+        mutableStateOf<Pair<LabSwitch, StartConfigPolicy.StopReason>?>(null)
     }
     var hidingActive by remember { mutableStateOf(false) }
     // Saved, so the section somebody opened is still open after a rotation.
@@ -732,15 +738,96 @@ fun HomeScreen(bottomPadding: Dp) {
                         toggleSwitch(LabSwitch.DEVELOPER_OPTIONS, devOptions) { devOptions = it }
                     },
                     onUsbDebugging = {
-                        toggleSwitch(LabSwitch.USB_DEBUGGING, usbDebugging) { usbDebugging = it }
+                        if (usbDebugging) {
+                            val impact = StartConfigPolicy.turningOffImpact(
+                                toggle = StartConfigPolicy.DebugToggle.USB_DEBUGGING,
+                                running = running,
+                                config = StartConfigPolicy.Config(
+                                    method = StartConfigPolicy.TransportMethod.fromInt(
+                                        ShizukuSettings.getStartMethod()
+                                    ),
+                                    tcpMode = ShizukuSettings.getTcpMode(),
+                                    adbFallback = ShizukuSettings.getAdbFallback()
+                                ),
+                                usbOn = usbDebugging,
+                                wirelessOn = wirelessDebugging
+                            )
+                            if (impact is StartConfigPolicy.ToggleImpact.WillStopShizuku) {
+                                pendingStopToggle = LabSwitch.USB_DEBUGGING to impact.reason
+                            } else {
+                                toggleSwitch(LabSwitch.USB_DEBUGGING, usbDebugging) {
+                                    usbDebugging = it
+                                }
+                            }
+                        } else {
+                            toggleSwitch(LabSwitch.USB_DEBUGGING, usbDebugging) {
+                                usbDebugging = it
+                            }
+                        }
                     },
                     wirelessSupported = wirelessSupported,
                     onWirelessDebugging = {
-                        toggleSwitch(LabSwitch.WIRELESS_DEBUGGING, wirelessDebugging) {
-                            wirelessDebugging = it
+                        if (wirelessDebugging) {
+                            val impact = StartConfigPolicy.turningOffImpact(
+                                toggle = StartConfigPolicy.DebugToggle.WIRELESS_DEBUGGING,
+                                running = running,
+                                config = StartConfigPolicy.Config(
+                                    method = StartConfigPolicy.TransportMethod.fromInt(
+                                        ShizukuSettings.getStartMethod()
+                                    ),
+                                    tcpMode = ShizukuSettings.getTcpMode(),
+                                    adbFallback = ShizukuSettings.getAdbFallback()
+                                ),
+                                usbOn = usbDebugging,
+                                wirelessOn = wirelessDebugging
+                            )
+                            if (impact is StartConfigPolicy.ToggleImpact.WillStopShizuku) {
+                                pendingStopToggle = LabSwitch.WIRELESS_DEBUGGING to impact.reason
+                            } else {
+                                toggleSwitch(LabSwitch.WIRELESS_DEBUGGING, wirelessDebugging) {
+                                    wirelessDebugging = it
+                                }
+                            }
+                        } else {
+                            toggleSwitch(LabSwitch.WIRELESS_DEBUGGING, wirelessDebugging) {
+                                wirelessDebugging = it
+                            }
                         }
                     }
                 )
+                pendingStopToggle?.let { (sw, reason) ->
+                    val toggleName = stringResource(sw.label)
+                    val reasonText = when (reason) {
+                        StartConfigPolicy.StopReason.USB_TRANSPORT_ACTIVE ->
+                            "Turning off $toggleName now will stop Shizuku because it is running over USB debugging."
+                        StartConfigPolicy.StopReason.TCP_MODE_NEEDS_USB ->
+                            "Turning off $toggleName now will stop Shizuku because TCP mode requires USB debugging while wireless debugging is off."
+                        StartConfigPolicy.StopReason.WIRELESS_TRANSPORT_ACTIVE ->
+                            "Turning off $toggleName now will stop Shizuku because it is running over wireless debugging without TCP mode."
+                        StartConfigPolicy.StopReason.ONLY_ACTIVE_ADB_TRANSPORT ->
+                            "Turning off $toggleName now will stop Shizuku because no other ADB debugging transport is enabled."
+                    }
+                    AlertDialog(
+                        onDismissRequest = { pendingStopToggle = null },
+                        title = { Text("Turn off $toggleName?") },
+                        text = { Text(reasonText) },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                pendingStopToggle = null
+                                if (sw == LabSwitch.USB_DEBUGGING) {
+                                    toggleSwitch(sw, usbDebugging) { usbDebugging = it }
+                                } else {
+                                    toggleSwitch(sw, wirelessDebugging) { wirelessDebugging = it }
+                                }
+                            }) { Text("Turn off anyway") }
+                        },
+                        dismissButton = {
+                            TextButton(onClick = { pendingStopToggle = null }) {
+                                Text(stringResource(android.R.string.cancel))
+                            }
+                        }
+                    )
+                }
             }
             item {
                 // The ways to start, as cards rather than rows: each one is a decision with

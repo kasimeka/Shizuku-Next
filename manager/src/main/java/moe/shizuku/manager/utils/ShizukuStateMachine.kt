@@ -22,6 +22,7 @@ import moe.shizuku.manager.utils.Diag
 import moe.shizuku.manager.manage.HidingGrants
 import moe.shizuku.manager.manage.LabsReapply
 import moe.shizuku.manager.receiver.ShizukuReceiverStarter
+import moe.shizuku.manager.start.StartConfigPolicy
 import moe.shizuku.manager.start.applyAdbWithoutDeveloperOptions
 import moe.shizuku.manager.start.grantLocalHotspotPermissionIfNeeded
 import moe.shizuku.manager.start.grantWriteSecureSettingsIfNeeded
@@ -233,38 +234,41 @@ object ShizukuStateMachine {
      * back to the server, which blocks on its answer.
      */
     private fun disableDebuggingTogglesAfterStartIfAsked() {
-        val usb = ShizukuSettings.getAutoDisableUsbDebugging() &&
-            ShizukuSettings.getAutoDisableUsbDebuggingAfterStart()
-        val wireless = ShizukuSettings.getAutoDisableWirelessDebugging() &&
-            ShizukuSettings.getAutoDisableWirelessDebuggingAfterStart()
+        val norm = StartConfigPolicy.normalize(
+            StartConfigPolicy.Config(
+                method = StartConfigPolicy.TransportMethod.fromInt(ShizukuSettings.getStartMethod()),
+                tcpMode = ShizukuSettings.getTcpMode(),
+                adbFallback = ShizukuSettings.getAdbFallback(),
+                autoDisableUsb = ShizukuSettings.getAutoDisableUsbDebugging(),
+                autoDisableUsbAfterStart = ShizukuSettings.getAutoDisableUsbDebuggingAfterStart(),
+                autoDisableWireless = ShizukuSettings.getAutoDisableWirelessDebugging(),
+                autoDisableWirelessAfterStart =
+                    ShizukuSettings.getAutoDisableWirelessDebuggingAfterStart()
+            )
+        )
+        val usb = norm.autoDisableUsb && norm.autoDisableUsbAfterStart
+        val wireless = norm.autoDisableWireless && norm.autoDisableWirelessAfterStart
         val developer = ShizukuSettings.getAdbWithoutDeveloperOptions() &&
             ShizukuSettings.getAdbWithoutDeveloperOptionsAfterStart()
         if (!usb && !wireless && !developer) return
 
         afterStartScope.launch {
             try {
-                // Developer options first: turning them off keeps ADB and wireless debugging
-                // on, and the two below may then turn them off for the after-start state.
+                // Developer options first: turning them off keeps the active ADB transport(s)
+                // on, and the two below may then turn off any non-essential toggle.
                 if (developer && !applyAdbWithoutDeveloperOptions(appContext)) {
                     Diag.warn(
                         "ShizukuStateMachine",
                         "Could not hide Developer options after the start"
                     )
                 }
-                // Start without Wi-Fi needs both toggles to raise adbd and keep its classic
-                // port, so the after-start state leaves them alone there.
-                val startWithoutWifi = ShizukuSettings.getForceWirelessDebugging()
-                if (usb && !startWithoutWifi &&
-                    !appContext.writeGlobalSetting(Settings.Global.ADB_ENABLED, 0)
-                ) {
+                if (usb && !appContext.writeGlobalSetting(Settings.Global.ADB_ENABLED, 0)) {
                     Diag.warn(
                         "ShizukuStateMachine",
                         "Could not disable USB debugging after the start"
                     )
                 }
-                if (wireless && !startWithoutWifi &&
-                    !appContext.writeGlobalSetting("adb_wifi_enabled", 0)
-                ) {
+                if (wireless && !appContext.writeGlobalSetting("adb_wifi_enabled", 0)) {
                     Diag.warn(
                         "ShizukuStateMachine",
                         "Could not disable wireless debugging after the start"

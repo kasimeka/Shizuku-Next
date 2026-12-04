@@ -24,15 +24,19 @@ private const val ADB_WIFI_ENABLED = "adb_wifi_enabled"
  * WRITE_SECURE_SETTINGS yet (the permissions page says how to give it one).
  */
 fun applyAdbWithoutDeveloperOptions(context: Context): Boolean {
-    val method = ShizukuSettings.getStartMethod()
-    val keepUsb = method != ShizukuSettings.StartMethod.WIRELESS || ShizukuSettings.getTcpMode()
-    val keepWireless = method != ShizukuSettings.StartMethod.USB
+    val transports = StartConfigPolicy.requiredActiveTransports(
+        StartConfigPolicy.Config(
+            method = StartConfigPolicy.TransportMethod.fromInt(ShizukuSettings.getStartMethod()),
+            tcpMode = ShizukuSettings.getTcpMode(),
+            adbFallback = ShizukuSettings.getAdbFallback()
+        )
+    )
 
     // The flag first: turning it off from here does not clear the ADB settings, but if some
     // system build does clear them, the writes below still land after it.
     val developerOptionsOff = context.writeGlobalSetting(DEVELOPMENT_SETTINGS_ENABLED, 0)
-    val adb = !keepUsb || context.writeGlobalSetting(Settings.Global.ADB_ENABLED, 1)
-    val wireless = !keepWireless || context.writeGlobalSetting(ADB_WIFI_ENABLED, 1)
+    val adb = !transports.keepUsb || context.writeGlobalSetting(Settings.Global.ADB_ENABLED, 1)
+    val wireless = !transports.keepWireless || context.writeGlobalSetting(ADB_WIFI_ENABLED, 1)
 
     if (!developerOptionsOff || !adb || !wireless) {
         Log.w(
