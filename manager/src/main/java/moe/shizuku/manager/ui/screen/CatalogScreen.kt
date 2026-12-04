@@ -74,7 +74,7 @@ import moe.shizuku.manager.ui.component.televisionTextInput
 import moe.shizuku.manager.ui.component.PillButton
 import moe.shizuku.manager.ui.component.ScrollToTopButton
 import moe.shizuku.manager.ui.component.PillButtonQuiet
-import moe.shizuku.manager.ui.component.cardOutline
+import moe.shizuku.manager.ui.component.cardOutlineBorder
 import moe.shizuku.manager.utils.CustomTabsHelper
 
 /** What a catalog lists. */
@@ -415,11 +415,9 @@ fun CatalogScreen(
                 val repo = shown[index]
 
                 Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(MaterialTheme.shapes.large)
-                        // Invisible on the black theme without it: see Modifier.cardOutline.
-                        .cardOutline(),
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = MaterialTheme.shapes.large,
+                    border = cardOutlineBorder(),
                     onClick = {
                         openRepo = if (openRepo == repo.fullName) null else repo.fullName
                     }

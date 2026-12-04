@@ -78,7 +78,7 @@ import moe.shizuku.manager.module.ModuleCatalog
 import moe.shizuku.manager.module.ModuleRepo
 import moe.shizuku.manager.module.ModuleSettings
 import moe.shizuku.manager.module.Release
-import moe.shizuku.manager.ui.component.cardOutline
+import moe.shizuku.manager.ui.component.cardOutlineBorder
 import moe.shizuku.manager.utils.CustomTabsHelper
 
 /**
@@ -367,11 +367,11 @@ private fun ModuleRepoCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.large)
-            // Invisible on the black theme without it: see Modifier.cardOutline.
-            .cardOutline()
             // The install button sits inside the card, which is a button of its own.
             .televisionEnterOnRight()
-            .clickable(onClick = onOpen)
+            .clickable(onClick = onOpen),
+        shape = MaterialTheme.shapes.large,
+        border = cardOutlineBorder()
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
             RepoBanner(url = repo.avatarUrl)

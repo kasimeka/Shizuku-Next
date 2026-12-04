@@ -115,7 +115,7 @@ import moe.shizuku.manager.module.ModuleSettings
 import moe.shizuku.manager.module.ModuleUpdate
 import moe.shizuku.manager.ui.component.PillButton
 import moe.shizuku.manager.ui.component.PillButtonQuiet
-import moe.shizuku.manager.ui.component.cardOutline
+import moe.shizuku.manager.ui.component.cardOutlineBorder
 import moe.shizuku.manager.ui.theme.LocalWatch
 
 /**
@@ -853,9 +853,6 @@ private fun ModuleCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(MaterialTheme.shapes.large)
-            // Otherwise invisible on the black theme, where the card and the page are the same
-            // colour: the same hairline the app's own cards draw.
-            .cardOutline()
             // The switch and, once expanded, the actions sit inside the card, which is a button
             // of its own.
             .televisionEnterOnRight()
@@ -863,7 +860,9 @@ private fun ModuleCard(
             .combinedClickable(
                 onClick = onExpandToggle,
                 onLongClick = onTrustReveal
-            )
+            ),
+        shape = MaterialTheme.shapes.large,
+        border = cardOutlineBorder()
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
             bitmap?.let { image ->
