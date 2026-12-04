@@ -382,7 +382,7 @@ object ModuleCatalog {
     /** What each repository turned out to hold, so a refresh does not ask the same question twice. */
     private val verified = ConcurrentHashMap<String, Boolean>()
 
-    private const val USER_AGENT = "Kirizuku"
+    private const val USER_AGENT = "kirizuku"
 
     /**
      * What a failed call means to the person who made it.

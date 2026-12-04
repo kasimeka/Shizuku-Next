@@ -92,7 +92,7 @@ internal object ContributorAvatars {
             connectTimeout = CONNECT_TIMEOUT_MS
             readTimeout = READ_TIMEOUT_MS
             requestMethod = "GET"
-            setRequestProperty("User-Agent", "Kirizuku")
+            setRequestProperty("User-Agent", "kirizuku")
         }
         try {
             if (connection.responseCode != HttpURLConnection.HTTP_OK) return false
