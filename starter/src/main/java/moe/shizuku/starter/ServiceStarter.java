@@ -12,6 +12,7 @@ import moe.shizuku.starter.util.IContentProviderCompat;
 import rikka.hidden.compat.ActivityManagerApis;
 import rikka.shizuku.protocol.BundlesKt;
 import rikka.shizuku.protocol.UserServiceAttach;
+import rikka.shizuku.protocol.UserServiceHandover;
 import rikka.shizuku.server.UserServiceDebug;
 import rikka.shizuku.server.UserServiceLaunch;
 import rikka.shizuku.server.UserServiceProcess;
@@ -137,8 +138,7 @@ public class ServiceStarter {
                 Log.e(TAG, "retry works");
             }
 
-            Bundle extra = BundlesKt.deliveryBundle(binder);
-            extra.putAll(new UserServiceAttach(token).toBundle());
+            Bundle extra = new UserServiceHandover(binder, new UserServiceAttach(token)).toBundle();
 
             Bundle reply = IContentProviderCompat.call(provider, null, null, name, "sendUserService", null, extra);
 

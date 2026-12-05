@@ -13,8 +13,7 @@ import moe.shizuku.manager.utils.ShizukuStateMachine
 import rikka.shizuku.Shizuku
 import rikka.shizuku.ShizukuManager
 import rikka.shizuku.ShizukuProvider
-import rikka.shizuku.protocol.UserServiceAttach
-import rikka.shizuku.protocol.deliveredBinder
+import rikka.shizuku.protocol.UserServiceHandover
 import rikka.shizuku.protocol.deliveryBundle
 import rikka.shizuku.server.ktx.workerHandler
 
@@ -29,8 +28,7 @@ class ShizukuManagerProvider : ShizukuProvider() {
 
         return if (method == METHOD_SEND_USER_SERVICE) {
             try {
-                val attach = UserServiceAttach.parse(extras) ?: return null
-                val binder = extras.deliveredBinder() ?: return null
+                val handover = UserServiceHandover.parse(extras) ?: return null
 
                 return runBlocking {
                     try {
@@ -38,10 +36,10 @@ class ShizukuManagerProvider : ShizukuProvider() {
                             ShizukuStateMachine.asFlow().first { it == ShizukuStateMachine.State.RUNNING }
                             withContext(workerHandler.asCoroutineDispatcher()) {
                                 try {
-                                    ShizukuManager.attachUserService(binder, attach)
+                                    ShizukuManager.attachUserService(handover)
                                     Shizuku.binder?.let(::deliveryBundle)
                                 } catch (e: Throwable) {
-                                    LOGGER.e(e, "attachUserService ${attach.token}")
+                                    LOGGER.e(e, "attachUserService ${handover.attach.token}")
                                     null
                                 }
                             }
