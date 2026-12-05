@@ -1,5 +1,6 @@
 package moe.shizuku.manager.manage
 
+import moe.shizuku.manager.start.liveServerKind
 import android.app.ActivityManager
 import android.app.ApplicationExitInfo
 import android.app.AppOpsManager
@@ -742,23 +743,15 @@ object Hiding {
      * server dead, the watchdog brought the server back, and the next pass killed it again.
      */
     fun carriesSession(signal: Signal): Boolean = !hasUsageAccess() && when (signal) {
+        // A server that came through ADB lives as long as adbd, which runs while either switch is on: a switch carries
+        // it when it is the only one on.
         Signal.WIRELESS_DEBUGGING ->
-            runningStartMethod() == ShizukuSettings.StartMethod.WIRELESS
+            liveServerKind().dependsOnAdbd && !EnvironmentUtils.isUsbDebuggingEnabled()
 
         Signal.USB_DEBUGGING ->
-            runningStartMethod() == ShizukuSettings.StartMethod.USB
+            liveServerKind().dependsOnAdbd && !EnvironmentUtils.isWirelessDebuggingEnabled()
 
         else -> false
-    }
-
-    /**
-     * How the running server was started, falling back to the method configured for the next
-     * start when no start of ours recorded one. The running one is what decides whether a
-     * transport is ours to cut, and it is not always the configured one.
-     */
-    private fun runningStartMethod(): Int {
-        val running = ShizukuSettings.getRunningStartMethod()
-        return if (running >= 0) running else ShizukuSettings.getStartMethod()
     }
 
     /**

@@ -812,6 +812,9 @@
     <string name="start_method_root">Root</string>
     <string name="start_method_root_unavailable_detail">Root is unavailable: this device has no root. Choose another method, or turn on Allow ADB fallback.</string>
     <string name="transport_adb">adb</string>
+    <!-- The ADB transports adbd offers now, in the short Transport field on the home screen. %1$d is the classic port. -->
+    <string name="transport_classic_port">port %1$d</string>
+    <string name="transport_wireless">wireless</string>
     <string name="settings_adb_without_developer_options">Disable Developer options</string>
     <string name="settings_adb_without_developer_options_summary">Turns off Developer options but keeps the ADB settings Shizuku needs. Shizuku will keep working, and these settings will be restored after every reboot.</string>
     <string name="settings_adb_without_developer_options_after_start_summary">Hide Developer options again after Shizuku starts.</string>
@@ -856,7 +859,7 @@
     <string name="settings_auto_disable_usb_debugging">Disable USB debugging</string>
     <string name="settings_auto_disable_usb_debugging_summary">Disable USB debugging when stopping Shizuku</string>
     <string name="settings_after_start">After Shizuku starts</string>
-    <string name="settings_auto_disable_usb_after_start_summary">Turn off USB debugging after Shizuku starts. Not applied with the Loopback start method.</string>
+    <string name="settings_auto_disable_usb_after_start_summary">Turn off USB debugging after Shizuku starts. Not applied while the classic ADB port needs it.</string>
     <string name="settings_language">Language</string>
     <string name="settings_language_system">System default</string>
     <string name="settings_black_night_theme">Amoled Black</string>
@@ -1340,11 +1343,9 @@
     <string name="debug_switch_off_only_transport">Shizuku needs USB debugging or wireless debugging to keep running, and this is the only one on. Turning it off stops Shizuku.</string>
     <!-- How the running server was started, the first line of those warnings. -->
     <string name="debug_switch_status_not_running">Shizuku isn\'t running.</string>
-    <string name="debug_switch_status_classic_port">Shizuku is running. It was started over ADB\'s TCP port.</string>
-    <string name="debug_switch_status_wireless">Shizuku is running. It was started over wireless debugging.</string>
+    <string name="debug_switch_status_adb">Shizuku is running through ADB.</string>
     <string name="debug_switch_status_root">Shizuku is running as root, so neither debugging switch affects it.</string>
     <string name="debug_switch_status_system">Shizuku is running as the system user, so neither debugging switch affects it.</string>
-    <string name="debug_switch_status_unknown">Shizuku is running, but it wasn\'t started by this app since the last reboot, so how it was started isn\'t known.</string>
     <string name="lab_switch_hide_developer_options">Hide developer options</string>
     <string name="lab_switch_hide_usb_debugging">Hide USB debugging</string>
     <string name="lab_switch_hide_wireless_debugging">Hide wireless debugging</string>

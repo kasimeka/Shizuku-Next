@@ -207,11 +207,6 @@ object ShizukuReceiverStarter {
 
         StartStatusReporter.starting()
 
-        // Remember how this launch was started: the status card and the notification
-        // report the method the server is actually running under, which isn't always
-        // the one configured for the next start.
-        ShizukuSettings.setRunningStartMethod(method)
-
         when (method) {
             ShizukuSettings.StartMethod.ROOT -> rootStart(context, userInitiated, lockedStart)
             ShizukuSettings.StartMethod.SYSTEM -> systemStart(context)

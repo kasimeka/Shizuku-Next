@@ -1,5 +1,6 @@
 package moe.shizuku.manager.ui.screen
 
+import moe.shizuku.manager.start.liveServerKind
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -415,14 +416,14 @@ fun SettingsScreen(
      * SELinux permissive), so the row is offered there as well: [selinuxPermissive] below.
      */
     val canPersistAdbPort = remember {
-        val running = ShizukuSettings.getRunningStartMethod()
+        val running = liveServerKind()
         val agent = runCatching {
             context.packageManager.getPackageInfo(FOTA_AGENT_PACKAGE, 0)
         }.isSuccess
 
         startMethod == ShizukuSettings.StartMethod.ROOT ||
-            running == ShizukuSettings.StartMethod.ROOT ||
-            running == ShizukuSettings.StartMethod.SYSTEM ||
+            running == StartConfigPolicy.ServerKind.ROOT ||
+            running == StartConfigPolicy.ServerKind.SYSTEM ||
             agent
     }
 

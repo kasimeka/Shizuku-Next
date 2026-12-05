@@ -2,6 +2,8 @@
 
 package moe.shizuku.manager.ui.screen
 
+import moe.shizuku.manager.start.liveAdbTransports
+import moe.shizuku.manager.start.labelRes
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -198,6 +200,8 @@ fun HomeScreen(bottomPadding: Dp) {
     var selinuxRes by remember { mutableStateOf<Int?>(null) }
     var seccompRes by remember { mutableStateOf<Int?>(null) }
     var diagnostics by remember { mutableStateOf("") }
+    // The ADB transports adbd offers now, read with the rest of the state (it probes a port).
+    var transport by remember { mutableStateOf("") }
     val startStatus by StartStatusReporter.status.collectAsState()
     LaunchedEffect(startStatus) {
         if (startStatus !is StartStatus.Starting) startedWithoutNetwork = false
@@ -242,16 +246,6 @@ fun HomeScreen(bottomPadding: Dp) {
         }
     }
 
-    fun startedOver() = StartConfigPolicy.startedOver(
-        running = running,
-        serverUid = uid,
-        runningMethod = ShizukuSettings.getRunningStartMethod(),
-        lastPort = ShizukuSettings.getLastAdbPort(),
-        lastPortBoot = ShizukuSettings.getLastAdbPortBoot(),
-        bootCount = EnvironmentUtils.getBootCount(),
-        classicPort = EnvironmentUtils.getAdbTcpPort()
-    )
-
     /**
      * Flips a debugging switch, but turning one off that would cut a connection asks first, with the reason and how
      * the running server was started.
@@ -267,7 +261,7 @@ fun HomeScreen(bottomPadding: Dp) {
         } else {
             StartConfigPolicy.turningOffImpact(
                 toggle = toggle,
-                startedOver = startedOver(),
+                server = StartConfigPolicy.serverKind(running, uid),
                 usbOn = usbDebugging,
                 wirelessOn = wirelessDebugging,
                 classicPortOpen = EnvironmentUtils.getAdbTcpPort() > 0
@@ -384,6 +378,11 @@ fun HomeScreen(bottomPadding: Dp) {
             // Reset rather than keep: the card must not show the uid of a server that is
             // gone.
             uid = if (running) runCatching { Shizuku.requireServer().uid }.getOrDefault(-1) else -1
+            transport = if (StartConfigPolicy.serverKind(running, uid) == StartConfigPolicy.ServerKind.ADB) {
+                context.liveAdbTransports()
+            } else {
+                context.getString(R.string.status_value_none)
+            }
             // Both of these can spawn a shell: the probe when the cached one is not root, and the
             // guard because it asks the same question. Off the main thread for that reason, and
             // resolved here so the card cannot describe a root that is no longer there.
@@ -748,6 +747,7 @@ fun HomeScreen(bottomPadding: Dp) {
                 StatusCard(
                     running = running,
                     uid = uid,
+                    transport = transport,
                     startMethodLabelRes = startMethodLabelRes(startMethod)
                 )
             }
@@ -814,13 +814,11 @@ fun HomeScreen(bottomPadding: Dp) {
                 pendingStopToggle?.let { (sw, reason) ->
                     val toggleName = stringResource(sw.label)
                     val statusText = stringResource(
-                        when (startedOver()) {
-                            StartConfigPolicy.StartedOver.NOT_RUNNING -> R.string.debug_switch_status_not_running
-                            StartConfigPolicy.StartedOver.CLASSIC_PORT -> R.string.debug_switch_status_classic_port
-                            StartConfigPolicy.StartedOver.WIRELESS_DEBUGGING -> R.string.debug_switch_status_wireless
-                            StartConfigPolicy.StartedOver.ROOT -> R.string.debug_switch_status_root
-                            StartConfigPolicy.StartedOver.SYSTEM -> R.string.debug_switch_status_system
-                            StartConfigPolicy.StartedOver.UNKNOWN -> R.string.debug_switch_status_unknown
+                        when (StartConfigPolicy.serverKind(running, uid)) {
+                            StartConfigPolicy.ServerKind.NOT_RUNNING -> R.string.debug_switch_status_not_running
+                            StartConfigPolicy.ServerKind.ADB -> R.string.debug_switch_status_adb
+                            StartConfigPolicy.ServerKind.ROOT -> R.string.debug_switch_status_root
+                            StartConfigPolicy.ServerKind.SYSTEM -> R.string.debug_switch_status_system
                         }
                     )
                     val reasonText = when (reason) {
@@ -1130,6 +1128,7 @@ fun HomeScreen(bottomPadding: Dp) {
 @Composable
 private fun StatusCard(
     running: Boolean,
+    transport: String,
     uid: Int,
     @StringRes startMethodLabelRes: Int
 ) {
@@ -1138,6 +1137,7 @@ private fun StatusCard(
         StatusFactsCard(
             running = running,
             uid = uid,
+            transport = transport,
             startMethodLabelRes = startMethodLabelRes
         )
     }
@@ -1241,6 +1241,7 @@ private fun StatusSummaryCard(running: Boolean) {
 private fun StatusFactsCard(
     running: Boolean,
     uid: Int,
+    transport: String,
     @StringRes startMethodLabelRes: Int
 ) {
     val context = LocalContext.current
@@ -1253,8 +1254,8 @@ private fun StatusFactsCard(
     val facts = listOf(
         StatusFactEntry(
             label = R.string.home_status_started_with,
-            value = if (running) startedWithLabel(context, uid)
-            else stringResource(R.string.status_value_none)
+            value = StartConfigPolicy.serverKind(running, uid).labelRes()?.let { stringResource(it) }
+                ?: stringResource(R.string.status_value_none)
         ),
         StatusFactEntry(
             label = R.string.home_status_started_default,
@@ -1262,8 +1263,7 @@ private fun StatusFactsCard(
         ),
         StatusFactEntry(
             label = R.string.home_status_transport_label,
-            value = if (running) transportLabel(context, uid)
-            else stringResource(R.string.status_value_none)
+            value = transport
         ),
         StatusFactEntry(
             label = R.string.uid_label,

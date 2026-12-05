@@ -1,5 +1,7 @@
 package moe.shizuku.manager.manage
 
+import moe.shizuku.manager.start.liveAdbTransports
+import moe.shizuku.manager.start.StartConfigPolicy
 import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
@@ -725,27 +727,18 @@ object DeviceInfo {
         val running = runCatching { Shizuku.pingBinder() }.getOrDefault(false)
         val version = runCatching { Shizuku.requireServer().version }.getOrNull()
 
+        val uid = if (running) runCatching { Shizuku.requireServer().uid }.getOrNull() else null
         return ShizukuState(
             running = running,
-            uid = if (running) runCatching { Shizuku.requireServer().uid }.getOrNull() else null,
+            uid = uid,
             version = version,
-            startMethod = when (ShizukuSettings.getRunningStartMethod()) {
-                ShizukuSettings.StartMethod.WIRELESS -> "Wireless debugging"
-                // A method of its own and not a variant of the one above: it brings up a
-                // local-only hotspot rather than using a network there is one of.
-                ShizukuSettings.StartMethod.WIRELESS_NO_NETWORK ->
-                    "Wireless debugging, no network"
-
-                ShizukuSettings.StartMethod.USB -> "USB debugging"
-                ShizukuSettings.StartMethod.SYSTEM -> "System"
-                ShizukuSettings.StartMethod.ROOT -> "Root"
-                else -> "Not started by this app"
+            startMethod = when (StartConfigPolicy.serverKind(running, uid ?: -1)) {
+                StartConfigPolicy.ServerKind.NOT_RUNNING -> "Not running"
+                StartConfigPolicy.ServerKind.ADB -> "ADB"
+                StartConfigPolicy.ServerKind.ROOT -> "Root"
+                StartConfigPolicy.ServerKind.SYSTEM -> "System"
             },
-            transport = when (ShizukuSettings.getLastAdbTransport()) {
-                ShizukuSettings.ADB_TRANSPORT_TCP -> "ADB port"
-                ShizukuSettings.ADB_TRANSPORT_TLS -> "Wireless debugging"
-                else -> "—"
-            },
+            transport = if (running && uid != 0 && uid != 1000) ShizukuApplication.appContext.liveAdbTransports() else "—",
             watchdog = ShizukuSettings.getWatchdog(),
             hiddenFor = Hiding.foregroundPackage(),
             heldSignals = Signal.entries

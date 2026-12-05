@@ -80,44 +80,29 @@ object StartConfigPolicy {
         ONLY_ACTIVE_ADB_TRANSPORT
     }
 
-    /** How the running server was started, as far as this app's records of its own starts can tell. */
-    enum class StartedOver {
+    /** What the running server is, which is what its uid says. */
+    enum class ServerKind {
         NOT_RUNNING,
-        CLASSIC_PORT,
-        WIRELESS_DEBUGGING,
+
+        /** Started through ADB, so a child of adbd, which it dies with. */
+        ADB,
         ROOT,
-        SYSTEM,
+        SYSTEM;
 
-        /** Through ADB, but not by a start of this app's this boot: from a computer, for instance. */
-        UNKNOWN;
-
-        /** Whether the server lives in adbd's process tree, so dies with adbd. */
         val dependsOnAdbd: Boolean
-            get() = this == CLASSIC_PORT || this == WIRELESS_DEBUGGING || this == UNKNOWN
+            get() = this == ADB
     }
 
     /**
-     * How the server was started: its uid says system, the Root method says root, and the port this app's last ADB
-     * start reached adbd on, if it is from this boot, says which ADB transport.
+     * Root and system are their own uids, and anything else running came through ADB. adb root on a debuggable build
+     * is uid 0 too, though adbd's child, and is not told apart. Which ADB connection started a server is not knowable:
+     * adbd keeps no such link.
      */
-    fun startedOver(
-        running: Boolean,
-        serverUid: Int,
-        @StartMethod runningMethod: Int,
-        lastPort: Int,
-        lastPortBoot: Int,
-        bootCount: Int,
-        classicPort: Int
-    ): StartedOver = when {
-        !running -> StartedOver.NOT_RUNNING
-        serverUid == SYSTEM_UID -> StartedOver.SYSTEM
-        // Root through ADB (adb root, on debuggable builds) is still adbd's child, so only the Root method counts.
-        serverUid == ROOT_UID && runningMethod == StartMethod.ROOT -> StartedOver.ROOT
-        lastPort <= 0 || bootCount < 0 || lastPortBoot != bootCount -> StartedOver.UNKNOWN
-        runningMethod == StartMethod.USB || lastPort == classicPort -> StartedOver.CLASSIC_PORT
-        runningMethod == StartMethod.WIRELESS || runningMethod == StartMethod.WIRELESS_NO_NETWORK ->
-            StartedOver.WIRELESS_DEBUGGING
-        else -> StartedOver.UNKNOWN
+    fun serverKind(running: Boolean, serverUid: Int): ServerKind = when {
+        !running -> ServerKind.NOT_RUNNING
+        serverUid == SYSTEM_UID -> ServerKind.SYSTEM
+        serverUid == ROOT_UID -> ServerKind.ROOT
+        else -> ServerKind.ADB
     }
 
     private const val ROOT_UID = 0
@@ -236,7 +221,7 @@ object StartConfigPolicy {
      */
     fun turningOffImpact(
         toggle: DebugToggle,
-        startedOver: StartedOver,
+        server: ServerKind,
         usbOn: Boolean,
         wirelessOn: Boolean,
         classicPortOpen: Boolean
@@ -245,12 +230,12 @@ object StartConfigPolicy {
 
         DebugToggle.USB_DEBUGGING -> when {
             classicPortOpen -> ToggleImpact.Cuts(CutReason.CLASSIC_PORT_CLOSES)
-            startedOver.dependsOnAdbd && !wirelessOn -> ToggleImpact.Cuts(CutReason.ONLY_ACTIVE_ADB_TRANSPORT)
+            server.dependsOnAdbd && !wirelessOn -> ToggleImpact.Cuts(CutReason.ONLY_ACTIVE_ADB_TRANSPORT)
             else -> ToggleImpact.Safe
         }
 
         DebugToggle.WIRELESS_DEBUGGING ->
-            if (startedOver.dependsOnAdbd && !usbOn) ToggleImpact.Cuts(CutReason.ONLY_ACTIVE_ADB_TRANSPORT)
+            if (server.dependsOnAdbd && !usbOn) ToggleImpact.Cuts(CutReason.ONLY_ACTIVE_ADB_TRANSPORT)
             else ToggleImpact.Safe
     }
 }

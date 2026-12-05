@@ -38,7 +38,9 @@ import moe.shizuku.manager.start.PhantomProcessKiller
 import moe.shizuku.manager.start.hasPermission
 import moe.shizuku.manager.start.hasWriteSecureSettings
 import moe.shizuku.manager.start.localNetworkPermission
-import moe.shizuku.manager.start.runningStartMethodLabelRes
+import moe.shizuku.manager.start.StartConfigPolicy
+import moe.shizuku.manager.start.labelRes
+import moe.shizuku.manager.start.liveAdbTransports
 import moe.shizuku.manager.start.startMethodLabelRes
 import moe.shizuku.manager.ui.theme.LocalAmoledTheme
 import moe.shizuku.manager.utils.EnvironmentUtils
@@ -101,13 +103,10 @@ internal fun buildDiagnostics(
     // How it is running now, what the Start button would use next, and what it is running as:
     // three different questions, which is why they are three lines. A server can be up over adb
     // while the method set for the next start is wireless and the user it runs as is none of them.
-    val startedWith = if (running) {
-        startedWithLabel(context, uid)
-    } else {
-        context.getString(R.string.status_value_none)
-    }
-    val transport = if (running) {
-        transportLabel(context, uid)
+    val kind = StartConfigPolicy.serverKind(running, uid)
+    val startedWith = kind.labelRes()?.let(context::getString) ?: context.getString(R.string.status_value_none)
+    val transport = if (kind == StartConfigPolicy.ServerKind.ADB) {
+        context.liveAdbTransports()
     } else {
         context.getString(R.string.status_value_none)
     }
@@ -179,39 +178,6 @@ internal fun buildDiagnostics(
     }.trim()
 }
 
-/**
- * The method the running server was started with. Falls back to the adb transport when no
- * launch of ours was recorded - the server was started by another tool, or from a computer
- * with the command this app hands out - and shared with the notifications, so both name the
- * method the same way.
- */
-internal fun startedWithLabel(context: Context, uid: Int): String =
-    runningStartMethodLabelRes()?.let { context.getString(it) } ?: transportLabel(context, uid)
-
-/**
- * The wire the running server is on.
- *
- * The transport is only known for a launch of ours that went over adb. A root or system launch
- * doesn't record one, a server started outside the app records nothing at all, and whatever an
- * earlier adb launch recorded would be a lie about this server. Those cases read "adb", which
- * is true: the server does run as adb, that is the fact worth showing, and which wire carried
- * the command isn't knowable from here anyway.
- *
- * "adb (...)" rather than the method names, so the transport can't be confused with the start
- * method beside it.
- */
-internal fun transportLabel(context: Context, uid: Int): String = when {
-    uid == 0 -> context.getString(R.string.start_method_root)
-    uid == 1000 -> context.getString(R.string.start_method_system)
-    launchedByUsOverAdb() -> when (ShizukuSettings.getLastAdbTransport()) {
-        ShizukuSettings.ADB_TRANSPORT_TCP -> context.getString(R.string.home_status_adb_usb)
-        ShizukuSettings.ADB_TRANSPORT_TLS -> context.getString(R.string.home_status_adb_wireless)
-        else -> context.getString(R.string.transport_adb)
-    }
-
-    else -> context.getString(R.string.transport_adb)
-}
-
 /** Returns the device's current non-loopback IPv4 address (preferring the active network). */
 private fun currentLocalIp(context: Context): String? {
     runCatching {
@@ -232,11 +198,6 @@ private fun currentLocalIp(context: Context): String? {
     }.getOrNull()
 }
 
-/** True when the running server is one this app started over adb. */
-private fun launchedByUsOverAdb(): Boolean = when (ShizukuSettings.getRunningStartMethod()) {
-    ShizukuSettings.StartMethod.WIRELESS, ShizukuSettings.StartMethod.USB -> true
-    else -> false
-}
 
 /**
  * What the uid is called, in brackets: 0, 1000 and 2000 are the ones worth being able to read

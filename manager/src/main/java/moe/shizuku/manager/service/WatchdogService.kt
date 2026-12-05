@@ -36,8 +36,8 @@ import moe.shizuku.manager.receiver.ShizukuReceiverStarter
 import moe.shizuku.manager.receiver.StartNowDecision
 import moe.shizuku.manager.receiver.decideStartNow
 import moe.shizuku.manager.receiver.WatchdogAlarmReceiver
-import moe.shizuku.manager.start.runningMethodLabel
-import moe.shizuku.manager.start.runningMethodSuffix
+import moe.shizuku.manager.start.runningAsLabel
+import moe.shizuku.manager.start.runningAsSuffix
 import moe.shizuku.manager.starter.Starter
 import moe.shizuku.manager.start.AdbStartRun
 import moe.shizuku.manager.worker.AdbStartWorker
@@ -592,7 +592,7 @@ class WatchdogService : Service() {
         )
 
         // Say how Shizuku is running, like every other status notification does.
-        val runningMethod = runningMethodLabel()
+        val runningMethod = runningAsLabel()
 
         return NotificationCompat.Builder(this, channelId)
             .setContentTitle(getString(R.string.watchdog_running))
@@ -626,7 +626,7 @@ class WatchdogService : Service() {
         val notification = NotificationCompat.Builder(this, channelId)
             .setContentTitle(getString(R.string.watchdog_shizuku_crashed_title))
             .setContentText(
-                getString(R.string.watchdog_shizuku_crashed_text) + runningMethodSuffix()
+                getString(R.string.watchdog_shizuku_crashed_text) + runningAsSuffix()
             )
             .setSmallIcon(R.drawable.ic_system_icon)
             .setContentIntent(learnMorePendingIntent)
@@ -649,7 +649,7 @@ class WatchdogService : Service() {
         val notification = NotificationCompat.Builder(this, CRASH_CHANNEL_ID)
             .setContentTitle(getString(R.string.watchdog_shizuku_recovered_title))
             .setContentText(
-                getString(R.string.watchdog_shizuku_recovered_text) + runningMethodSuffix()
+                getString(R.string.watchdog_shizuku_recovered_text) + runningAsSuffix()
             )
             .setSmallIcon(R.drawable.ic_system_icon)
             .setContentIntent(
@@ -685,12 +685,12 @@ class WatchdogService : Service() {
             .setContentTitle(getString(R.string.watchdog_given_up_title))
             .setContentText(
                 getString(R.string.watchdog_given_up_text, BREAKER_MAX_ATTEMPTS) +
-                    runningMethodSuffix()
+                    runningAsSuffix()
             )
             .setStyle(
                 NotificationCompat.BigTextStyle().bigText(
                     getString(R.string.watchdog_given_up_text, BREAKER_MAX_ATTEMPTS) +
-                        runningMethodSuffix()
+                        runningAsSuffix()
                 )
             )
             .setSmallIcon(R.drawable.ic_system_icon)

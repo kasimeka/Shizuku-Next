@@ -1,9 +1,8 @@
 package moe.shizuku.manager.start
 
 import moe.shizuku.manager.start.StartConfigPolicy.Config
-import moe.shizuku.manager.ShizukuSettings.StartMethod
 import moe.shizuku.manager.start.StartConfigPolicy.DebugToggle
-import moe.shizuku.manager.start.StartConfigPolicy.StartedOver
+import moe.shizuku.manager.start.StartConfigPolicy.ServerKind
 import moe.shizuku.manager.start.StartConfigPolicy.Rule
 import moe.shizuku.manager.start.StartConfigPolicy.CutReason
 import moe.shizuku.manager.start.StartConfigPolicy.ToggleImpact
@@ -98,11 +97,11 @@ class StartConfigPolicyTest {
 
     private fun impact(
         toggle: DebugToggle,
-        startedOver: StartedOver = StartedOver.WIRELESS_DEBUGGING,
+        server: ServerKind = ServerKind.ADB,
         usbOn: Boolean = true,
         wirelessOn: Boolean = true,
         classicPortOpen: Boolean = false
-    ) = StartConfigPolicy.turningOffImpact(toggle, startedOver, usbOn, wirelessOn, classicPortOpen)
+    ) = StartConfigPolicy.turningOffImpact(toggle, server, usbOn, wirelessOn, classicPortOpen)
 
     @Test
     fun `turning off the last debugging switch stops a server that came through adb`() {
@@ -112,7 +111,7 @@ class StartConfigPolicyTest {
         )
         assertEquals(
             ToggleImpact.Cuts(CutReason.ONLY_ACTIVE_ADB_TRANSPORT),
-            impact(DebugToggle.WIRELESS_DEBUGGING, StartedOver.UNKNOWN, usbOn = false)
+            impact(DebugToggle.WIRELESS_DEBUGGING, usbOn = false)
         )
         assertEquals(ToggleImpact.Safe, impact(DebugToggle.USB_DEBUGGING))
         assertEquals(ToggleImpact.Safe, impact(DebugToggle.WIRELESS_DEBUGGING))
@@ -121,7 +120,7 @@ class StartConfigPolicyTest {
 
     @Test
     fun `root, system and stopped servers do not depend on the debugging switches`() {
-        listOf(StartedOver.ROOT, StartedOver.SYSTEM, StartedOver.NOT_RUNNING).forEach {
+        listOf(ServerKind.ROOT, ServerKind.SYSTEM, ServerKind.NOT_RUNNING).forEach {
             assertEquals(ToggleImpact.Safe, impact(DebugToggle.WIRELESS_DEBUGGING, it, usbOn = false))
             assertEquals(ToggleImpact.Safe, impact(DebugToggle.USB_DEBUGGING, it, wirelessOn = false))
         }
@@ -129,7 +128,7 @@ class StartConfigPolicyTest {
 
     @Test
     fun `usb debugging off closes an open classic port, whatever runs`() {
-        listOf(StartedOver.WIRELESS_DEBUGGING, StartedOver.NOT_RUNNING, StartedOver.ROOT).forEach {
+        listOf(ServerKind.ADB, ServerKind.NOT_RUNNING, ServerKind.ROOT).forEach {
             assertEquals(
                 ToggleImpact.Cuts(CutReason.CLASSIC_PORT_CLOSES),
                 impact(DebugToggle.USB_DEBUGGING, it, classicPortOpen = true)
@@ -137,33 +136,11 @@ class StartConfigPolicyTest {
         }
     }
 
-    private fun startedOver(
-        running: Boolean = true,
-        uid: Int = 2000,
-        method: Int = StartMethod.WIRELESS,
-        lastPort: Int = 37_000,
-        lastPortBoot: Int = 7,
-        bootCount: Int = 7,
-        classicPort: Int = -1
-    ) = StartConfigPolicy.startedOver(running, uid, method, lastPort, lastPortBoot, bootCount, classicPort)
-
     @Test
-    fun `how the running server was started`() {
-        assertEquals(StartedOver.NOT_RUNNING, startedOver(running = false))
-        assertEquals(StartedOver.WIRELESS_DEBUGGING, startedOver())
-        assertEquals(StartedOver.WIRELESS_DEBUGGING, startedOver(method = StartMethod.WIRELESS_NO_NETWORK))
-        assertEquals(StartedOver.CLASSIC_PORT, startedOver(lastPort = 5555, classicPort = 5555))
-        assertEquals(StartedOver.CLASSIC_PORT, startedOver(method = StartMethod.USB, lastPort = 5555))
-        assertEquals(StartedOver.ROOT, startedOver(uid = 0, method = StartMethod.ROOT))
-        assertEquals(StartedOver.SYSTEM, startedOver(uid = 1000, method = StartMethod.SYSTEM))
-        assertEquals(StartedOver.WIRELESS_DEBUGGING, startedOver(uid = 0, method = StartMethod.WIRELESS))
-    }
-
-    @Test
-    fun `a record from another boot or another start is not believed`() {
-        assertEquals(StartedOver.UNKNOWN, startedOver(lastPortBoot = 6))
-        assertEquals(StartedOver.UNKNOWN, startedOver(lastPort = -1))
-        assertEquals(StartedOver.UNKNOWN, startedOver(bootCount = -1, lastPortBoot = -1))
-        assertEquals(StartedOver.UNKNOWN, startedOver(method = StartMethod.ROOT))
+    fun `the server's uid says what it is`() {
+        assertEquals(ServerKind.NOT_RUNNING, StartConfigPolicy.serverKind(running = false, serverUid = 2000))
+        assertEquals(ServerKind.ADB, StartConfigPolicy.serverKind(running = true, serverUid = 2000))
+        assertEquals(ServerKind.ROOT, StartConfigPolicy.serverKind(running = true, serverUid = 0))
+        assertEquals(ServerKind.SYSTEM, StartConfigPolicy.serverKind(running = true, serverUid = 1000))
     }
 }

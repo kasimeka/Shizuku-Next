@@ -273,17 +273,6 @@ class ViewModel(application: Application) : AndroidViewModel(application) {
         if (started) return
         started = true
 
-        // Recorded here too: this activity is an entry point of its own (the root and
-        // system rows start it directly), and the card reports the method that started
-        // the running server.
-        ShizukuSettings.setRunningStartMethod(
-            when {
-                root -> ShizukuSettings.StartMethod.ROOT
-                isSystem -> ShizukuSettings.StartMethod.SYSTEM
-                else -> ShizukuSettings.StartMethod.USB
-            }
-        )
-
         viewModelScope.launch(handler) {
             // Whether there is anything to wait for: a system start whose exploit target
             // this device does not ship has already said so, and waiting a minute for a
