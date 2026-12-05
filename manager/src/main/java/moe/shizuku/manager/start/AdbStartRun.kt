@@ -217,6 +217,11 @@ class AdbStartRun(
                 // Don't let the authorized connection expire while we connect.
                 applicationContext.writeGlobalLongSetting("adb_allowed_connection_time", 0L)
             } else if (withoutNetwork) {
+                // With Wi-Fi connected the setting can read 1 while nothing serves: AdbService holds it from earlier
+                // asking with no Wi-Fi, and AdbDebuggingManager, which refused then, is never asked again. The 0->1
+                // bounce makes it check Wi-Fi now and start the wireless server; without it the start waits out a
+                // search for a port nothing advertises.
+                if (wirelessAlreadyEnabled && EnvironmentUtils.isWifiConnected()) bounceWirelessDebugging()
                 // Android 17 refuses to run adbd's wireless server without a wireless network, so on
                 // that platform the classic port is this method's only transport rather than the
                 // faster one: TCP mode is switched on with it, which is the setting that keeps that
@@ -260,25 +265,10 @@ class AdbStartRun(
                     }
                 }
             } else if (wirelessAlreadyEnabled && !forcedWireless) {
-                // Wireless is already active. Writing adb_wifi_enabled=1 again is a
-                // no-op (SettingsProvider does not notify on the same value), so adbd
-                // never reinitialises wireless and mDNS discovery finds nothing. Write
-                // 0 first so the re-enable below is a real 0->1 change, forcing adbd to
-                // restart wireless and emit a fresh mDNS announcement. Skipped entirely
-                // when we may not write: bouncing the toggle is not worth failing for.
-                //
-                // Also skipped with the experiment on, where the framework is reverting
-                // the setting every tenth of a second anyway: there is no need to force a
-                // change, and writing 0 would only help it stop the daemon.
-                if (applicationContext.writeGlobalSetting("adb_wifi_enabled", 0)) {
-                    try {
-                        delay(200)
-                    } finally {
-                        // Restore unconditionally: normally a harmless no-op, and on
-                        // cancellation it avoids leaving wireless disabled.
-                        applicationContext.writeGlobalSetting("adb_wifi_enabled", 1)
-                    }
-                }
+                // Skipped with the experiment on and no Wi-Fi, where the framework is reverting the setting every
+                // tenth of a second anyway: there is no need to force a change, and writing 0 would only help it
+                // stop the daemon. With Wi-Fi, the Loopback branch above bounces it itself.
+                bounceWirelessDebugging()
             }
             // else: wireless is off and we are starting over it the callbackFlow
             // below writes adb_wifi_enabled=1 so the start proceeds over wireless.
@@ -944,6 +934,21 @@ class AdbStartRun(
             .build()
 
         nm.notify(NOTIFICATION_ID, notification)
+    }
+
+    /**
+     * Makes wireless debugging switch on again. Writing adb_wifi_enabled=1 over a 1 is a no-op (SettingsProvider does
+     * not notify on the same value), so adbd never reinitialises wireless and mDNS discovery finds nothing: 0 first,
+     * so the 1 is a real change. Skipped when it may not write: bouncing the toggle is not worth failing for.
+     */
+    private suspend fun bounceWirelessDebugging() {
+        if (!applicationContext.writeGlobalSetting("adb_wifi_enabled", 0)) return
+        try {
+            delay(200)
+        } finally {
+            // Restored unconditionally: normally a harmless no-op, and on cancellation it avoids leaving wireless off.
+            applicationContext.writeGlobalSetting("adb_wifi_enabled", 1)
+        }
     }
 
     /**
