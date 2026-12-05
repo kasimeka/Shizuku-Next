@@ -1,2 +1,0 @@
-kish
-kish: void main(java.lang.String[])

@@ -1,4 +1,0 @@
-#Fri Dec 04 22:41:08 EET 2026
-base.0=/Users/wrd/work/playground/kirizuku/kish-loader/build/intermediates/dex/release/minifyReleaseWithR8/classes.dex
-path.0=classes.dex
-renamed.0=classes.dex
