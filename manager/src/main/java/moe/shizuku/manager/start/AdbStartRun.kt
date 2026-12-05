@@ -23,6 +23,10 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.shizuku.manager.AppConstants
@@ -213,17 +217,6 @@ class AdbStartRun(
                 // Don't let the authorized connection expire while we connect.
                 applicationContext.writeGlobalLongSetting("adb_allowed_connection_time", 0L)
             } else if (withoutNetwork) {
-                // USB debugging is what keeps adbd, and the server in its tree, running when the wireless
-                // network goes: without it, Wi-Fi switching off takes the server down. So it goes on, but
-                // only when it is off (Android 17 redacts that read and answers "on", so there the write
-                // is what "off" has to mean), and before any connection is made: the write restarts adbd,
-                // and a start that connected first had that connection dropped under it.
-                if (!EnvironmentUtils.isAdbEnabled() || Build.VERSION.SDK_INT >= 37) {
-                    if (applicationContext.writeGlobalSetting(Settings.Global.ADB_ENABLED, 1)) {
-                        Diag.info(AppConstants.TAG, "Start without Wi-Fi: switched USB debugging on for adbd")
-                        awaitAdbdRestart()
-                    }
-                }
                 // Android 17 refuses to run adbd's wireless server without a wireless network, so on
                 // that platform the classic port is this method's only transport rather than the
                 // faster one: TCP mode is switched on with it, which is the setting that keeps that
@@ -252,6 +245,19 @@ class AdbStartRun(
                 // somebody pairs again over Wi-Fi. The USB method keeps the key the same way.
                 if (classicFallback) {
                     applicationContext.writeGlobalLongSetting("adb_allowed_connection_time", 0L)
+                }
+                // Where the classic port carries this start (Android 17, or the fallback devices above), it
+                // exists only while adbd does, and USB debugging is what keeps adbd up there. Nowhere else:
+                // the method exists to start with USB debugging off. Raised before any connection is made,
+                // since the write restarts adbd. Android 17 redacts the read and answers "on" for a phone that
+                // has it off, so there the write is what "off" has to mean.
+                if ((classicFallback || EnvironmentUtils.isAdbWifiOverhauled()) &&
+                    (!EnvironmentUtils.isAdbEnabled() || Build.VERSION.SDK_INT >= 37)
+                ) {
+                    if (applicationContext.writeGlobalSetting(Settings.Global.ADB_ENABLED, 1)) {
+                        Diag.info(AppConstants.TAG, "Start without Wi-Fi: switched USB debugging on for adbd")
+                        awaitAdbdRestart()
+                    }
                 }
             } else if (wirelessAlreadyEnabled && !forcedWireless) {
                 // Wireless is already active. Writing adb_wifi_enabled=1 again is a
@@ -445,8 +451,13 @@ class AdbStartRun(
                             forcedWireless -> FORCED_DISCOVERY_TIMEOUT_MS
                             else -> 15_000L
                         }
-                        searchHunt.fresh(emptySet(), deadline)
-                            ?: throw TimeoutException("Timed out during mDNS port discovery")
+                        val found = firstAnswering(
+                            searchHunt,
+                            deadline,
+                            classicPort = tcpPort.takeIf { withoutNetwork && it > 0 }
+                        ) ?: throw TimeoutException("Timed out during mDNS port discovery")
+                        portSource = found.second
+                        found.first
                     } catch (e: TimeoutException) {
                         // Nothing advertised a wireless port. TCP mode keeps the classic port
                         // open so that a start can happen without a network at all, and
@@ -936,6 +947,38 @@ class AdbStartRun(
     }
 
     /**
+     * The first port that answers: the wireless one the search finds, or, for a start without a network, the classic
+     * port. Asking for wireless debugging with no Wi-Fi can end with the setting at 1: AdbService started adbd for it
+     * (secure builds start adbd before the wireless server is allowed), while AdbDebuggingManager refused the wireless
+     * server and so never watches Wi-Fi. adbd then runs with USB debugging off and listens on the classic port opened
+     * this boot, and no wireless port is ever advertised to wait for.
+     */
+    private suspend fun firstAnswering(
+        hunt: WirelessPortHunt,
+        deadlineMs: Long,
+        classicPort: Int?,
+    ): Pair<Int, StartTransport.PortSource>? = coroutineScope {
+        val wireless = async { hunt.fresh(emptySet(), deadlineMs)?.let { it to StartTransport.PortSource.MDNS } }
+        if (classicPort == null) return@coroutineScope wireless.await()
+        val classic = async {
+            withTimeoutOrNull(deadlineMs) {
+                while (!AdbStarter.isPortListening(classicPort)) delay(CLASSIC_PROBE_INTERVAL_MS)
+                classicPort to StartTransport.PortSource.CLASSIC_PROPERTY
+            }
+        }
+        val first = select {
+            wireless.onAwait { it }
+            classic.onAwait { it }
+        }
+        val answer = first ?: if (wireless.isCompleted) classic.await() else wireless.await()
+        coroutineContext.cancelChildren()
+        if (answer?.second == StartTransport.PortSource.CLASSIC_PROPERTY) {
+            Diag.info(AppConstants.TAG, "Start without Wi-Fi: adbd answers on the classic port $classicPort")
+        }
+        answer
+    }
+
+    /**
      * Waits for adbd to come back after the USB debugging write restarted it: until the classic port answers where
      * one is set this boot, or a fixed settle time where there is none to ask.
      */
@@ -1055,6 +1098,9 @@ class AdbStartRun(
         /** How long adbd gets to come back after a start switched USB debugging on, and how often it is asked. */
         private const val ADBD_RESTART_WAIT_MS = 5_000L
         private const val ADBD_RESTART_POLL_MS = 200L
+
+        /** How often a start without a network asks whether adbd answers on the classic port. */
+        private const val CLASSIC_PROBE_INTERVAL_MS = 500L
 
         /** Where there is no classic port to ask, how long a restarting adbd is given instead. */
         private const val ADBD_RESTART_SETTLE_MS = 1_500L

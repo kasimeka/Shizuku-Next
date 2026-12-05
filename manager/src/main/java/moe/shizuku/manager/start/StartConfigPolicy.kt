@@ -136,8 +136,10 @@ object StartConfigPolicy {
         val usbAfterStartRule = when (config.method) {
             TransportMethod.WIRELESS ->
                 if (effectiveTcp) Rule.IMPOSSIBLE else Rule.ALLOWED
-            // Loopback keeps USB debugging on: it is what keeps adbd running when Wi-Fi goes.
-            TransportMethod.WIRELESS_NO_NETWORK, TransportMethod.USB -> Rule.IMPOSSIBLE
+            // Loopback goes without USB debugging, unless the classic port carries it (Android 17, fallback devices).
+            TransportMethod.WIRELESS_NO_NETWORK ->
+                if (effectiveTcp || config.classicPortRequired) Rule.IMPOSSIBLE else Rule.ALLOWED
+            TransportMethod.USB -> Rule.IMPOSSIBLE
             TransportMethod.ROOT ->
                 if (config.adbFallback) Rule.IMPOSSIBLE else Rule.ALLOWED
             TransportMethod.SYSTEM -> Rule.ALLOWED
@@ -197,7 +199,10 @@ object StartConfigPolicy {
                 keepUsb = true,
                 keepWireless = false
             )
-            TransportMethod.WIRELESS_NO_NETWORK,
+            TransportMethod.WIRELESS_NO_NETWORK -> RequiredTransports(
+                keepUsb = norm.tcpMode,
+                keepWireless = true
+            )
             TransportMethod.ROOT,
             TransportMethod.SYSTEM -> RequiredTransports(
                 keepUsb = true,

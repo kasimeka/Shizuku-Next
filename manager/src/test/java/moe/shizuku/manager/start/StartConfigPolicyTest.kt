@@ -35,13 +35,18 @@ class StartConfigPolicyTest {
     }
 
     @Test
-    fun `loopback forbids waitForWifi and usb after start`() {
+    fun `loopback forbids waitForWifi, and usb after start only where the classic port carries it`() {
         val noTcp = StartConfigPolicy.evaluate(
             Config(method = TransportMethod.WIRELESS_NO_NETWORK, tcpMode = false)
         )
         assertEquals(Rule.IMPOSSIBLE, noTcp.waitForWifi)
-        assertEquals(Rule.IMPOSSIBLE, noTcp.autoDisableUsbAfterStart)
+        assertEquals(Rule.ALLOWED, noTcp.autoDisableUsbAfterStart)
         assertEquals(Rule.IMPOSSIBLE, noTcp.autoDisableWirelessAfterStart)
+
+        val classic = StartConfigPolicy.evaluate(
+            Config(method = TransportMethod.WIRELESS_NO_NETWORK, tcpMode = false, classicPortRequired = true)
+        )
+        assertEquals(Rule.IMPOSSIBLE, classic.autoDisableUsbAfterStart)
 
         val withTcp = StartConfigPolicy.evaluate(
             Config(method = TransportMethod.WIRELESS_NO_NETWORK, tcpMode = true)
