@@ -928,6 +928,10 @@ class AdbStartRun(
      * not notify on the same value), so adbd never reinitialises wireless and mDNS discovery finds nothing: 0 first,
      * so the 1 is a real change. Skipped when it may not write: bouncing the toggle is not worth failing for.
      */
+    private fun wirelessSettingReadsOn(): Boolean =
+        runCatching { Settings.Global.getInt(applicationContext.contentResolver, "adb_wifi_enabled", 0) == 1 }
+            .getOrDefault(false)
+
     private suspend fun bounceWirelessDebugging() {
         if (!applicationContext.writeGlobalSetting("adb_wifi_enabled", 0)) return
         try {
@@ -954,7 +958,24 @@ class AdbStartRun(
         if (classicPort == null) return@coroutineScope wireless.await()
         val classic = async {
             withTimeoutOrNull(deadlineMs) {
-                while (!AdbStarter.isPortListening(classicPort)) delay(CLASSIC_PROBE_INTERVAL_MS)
+                // The asking can also end with the setting at 1 and adbd stopped (AdbService's view and the setting
+                // disagree), and then nothing asks again, since the asking only writes over a 0. Nothing answering
+                // for a while under a 1 is that state: the 0->1 bounce starts the race over.
+                var unansweredSince: Long? = null
+                while (!AdbStarter.isPortListening(classicPort)) {
+                    val now = SystemClock.elapsedRealtime()
+                    if (wirelessSettingReadsOn()) {
+                        val since = unansweredSince ?: now.also { unansweredSince = it }
+                        if (now - since >= STUCK_ON_WITHOUT_ADBD_MS) {
+                            Diag.info(AppConstants.TAG, "Start without Wi-Fi: the setting reads on with adbd stopped; bouncing it")
+                            bounceWirelessDebugging()
+                            unansweredSince = null
+                        }
+                    } else {
+                        unansweredSince = null
+                    }
+                    delay(CLASSIC_PROBE_INTERVAL_MS)
+                }
                 classicPort to StartTransport.PortSource.CLASSIC_PROPERTY
             }
         }
@@ -964,10 +985,17 @@ class AdbStartRun(
         }
         val answer = first ?: if (wireless.isCompleted) classic.await() else wireless.await()
         coroutineContext.cancelChildren()
-        if (answer?.second == StartTransport.PortSource.CLASSIC_PROPERTY) {
-            Diag.info(AppConstants.TAG, "Start without Wi-Fi: adbd answers on the classic port $classicPort")
-        }
-        answer
+        if (answer?.second != StartTransport.PortSource.CLASSIC_PROPERTY) return@coroutineScope answer
+        Diag.info(AppConstants.TAG, "Start without Wi-Fi: adbd answers on the classic port $classicPort")
+        // The asking stops before connecting: it keeps the ADB service busy (seconds-long dispatches), and that is the
+        // service adbd asks to approve the connection's key, so a handshake made while it runs hung until it timed
+        // out. The adbd that answered may also be one of the ones the race starts and stops, so it has to still be
+        // there after the asking has gone quiet.
+        hunt.close()
+        delay(CLASSIC_STEADY_MS)
+        val steady = AdbStarter.isPortListening(classicPort)
+        Diag.info(AppConstants.TAG, "Start without Wi-Fi: port $classicPort still answers after the asking stopped = $steady")
+        answer.takeIf { steady }
     }
 
     companion object {
@@ -1073,6 +1101,12 @@ class AdbStartRun(
 
         /** How often a start without a network asks whether adbd answers on the classic port. */
         private const val CLASSIC_PROBE_INTERVAL_MS = 500L
+
+        /** How long the setting may read on with nothing answering before a start without a network bounces it. */
+        private const val STUCK_ON_WITHOUT_ADBD_MS = 2_000L
+
+        /** How long the classic port has to keep answering once the asking stops, before it is connected to. */
+        private const val CLASSIC_STEADY_MS = 1_000L
 
 
         /**
