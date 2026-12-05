@@ -851,8 +851,6 @@ intent:#Intent;action=android.intent.action.VIEW;data=https://example.com;end
     <string name="settings_adb_without_developer_options_failed">تعذر على Shizuku تغيير الإعدادات. منح WRITE_SECURE_SETTINGS في صفحة الأذونات أولاً.</string>
     <string name="settings_wait_for_wifi">إنتظار Wi-Fi</string>
     <string name="settings_wait_for_wifi_summary">إعادة تشغيل شيزوكو تلقائياً بانتظار اتصال Wi-Fi غير مقيد.</string>
-    <string name="settings_force_wireless_debugging">البدء بدون Wi-Fi (تجريبي)</string>
-    <string name="settings_force_wireless_debugging_summary">يحاول بدء تشغيل Shizuku بدون تصحيح أخطاء Wi-Fi أو USB. وهذا ايضا يوقف انتظار Wi-Fi و تصحيح أخطاء لاسلكية تلقائية.</string>
     <!-- One wording for every switch that is nothing but a settings write, so they all say the
          same thing about the permission the write needs. -->
     <string name="settings_needs_write_secure_settings">يحتاج إلى إذن WRITE_SECURE_SETTINGS. ابدأ شيزوكو مرة واحدة لمنحه، ثم عد مرة أخرى.</string>

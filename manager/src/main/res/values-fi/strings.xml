@@ -537,8 +537,6 @@
     <string name="settings_adb_without_developer_options_failed">Shizuku ei voinut muuttaa asetuksia. Myönnä WRITE_SECURE_SETTINGS käyttöoikeussivulla ensin.</string>
     <string name="settings_wait_for_wifi">Odota Wi-Fi-yhteyttä</string>
     <string name="settings_wait_for_wifi_summary">Automaattinen Shizuku käynnistää uudelleen odottamaan mittaamatonta Wi-Fi-yhteyttä.</string>
-    <string name="settings_force_wireless_debugging">Käynnistä ilman Wi-Fi-yhteyttä (kokeellinen)</string>
-    <string name="settings_force_wireless_debugging_summary">Yrittää käynnistää Shizukun ilman Wi-Fi- tai USB-vianetsintää. Tämä poistaa myös Wi-Fi-yhteyden odottamisen ja automaattisen langattoman vianjäljityksen.</string>
     <!-- One wording for every switch that is nothing but a settings write, so they all say the
          same thing about the permission the write needs. -->
     <string name="state_on">Päällä</string>

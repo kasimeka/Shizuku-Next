@@ -757,8 +757,6 @@
     <string name="settings_adb_without_developer_options_failed">Shizuku 無法更改設定。請先在權限頁面授予 WRITE_SECURE_SETTINGS。</string>
     <string name="settings_wait_for_wifi">等待 Wi-Fi</string>
     <string name="settings_wait_for_wifi_summary">Shizuku 自動重啟時會等待不按流量計費的 Wi-Fi 連線。</string>
-    <string name="settings_force_wireless_debugging">不使用 Wi-Fi 啟動（實驗性）</string>
-    <string name="settings_force_wireless_debugging_summary">嘗試在沒有 Wi-Fi 或 USB 偵錯的情況下啟動 Shizuku。這也會關閉 Wi-Fi 等候和自動無線偵錯功能。</string>
     <!-- One wording for every switch that is nothing but a settings write, so they all say the
          same thing about the permission the write needs. -->
     <string name="settings_needs_write_secure_settings">需要 WRITE_SECURE_SETTINGS 權限。先啟動一次 Shizuku，它會自行取得該權限，然後再回來。</string>

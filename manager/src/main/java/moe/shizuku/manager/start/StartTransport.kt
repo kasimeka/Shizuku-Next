@@ -22,12 +22,12 @@ object StartTransport {
     /**
      * Whether a start has to wait for a network before it can reach the TLS port.
      *
-     * [forceWireless] is the experimental setting that asks for wireless debugging
-     * without a network at all: waiting for one would gate the exact start it exists to
-     * make possible, which is why it overrides everything else here.
+     * [withoutNetwork] is a start over the Without Wi-Fi method, which asks for wireless debugging
+     * without a network at all: waiting for one would gate the exact start it exists to make
+     * possible, which is why it overrides everything else here.
      */
-    fun wifiRequired(tcpPort: Int, tcpMode: Boolean, forceWireless: Boolean = false): Boolean =
-        !forceWireless && (tcpPort <= 0 || !tcpMode)
+    fun wifiRequired(tcpPort: Int, tcpMode: Boolean, withoutNetwork: Boolean = false): Boolean =
+        !withoutNetwork && (tcpPort <= 0 || !tcpMode)
 
     /**
      * Whether a start should go over the classic ADB port rather than look for a wireless one.

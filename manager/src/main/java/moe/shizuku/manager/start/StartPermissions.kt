@@ -96,7 +96,7 @@ fun Context.hasWriteSecureSettings(): Boolean =
  *
  * The second route is the one that matters on a phone whose shell cannot hand permissions out:
  * `pm grant` answers "neither user 2000 nor current process has GRANT_RUNTIME_PERMISSIONS", so the
- * grant can never arrive, and the experiment that needed it stayed greyed out on a running server
+ * grant can never arrive, and the start without Wi-Fi that needed it stayed greyed out on a running server
  * with a message telling the user to run a command that cannot work there (issue #151). Nothing
  * about writing `adb_wifi_enabled` needs the app to hold the permission when the server can write
  * it instead.
@@ -258,16 +258,13 @@ fun localHotspotPermission(): String? =
  * Whether a start over [method] is going to ask for the local-only hotspot, and so needs the
  * permission above.
  *
- * A no-network start always asks for the hotspot. A plain wireless start asks for one only with
- * the forced-wireless experiment on; every other method uses an existing interface or the classic
- * ADB port, so it would be a prompt for something the start never touches.
+ * Only a no-network start asks for the hotspot; every other method uses an existing interface or
+ * the classic ADB port, so it would be a prompt for something the start never touches.
  */
 fun Context.needsLocalHotspotPermissionFor(@ShizukuSettings.StartMethod method: Int): Boolean {
     val permission = localHotspotPermission() ?: return false
     if (hasPermission(permission)) return false
-    return method == ShizukuSettings.StartMethod.WIRELESS_NO_NETWORK ||
-        (method == ShizukuSettings.StartMethod.WIRELESS &&
-            ShizukuSettings.getForceWirelessDebugging())
+    return method == ShizukuSettings.StartMethod.WIRELESS_NO_NETWORK
 }
 
 /**

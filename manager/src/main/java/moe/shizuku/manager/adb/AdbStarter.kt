@@ -182,10 +182,10 @@ object AdbStarter {
             // The auto-disable setting was only honored on a deliberate stop. A start after a
             // reboot never stops anything, so it never ran there. Once the server has been sent
             // over the classic port, wireless debugging is no longer carrying the start; honor
-            // the setting here too. The no-network experiment is excluded for the same reason
+            // the setting here too. A start without a network is excluded for the same reason
             // the stop path excludes it: it needs the toggle to survive.
             if (viaTcp && ShizukuSettings.getAutoDisableWirelessDebugging() &&
-                !ShizukuSettings.getForceWirelessDebugging()
+                !ShizukuSettings.startsWithoutNetwork()
             ) {
                 val disabled = context.writeGlobalSetting("adb_wifi_enabled", 0)
                 Diag.info(
@@ -400,7 +400,7 @@ object AdbStarter {
         // nothing, rather than this refusing on the grounds that there is no Wi-Fi when the
         // port was just reached over something else.
         if (!EnvironmentUtils.isWifiConnected() &&
-            !ShizukuSettings.getForceWirelessDebugging()
+            !ShizukuSettings.startsWithoutNetwork()
         ) {
             Diag.info(TAG, "Not opening the ADB port: no Wi-Fi connection to borrow")
             return@withContext false

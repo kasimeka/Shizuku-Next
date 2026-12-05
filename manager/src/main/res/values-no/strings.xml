@@ -507,8 +507,6 @@
     <string name="settings_adb_without_developer_options_failed">Shizuku kunne ikke endre innstillingene. Grant WRITE_SECURE_SETTINGS på tillatelsessiden først.</string>
     <string name="settings_wait_for_wifi">Vent på Wi-Fi</string>
     <string name="settings_wait_for_wifi_summary">Automatisk Shizuku starter på nytt med en ikke-forbruksmålt Wi-Fi-tilkobling.</string>
-    <string name="settings_force_wireless_debugging">Start uten Wi-Fi (eksperimentell)</string>
-    <string name="settings_force_wireless_debugging_summary">Prøver å starte Shizuku uten Wi-Fi eller USB feilretting. Det skrur også av Wi-Fi vente og automatisk trådløs feilsøking.</string>
     <!-- One wording for every switch that is nothing but a settings write, so they all say the
          same thing about the permission the write needs. -->
     <string name="state_on">På</string>

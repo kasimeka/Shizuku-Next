@@ -674,8 +674,6 @@
     <string name="settings_adb_without_developer_options_failed">Shizuku не вдалося змінити налаштування. Спершу надайте дозвіл WRITE_SECURE_SETTINGS на сторінці дозволів.</string>
     <string name="settings_wait_for_wifi">Очікувати на Wi-Fi</string>
     <string name="settings_wait_for_wifi_summary">Shizuku автоматично перезапуститься, щойно з’явиться доступ до безлімітного Wi-Fi з’єднання.</string>
-    <string name="settings_force_wireless_debugging">Запускати без Wi-Fi (експериментально)</string>
-    <string name="settings_force_wireless_debugging_summary">Намагається запустити Shizuku без Wi-Fi або налагодження через USB. Це також вимикає очікування на Wi-Fi та автоматичне налагодження через бездротову мережу.</string>
     <!-- One wording for every switch that is nothing but a settings write, so they all say the
          same thing about the permission the write needs. -->
     <string name="settings_needs_write_secure_settings">Потрібен дозвіл WRITE_SECURE_SETTINGS. Один раз запустіть Shizuku, щоби надати його, а потім поверніться.</string>

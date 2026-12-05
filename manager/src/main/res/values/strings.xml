@@ -15,7 +15,7 @@
     <!-- Home - Wireless Adb -->
     <string name="home_wireless_adb_title"><![CDATA[Start via Wireless debugging]]></string>
     <string name="home_wireless_adb_starting_without_wifi">Starting with no network: the device is asked for wireless debugging over and over until it stays on. This can take up to two minutes before it starts or gives up.</string>
-    <string name="home_usb_adb_needs_network">A USB start uses the classic ADB port, and reopening it needs a network. Connect to Wi-Fi once, or choose <b>Start without Wi-Fi</b> as the start method and start over wireless debugging instead.</string>
+    <string name="home_usb_adb_needs_network">A USB start uses the classic ADB port, and reopening it needs a network. Connect to Wi-Fi once, or choose <b>Without Wi-Fi</b> as the start method to start over wireless debugging instead.</string>
     <string name="home_usb_adb_needs_network_no_option">A USB start uses the classic ADB port, and reopening it needs a network. Connect to Wi-Fi once, or start from a computer with the ADB command in Other methods.</string>
     <string name="home_usb_adb_needs_computer">A USB start needs the classic ADB port. On this Android version, connect to a computer and start Shizuku with the ADB command in Other methods.</string>
     <string name="home_wireless_adb_summary">Starts using wireless debugging.</string>
@@ -675,7 +675,7 @@
     <string name="action_pair">Pair</string>
     <string name="start_failed_pairing_required">This device is not paired for wireless debugging. Pair it again.</string>
     <string name="start_failed_connection_lost">The ADB connection closed while starting. Try again.</string>
-    <string name="start_failed_usb_no_port">No local ADB port is open Android clears it on every reboot, and reopening it needs a connection to borrow. Connect to Wi-Fi and Shizuku will reopen it over wireless debugging, run <b>adb tcpip 5555</b> from a computer, or choose <b>Start without Wi-Fi</b> as the start method to start over wireless debugging instead.</string>
+    <string name="start_failed_usb_no_port">No local ADB port is open Android clears it on every reboot, and reopening it needs a connection to borrow. Connect to Wi-Fi and Shizuku will reopen it over wireless debugging, run <b>adb tcpip 5555</b> from a computer, or choose <b>Without Wi-Fi</b> as the start method to start over wireless debugging instead.</string>
     <string name="start_failed_usb_no_port_no_option">No local ADB port is open. Android clears it on every reboot, and reopening it needs a network connection to borrow. Connect to Wi-Fi once, or run <b>adb tcpip 5555</b> from a computer.</string>
     <string name="start_failed_root_unavailable">Root is no longer available on this device, so Shizuku can\'t start over root. Pick another start method.</string>
     <string name="start_failed_root_no_fallback">Root is not available, and Allow ADB fallback is off. Turn it on in Settings > Startup, or pick another start method.</string>
@@ -796,13 +796,14 @@
     <string name="settings_watchdog_summary">Restart Shizuku automatically if it crashes</string>
     <string name="settings_auto_disable_wireless_debugging">Disable wireless debugging</string>
     <string name="settings_auto_disable_wireless_debugging_summary">Turn off wireless debugging after a TCP start or when Shizuku stops.</string>
-    <string name="settings_auto_disable_wireless_after_start_summary">Also turn off wireless debugging after every start, not only a TCP start. Not applied while Start without Wi-Fi is on.</string>
+    <string name="settings_auto_disable_wireless_after_start_summary">Also turn off wireless debugging after every start, not only a TCP start. Not applied with the Without Wi-Fi start method.</string>
     <string name="settings_start_method">Default start method</string>
     <string name="settings_adb_fallback">Allow ADB fallback</string>
     <string name="settings_adb_fallback_summary">When Root is unavailable, start over wireless or USB debugging instead. Off fails the start and leaves the ADB settings alone.</string>
     <string name="settings_start_method_root_unavailable">This device has no root, so starts fall back to wireless debugging.</string>
     <string name="settings_start_method_root_unavailable_usb">This device has no root, so starts fall back to USB.</string>
     <string name="start_method_wireless_no_network">Without Wi-Fi</string>
+    <string name="start_method_wireless_no_network_detail">Experimental. Starts over wireless debugging with no Wi-Fi or USB, on Android 11 to 16. Choosing it switches off Wait for Wi-Fi and Disable wireless debugging; you can switch them back on.</string>
     <string name="start_method_wireless">Wireless</string>
     <string name="start_method_usb">USB</string>
     <string name="start_method_system">System</string>
@@ -821,10 +822,8 @@
     <string name="settings_adb_without_developer_options_failed">Shizuku could not change the settings. Grant WRITE_SECURE_SETTINGS on the permissions page first.</string>
     <string name="settings_wait_for_wifi">Wait for Wi-Fi</string>
     <string name="settings_wait_for_wifi_summary">Automatic Shizuku restarts wait for an unmetered Wi-Fi connection.</string>
-    <string name="settings_forced_off_override">Start without Wi-Fi normally turns this off. You can change it, but that start may stop working.</string>
-    <string name="settings_forced_on_override">Start without Wi-Fi needs this on here. You can turn it off, but that start will stop working.</string>
-    <string name="settings_force_wireless_debugging">Start without Wi-Fi (experimental)</string>
-    <string name="settings_force_wireless_debugging_summary">Tries to start Shizuku without Wi-Fi or USB debugging. Supported on Android 11 to 16. It turns off the Wi-Fi wait and automatic wireless debugging once; you can switch them back on.</string>
+    <string name="settings_forced_off_override">The Without Wi-Fi start method turns this off. You can turn it back on, but that start may stop working.</string>
+    <string name="settings_forced_on_override">The Without Wi-Fi start method needs this on here. You can turn it off, but that start will stop working.</string>
     <!-- One wording for every switch that is nothing but a settings write, so they all say the
          same thing about the permission the write needs. -->
     <string name="settings_needs_write_secure_settings">Needs the WRITE_SECURE_SETTINGS permission. Start Shizuku once to grant it, then come back.</string>
@@ -855,7 +854,7 @@
     <string name="settings_auto_disable_usb_debugging">Disable USB debugging</string>
     <string name="settings_auto_disable_usb_debugging_summary">Disable USB debugging when stopping Shizuku</string>
     <string name="settings_after_start">After Shizuku starts</string>
-    <string name="settings_auto_disable_usb_after_start_summary">Turn off USB debugging after Shizuku starts. Not applied while Start without Wi-Fi is on.</string>
+    <string name="settings_auto_disable_usb_after_start_summary">Turn off USB debugging after Shizuku starts. Not applied with the Without Wi-Fi start method.</string>
     <string name="settings_language">Language</string>
     <string name="settings_language_system">System default</string>
     <string name="settings_black_night_theme">Amoled Black</string>

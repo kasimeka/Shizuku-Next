@@ -174,11 +174,6 @@ class AdbStartRun(
             notify(WorkerState.RUNNING)
 
             val startMethod = requestedMethod
-            val experiment = ShizukuSettings.getForceWirelessDebugging()
-            // The method that says "without a network" means it whatever the experiment
-            // setting has been changed to since: it is offered only while that setting is on,
-            // and a start that asked to go without a network and quietly used one instead
-            // would be the wrong way round.
             val withoutNetwork = startMethod == ShizukuSettings.StartMethod.WIRELESS_NO_NETWORK
 
             // A method is a promise about which transport carries the start, so no method
@@ -187,7 +182,7 @@ class AdbStartRun(
             // now, chosen on purpose, rather than being something a USB start slid into when
             // the network happened to be missing.
             var usbMethod = startMethod == ShizukuSettings.StartMethod.USB
-            var forcedWireless = !usbMethod && (experiment || withoutNetwork)
+            var forcedWireless = !usbMethod && withoutNetwork
 
             // Which debugging toggle we use is the entire difference between the two
             // ADB start methods, so each one only ever touches its own:

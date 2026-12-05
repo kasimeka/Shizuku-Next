@@ -759,8 +759,6 @@
     <string name="settings_adb_without_developer_options_failed">Shizuku no pudo cambiar la configuración. Primero conceda el permiso WRITE_SECURE_SETTINGS en la página de permisos.</string>
     <string name="settings_wait_for_wifi">Esperar conexión Wi-Fi</string>
     <string name="settings_wait_for_wifi_summary">Los reinicios automáticos de Shizuku esperan a que haya una conexión Wi‑Fi no medida.</string>
-    <string name="settings_force_wireless_debugging">Iniciar sin Wi‑Fi (experimental)</string>
-    <string name="settings_force_wireless_debugging_summary">Intenta iniciar Shizuku sin Wi‑Fi ni depuración por USB. Compatible con Android 11 a 16. Al activar esta opción, también se desactivan la espera de Wi‑Fi y la depuración inalámbrica automática.</string>
     <!-- One wording for every switch that is nothing but a settings write, so they all say the
          same thing about the permission the write needs. -->
     <string name="settings_needs_write_secure_settings">Necesita el permiso WRITE_SECURE_SETTINGS. Inicia Shizuku una vez para concederlo y luego vuelve aquí.</string>

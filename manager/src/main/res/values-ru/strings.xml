@@ -747,8 +747,6 @@
     <string name="settings_adb_without_developer_options_failed">Shizuku не удалось изменить настройки. Сначала выдайте разрешение WRITE_SECURE_SETTINGS на странице разрешений.</string>
     <string name="settings_wait_for_wifi">Ждать Wi-Fi</string>
     <string name="settings_wait_for_wifi_summary">Автоматические перезапуски Shizuku ожидают подключения к сети Wi-Fi без тарификации.</string>
-    <string name="settings_force_wireless_debugging">Запуск без Wi-Fi (экспериментально)</string>
-    <string name="settings_force_wireless_debugging_summary">Пытается запустить Shizuku без Wi-Fi и без отладки по USB. Также отключает ожидание Wi-Fi и автоматическое включение беспроводной отладки.</string>
     <!-- One wording for every switch that is nothing but a settings write, so they all say the
          same thing about the permission the write needs. -->
     <string name="settings_needs_write_secure_settings">Требуется разрешение WRITE_SECURE_SETTINGS. Один раз запустите Shizuku, чтобы оно было выдано, затем вернитесь сюда.</string>

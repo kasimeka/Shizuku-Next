@@ -443,7 +443,7 @@ class WatchdogService : Service() {
      */
     private suspend fun awaitStartEnd() {
         val limit =
-            if (ShizukuSettings.getForceWirelessDebugging()) FORCED_IN_FLIGHT_GRACE_MS
+            if (ShizukuSettings.startsWithoutNetwork()) FORCED_IN_FLIGHT_GRACE_MS
             else IN_FLIGHT_GRACE_MS
         var waited = 0L
         while (waited < limit && AdbStartRun.startInProgress()) {

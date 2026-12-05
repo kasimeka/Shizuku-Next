@@ -57,8 +57,7 @@ class AdbStartWorker(context: Context, params: WorkerParameters) :
      * hour later still starts.
      */
     private fun retryOrGiveUp(): Result {
-        val forced = requestedMethod == ShizukuSettings.StartMethod.WIRELESS_NO_NETWORK ||
-            ShizukuSettings.getForceWirelessDebugging()
+        val forced = requestedMethod == ShizukuSettings.StartMethod.WIRELESS_NO_NETWORK
         val attemptsMade = runAttemptCount + 1
         if (StartRetryRule.shouldRetry(forced, attemptsMade)) {
             if (forced) {
@@ -169,7 +168,7 @@ class AdbStartWorker(context: Context, params: WorkerParameters) :
             val needsNetwork = StartTransport.wifiRequired(
                 EnvironmentUtils.getAdbTcpPort(),
                 ShizukuSettings.getTcpMode(),
-                ShizukuSettings.getForceWirelessDebugging()
+                startMethod == ShizukuSettings.StartMethod.WIRELESS_NO_NETWORK
             )
             if (needsNetwork && !immediate)
                 cb.setRequiredNetworkType(NetworkType.UNMETERED)

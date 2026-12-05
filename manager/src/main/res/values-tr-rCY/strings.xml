@@ -369,8 +369,6 @@
     <string name="settings_adb_without_developer_options_failed">Shizuku ayarları değiştiremedi. Önce izinler sayfasından WRITE_SECURE_SETTINGS iznini verin.</string>
     <string name="settings_wait_for_wifi">Wi-Fi için bekle</string>
     <string name="settings_wait_for_wifi_summary">Otomatik Shizuku yeniden başlatmaları için kotasız bir Wi-Fi bağlantısı beklenir.</string>
-    <string name="settings_force_wireless_debugging">Wi-Fi olmadan başlat (deneysel)</string>
-    <string name="settings_force_wireless_debugging_summary">Wi-Fi veya USB hata ayıklama kullanılmadan Shizuku başlatılmaya çalışılır. Bu işlem, Wi-Fi bekleme süresini ve otomatik kablosuz hata ayıklamayı da devre dışı bırakır.</string>
     <!-- One wording for every switch that is nothing but a settings write, so they all say the
          same thing about the permission the write needs. -->
     <string name="state_on">Açık</string>

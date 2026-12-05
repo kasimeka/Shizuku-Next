@@ -758,8 +758,6 @@
     <string name="settings_adb_without_developer_options_failed">Sizukuは設定を変更できませんでした。最初に権限ページにWRITE_SECURE_SETTINGSを付与してください。</string>
     <string name="settings_wait_for_wifi">Wi-Fiを待つ</string>
     <string name="settings_wait_for_wifi_summary">自動的に Shizuku が再起動し、未満のWi-Fi接続を待ちます。</string>
-    <string name="settings_force_wireless_debugging">Wi-Fiなしで開始 (実験的)</string>
-    <string name="settings_force_wireless_debugging_summary">Wi-FiまたはUSBデバッグなしでShizukuを起動しようとします。また、「Wi-Fiを待つ」と「自動でワイヤレスデバッグをオフにする」はオフになります。</string>
     <!-- One wording for every switch that is nothing but a settings write, so they all say the
          same thing about the permission the write needs. -->
     <string name="settings_needs_write_secure_settings">WRITE_SECURE_SETTINGS権限が必要です。Shizukuを一度起動して権限を付与してから、戻ってきてください。</string>

@@ -564,8 +564,6 @@
     <string name="settings_adb_without_developer_options_failed">Shizuku không thể thay đổi cài đặt. Trước tiên, hãy cấp quyền WRITE_SECURE_SETTINGS trên trang quyền.</string>
     <string name="settings_wait_for_wifi">Chờ kết nối Wi-Fi</string>
     <string name="settings_wait_for_wifi_summary">Quá trình tự động khởi động lại Shizuku sẽ chờ kết nối Wi-Fi không giới hạn dung lượng.</string>
-    <string name="settings_force_wireless_debugging">Bắt đầu không cần Wi-Fi (thử nghiệm)</string>
-    <string name="settings_force_wireless_debugging_summary">Thử khởi chạy Shizuku mà không cần kết nối Wi-Fi hoặc gỡ lỗi USB. Tính năng này cũng sẽ tắt chế độ chờ Wi-Fi và tự động gỡ lỗi không dây.</string>
     <!-- One wording for every switch that is nothing but a settings write, so they all say the
          same thing about the permission the write needs. -->
     <string name="settings_needs_write_secure_settings">Cần quyền WRITE_SECURE_SETTINGS. Khởi động Shizuku một lần để cấp quyền, sau đó quay lại.</string>

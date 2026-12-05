@@ -305,7 +305,7 @@ object ShizukuReceiverStarter {
         val needsNetwork = wirelessStart && StartTransport.wifiRequired(
             EnvironmentUtils.getAdbTcpPort(),
             ShizukuSettings.getTcpMode(),
-            ShizukuSettings.getForceWirelessDebugging() || withoutNetwork
+            withoutNetwork
         )
         if (userInitiated && needsNetwork && !hasWifi && !television) {
             StartStatusReporter.failed(

@@ -99,7 +99,8 @@ public class ShizukuSettings {
 
         /** Whether a Root start with no root may fall back to an ADB start. */
         public static final String KEY_ADB_FALLBACK = "adb_fallback";
-        public static final String KEY_FORCE_WIRELESS_DEBUGGING = "force_wireless_debugging";
+        /** The setting the Without Wi-Fi start method replaced; read once, to carry it over. */
+        private static final String KEY_FORCE_WIRELESS_DEBUGGING = "force_wireless_debugging";
         public static final String KEY_PERSIST_ADB_PORT = "persist_adb_port";
 
         /** Whether the persistent ADB port was written by the no-network fallback, not by the user. */
@@ -220,12 +221,9 @@ public class ShizukuSettings {
         int ROOT = 3;
 
         /**
-         * Wireless debugging with the no-network experiment pinned on.
-         *
-         * The experiment used to be a setting somebody had to remember to switch on beside
-         * the method, which is two settings that can disagree about how a start should work.
-         * As a method it says what it does, and it is offered only while that experiment is
-         * enabled, since without it there is nothing to choose.
+         * Wireless debugging without a network: the device is asked for wireless debugging over
+         * and over until it stays on, over a local-only hotspot where needed. What makes it work is
+         * a platform bug, so a system update can stop it working.
          */
         int WIRELESS_NO_NETWORK = 4;
     }
@@ -233,6 +231,14 @@ public class ShizukuSettings {
     @StartMethod
     public static int getStartMethod() {
         SharedPreferences prefs = getPreferences();
+        if (prefs.contains(Keys.KEY_FORCE_WIRELESS_DEBUGGING)) {
+            // A wireless start with the old experiment switched on is what the method now is.
+            if (prefs.getBoolean(Keys.KEY_FORCE_WIRELESS_DEBUGGING, false)
+                    && prefs.getInt(Keys.KEY_START_METHOD, StartMethod.WIRELESS) == StartMethod.WIRELESS) {
+                prefs.edit().putInt(Keys.KEY_START_METHOD, StartMethod.WIRELESS_NO_NETWORK).apply();
+            }
+            prefs.edit().remove(Keys.KEY_FORCE_WIRELESS_DEBUGGING).apply();
+        }
         if (prefs.contains(Keys.KEY_START_METHOD)) {
             int method = prefs.getInt(Keys.KEY_START_METHOD, StartMethod.WIRELESS);
             // Wireless debugging is Android 11 and newer. A setting carried over from a newer
@@ -263,6 +269,11 @@ public class ShizukuSettings {
                 : StartMethod.USB;
         prefs.edit().putInt(Keys.KEY_START_METHOD, method).apply();
         return method;
+    }
+
+    /** Whether starts go without a network: the Without Wi-Fi method is the one chosen. */
+    public static boolean startsWithoutNetwork() {
+        return getStartMethod() == StartMethod.WIRELESS_NO_NETWORK;
     }
 
     public static void setStartMethod(@StartMethod int method) {
@@ -584,23 +595,6 @@ public class ShizukuSettings {
 
     public static void setAdbFallback(boolean enable) {
         getPreferences().edit().putBoolean(Keys.KEY_ADB_FALLBACK, enable).apply();
-    }
-
-    /**
-     * Keep wireless debugging on without a Wi-Fi network by asking for it over and over,
-     * the way the Settings toggle cannot be asked while offline.
-     *
-     * Off by default, and deliberately so: what makes it work is a platform bug, so it can
-     * stop working after a system update, and it asks for a state a managed device would
-     * normally refuse to grant. Nothing relies on it, so a start that cannot use it simply
-     * behaves as it did before.
-     */
-    public static boolean getForceWirelessDebugging() {
-        return getPreferences().getBoolean(Keys.KEY_FORCE_WIRELESS_DEBUGGING, false);
-    }
-
-    public static void setForceWirelessDebugging(boolean enable) {
-        getPreferences().edit().putBoolean(Keys.KEY_FORCE_WIRELESS_DEBUGGING, enable).apply();
     }
 
     /**

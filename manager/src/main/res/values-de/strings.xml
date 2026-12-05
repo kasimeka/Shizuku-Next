@@ -562,8 +562,6 @@
     <string name="settings_adb_without_developer_options_failed">Shizuku konnte die Einstellungen nicht ändern. Erteilen Sie zuerst auf der Seite „Berechtigungen“ die Berechtigung WRITE_SECURE_SETTINGS.</string>
     <string name="settings_wait_for_wifi">Auf WLAN warten</string>
     <string name="settings_wait_for_wifi_summary">Automatische Neustarts von Shizuku warten auf eine nicht kostenpflichtige WLAN-Verbindung.</string>
-    <string name="settings_force_wireless_debugging">Ohne WLAN starten (experimentell)</string>
-    <string name="settings_force_wireless_debugging_summary">Versucht, Shizuku ohne WLAN oder USB-Debugging zu starten. Dadurch werden auch das Warten auf WLAN und das automatische Debugging über WLAN ausgeschaltet.</string>
     <!-- One wording for every switch that is nothing but a settings write, so they all say the
          same thing about the permission the write needs. -->
     <string name="settings_needs_write_secure_settings">Erfordert die Berechtigung WRITE_SECURE_SETTINGS. Starten Sie Shizuku einmal, um sie zu erteilen, und kehren Sie dann hierher zurück.</string>

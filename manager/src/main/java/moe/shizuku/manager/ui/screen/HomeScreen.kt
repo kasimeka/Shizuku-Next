@@ -867,11 +867,11 @@ fun HomeScreen(bottomPadding: Dp) {
                             ExpressiveCard(
                                 icon = Icons.Rounded.Wifi,
                                 title = stringResource(R.string.home_wireless_adb_title),
-                                // A start with the experiment on can spend two minutes asking before it
+                                // A start without a network can spend two minutes asking before it
                                 // either starts or gives up, and a card that only spins for that long
                                 // reads as stuck.
                                 body = if (startStatus is StartStatus.Starting &&
-                                    ShizukuSettings.getForceWirelessDebugging()
+                                    ShizukuSettings.startsWithoutNetwork()
                                 ) {
                                     stringResource(R.string.home_wireless_adb_starting_without_wifi)
                                 } else {
