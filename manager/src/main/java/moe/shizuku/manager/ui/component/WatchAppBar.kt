@@ -1,4 +1,4 @@
-package moe.shizuku.manager.ui.screen
+package moe.shizuku.manager.ui.component
 
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.runtime.Composable

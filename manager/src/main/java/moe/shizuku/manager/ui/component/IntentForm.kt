@@ -246,11 +246,11 @@ internal fun IntentForm(draft: IntentDraft, bottomPadding: Dp, onPick: () -> Uni
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         item {
-            FormNote(stringResource(R.string.intent_builder_note), error = false)
+            Note(stringResource(R.string.intent_builder_note), Modifier.padding(bottom = 4.dp))
         }
 
         draft.message?.let { text ->
-            item { FormNote(stringResource(text), error = true) }
+            item { Note(stringResource(text), Modifier.padding(bottom = 4.dp), error = true) }
         }
 
         // What is being sent, before what it is made of: the same fields describe both, so which
@@ -284,7 +284,8 @@ internal fun IntentForm(draft: IntentDraft, bottomPadding: Dp, onPick: () -> Uni
         // the package manager answers in advance.
         if (draft.sendable()) {
             item {
-                FormNote(
+                Note(
+                    modifier = Modifier.padding(bottom = 4.dp),
                     text =
                         if (draft.targets.isEmpty()) {
                             stringResource(R.string.intent_targets_none)
@@ -354,7 +355,7 @@ internal fun IntentForm(draft: IntentDraft, bottomPadding: Dp, onPick: () -> Uni
             }
         }
 
-        item { FormTitle(stringResource(R.string.intent_extras)) }
+        item { SectionTitle(stringResource(R.string.intent_extras)) }
 
         items(draft.extras, key = { it.id }) { extra ->
             SegmentedCard {
@@ -403,7 +404,7 @@ internal fun IntentForm(draft: IntentDraft, bottomPadding: Dp, onPick: () -> Uni
             }
         }
 
-        item { FormTitle(stringResource(R.string.intent_flags)) }
+        item { SectionTitle(stringResource(R.string.intent_flags)) }
 
         item {
             Row(
@@ -506,29 +507,5 @@ private fun Field(value: String, onValueChange: (String) -> Unit, label: String)
         label = { Text(label) },
         singleLine = true,
         textStyle = MaterialTheme.typography.bodyMedium,
-    )
-}
-
-@Composable
-private fun FormTitle(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.titleMedium,
-        modifier = Modifier.padding(start = 4.dp, top = 8.dp),
-    )
-}
-
-@Composable
-private fun FormNote(text: String, error: Boolean) {
-    Text(
-        text = text,
-        modifier = Modifier.padding(horizontal = 4.dp).padding(bottom = 4.dp),
-        style = MaterialTheme.typography.bodySmall,
-        color =
-            if (error) {
-                MaterialTheme.colorScheme.error
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
     )
 }

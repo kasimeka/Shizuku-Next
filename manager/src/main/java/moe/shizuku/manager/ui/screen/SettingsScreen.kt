@@ -25,7 +25,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.BugReport
@@ -58,7 +57,6 @@ import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -116,14 +114,18 @@ import moe.shizuku.manager.start.restoreDeveloperOptions
 import moe.shizuku.manager.start.startMethodLabelRes
 import moe.shizuku.manager.ui.Detail
 import moe.shizuku.manager.ui.component.AppAlertDialog
+import moe.shizuku.manager.ui.component.BackButton
 import moe.shizuku.manager.ui.component.ChoiceRow
 import moe.shizuku.manager.ui.component.PillButton
 import moe.shizuku.manager.ui.component.PillButtonQuiet
 import moe.shizuku.manager.ui.component.ScrollToTopButton
+import moe.shizuku.manager.ui.component.SectionHeader
 import moe.shizuku.manager.ui.component.SegmentedColumn
 import moe.shizuku.manager.ui.component.SegmentedColumnScope
 import moe.shizuku.manager.ui.component.SegmentedListItem
 import moe.shizuku.manager.ui.component.stripHtmlTags
+import moe.shizuku.manager.ui.component.watchTopAppBarInsets
+import moe.shizuku.manager.ui.component.watchWindowHeight
 import moe.shizuku.manager.ui.televisionReturnFocus
 import moe.shizuku.manager.ui.theme.DEFAULT_ACCENT_COLOR
 import moe.shizuku.manager.ui.theme.LocalWatch
@@ -479,9 +481,7 @@ fun SettingsScreen(
             },
             navigationIcon = {
                 if (currentSection != null) {
-                    IconButton(onClick = { section = null }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
-                    }
+                    BackButton(onClick = { section = null })
                 }
             },
             windowInsets = watchTopAppBarInsets(),
@@ -503,7 +503,12 @@ fun SettingsScreen(
                     SettingsSection.WIRELESS -> item { WirelessSection(state, selinuxPermissive) }
                     SettingsSection.TOOLS -> {
                         item { ToolsSection(state, onOpenDetail, onRunSetup) }
-                        item { SettingsSectionHeader(titleRes = R.string.settings_backup_section) }
+                        item {
+                            SectionHeader(
+                                stringResource(R.string.settings_backup_section),
+                                Modifier.padding(top = 12.dp),
+                            )
+                        }
                         item {
                             BackupSection(
                                 onExport = { exportLauncher.launch(SettingsBackup.fileName()) },
@@ -1833,18 +1838,6 @@ private fun closePortMessage(context: Context, outcome: AdbStarter.CloseOutcome)
 
         else -> context.getString(R.string.adb_error_stop_tcp)
     }
-
-/** Section title above a settings card, so the list reads as deliberate groups. */
-@Composable
-private fun SettingsSectionHeader(@StringRes titleRes: Int) {
-    Text(
-        text = stringResource(titleRes),
-        style = MaterialTheme.typography.labelLarge,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, top = 12.dp, end = 16.dp),
-    )
-}
 
 /**
  * The icon every settings row leads with.

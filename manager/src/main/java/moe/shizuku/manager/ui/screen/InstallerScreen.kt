@@ -27,14 +27,12 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Android
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.KeyboardArrowDown
 import androidx.compose.material.icons.outlined.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.RemoveCircleOutline
 import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -68,12 +66,15 @@ import moe.shizuku.manager.R
 import moe.shizuku.manager.files.PrivilegedFiles
 import moe.shizuku.manager.install.AppInstall
 import moe.shizuku.manager.install.PackageInspect
+import moe.shizuku.manager.ui.component.BackButton
+import moe.shizuku.manager.ui.component.MenuItem
 import moe.shizuku.manager.ui.component.PillButton
 import moe.shizuku.manager.ui.component.ScrollToTopButton
 import moe.shizuku.manager.ui.component.SegmentedCard
 import moe.shizuku.manager.ui.component.SegmentedColumn
 import moe.shizuku.manager.ui.component.SegmentedListItem
 import moe.shizuku.manager.ui.component.televisionTextInput
+import moe.shizuku.manager.ui.component.watchTopAppBarInsets
 
 /** Where a package may be put, as `pm` numbers it. */
 private val Locations =
@@ -338,9 +339,7 @@ fun InstallerScreen(path: String?, bottomPadding: Dp, onBack: () -> Unit) {
             title = { Text(stringResource(R.string.tab_install)) },
             windowInsets = watchTopAppBarInsets(),
             navigationIcon = {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
-                }
+                BackButton(onClick = onBack)
             },
         )
 
@@ -501,8 +500,8 @@ private fun SourceCard(state: InstallerState) {
                     onDismissRequest = { state.sourceMenu = false },
                 ) {
                     InstallSources.forEach { (label, packageName) ->
-                        DropdownMenuItem(
-                            text = { Text(stringResource(label)) },
+                        MenuItem(
+                            stringResource(label),
                             onClick = {
                                 state.options = state.options.copy(installerPackage = packageName)
                                 state.sourceMenu = false
@@ -841,8 +840,8 @@ private fun Choice(
 
     DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
         choices.forEach { (text, value) ->
-            DropdownMenuItem(
-                text = { Text(text) },
+            MenuItem(
+                text,
                 onClick = {
                     open = false
                     onPick(value)

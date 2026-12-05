@@ -7,26 +7,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.LoadingIndicator
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -44,8 +32,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
@@ -61,14 +47,19 @@ import moe.shizuku.manager.ui.component.AppFilterChip
 import moe.shizuku.manager.ui.component.AppIcon
 import moe.shizuku.manager.ui.component.AppRowLine
 import moe.shizuku.manager.ui.component.AppStatusChips
-import moe.shizuku.manager.ui.component.CenteredMessage
+import moe.shizuku.manager.ui.component.BackButton
+import moe.shizuku.manager.ui.component.EmptyMessage
 import moe.shizuku.manager.ui.component.ExpressiveSwitch
+import moe.shizuku.manager.ui.component.FilterRow
+import moe.shizuku.manager.ui.component.ListSearch
+import moe.shizuku.manager.ui.component.LoadingMessage
 import moe.shizuku.manager.ui.component.ScrollToTopButton
+import moe.shizuku.manager.ui.component.SearchToggleButton
 import moe.shizuku.manager.ui.component.SegmentedCard
-import moe.shizuku.manager.ui.component.WatchSearchField
+import moe.shizuku.manager.ui.component.TitleWithSubtitle
 import moe.shizuku.manager.ui.component.appLabel
 import moe.shizuku.manager.ui.component.rowKey
-import moe.shizuku.manager.ui.component.televisionTextInput
+import moe.shizuku.manager.ui.component.watchTopAppBarInsets
 import moe.shizuku.manager.ui.theme.LocalWatch
 import moe.shizuku.manager.utils.ShizukuStateMachine
 
@@ -86,6 +77,12 @@ private class ForceDarkState(private val context: Context, private val scope: Co
     var gateOn by mutableStateOf(ForceDark.isEnabled())
     var systemTheme by mutableStateOf(ForceDark.usesSystemTheme())
     var justToggled by mutableStateOf<String?>(null)
+
+    /** Opens or closes the watch's search; closing it drops the query, so the whole list is back. */
+    fun openSearch(open: Boolean) {
+        searchOpen = open
+        if (!open) query = ""
+    }
 
     suspend fun load() {
         loading = true
@@ -255,23 +252,18 @@ fun ForceDarkScreen(bottomPadding: Dp, onBack: () -> Unit) {
             }
 
             if (state.loading) {
-                CenteredMessage { LoadingIndicator() }
+                LoadingMessage()
             } else if (shown.isEmpty()) {
-                CenteredMessage {
-                    Text(
-                        text =
-                            stringResource(
-                                when {
-                                    !state.running -> R.string.apps_needs_shizuku
-                                    state.query.isNotBlank() -> R.string.apps_no_match
-                                    state.showOnlyForced -> R.string.force_dark_empty
-                                    else -> R.string.apps_empty
-                                }
-                            ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        textAlign = TextAlign.Center,
+                EmptyMessage(
+                    stringResource(
+                        when {
+                            !state.running -> R.string.apps_needs_shizuku
+                            state.query.isNotBlank() -> R.string.apps_no_match
+                            state.showOnlyForced -> R.string.force_dark_empty
+                            else -> R.string.apps_empty
+                        }
                     )
-                }
+                )
             }
 
             ScrollToTopButton(
@@ -289,28 +281,18 @@ private fun ForceDarkTopBar(state: ForceDarkState, sort: AppSortState, onBack: (
     val watch = LocalWatch.current
     TopAppBar(
         title = {
-            Column {
-                Text(
-                    stringResource(R.string.tab_force_dark),
-                    style = if (watch) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleLarge,
-                    maxLines = if (watch) 1 else Int.MAX_VALUE,
-                    overflow = if (watch) TextOverflow.Ellipsis else TextOverflow.Clip,
-                )
-                Text(
-                    text =
-                        if (!state.gateOn) {
-                            stringResource(if (watch) R.string.off else R.string.force_dark_gate_disabled)
-                        } else {
-                            stringResource(R.string.force_dark_count, state.forced.size)
-                        },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            TitleWithSubtitle(
+                stringResource(R.string.tab_force_dark),
+                if (!state.gateOn) {
+                    stringResource(if (watch) R.string.off else R.string.force_dark_gate_disabled)
+                } else {
+                    stringResource(R.string.force_dark_count, state.forced.size)
+                },
+            )
         },
         windowInsets = watchTopAppBarInsets(),
         navigationIcon = {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null) }
+            BackButton(onClick = onBack)
         },
         actions = {
             if (!watch) {
@@ -334,11 +316,7 @@ private fun ForceDarkTopBar(state: ForceDarkState, sort: AppSortState, onBack: (
 
 @Composable
 private fun ForceDarkFilters(state: ForceDarkState, contentAlpha: Float) {
-    Row(
-        modifier = Modifier.fillMaxWidth().alpha(contentAlpha).padding(horizontal = 16.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    FilterRow(modifier = Modifier.alpha(contentAlpha)) {
         AppFilterChip(
             modifier = Modifier.weight(1f),
             label = stringResource(R.string.force_dark_filter_not),
@@ -356,62 +334,27 @@ private fun ForceDarkFilters(state: ForceDarkState, contentAlpha: Float) {
             onClick = { state.showOnlyForced = true },
         )
         if (LocalWatch.current) {
-            IconButton(
-                onClick = {
-                    state.searchOpen = !state.searchOpen
-                    if (!state.searchOpen) state.query = ""
-                },
+            SearchToggleButton(
+                open = state.searchOpen,
+                onOpenChange = state::openSearch,
+                contentDescription = stringResource(R.string.search_apps),
                 enabled = state.gateOn,
-            ) {
-                Icon(
-                    if (state.searchOpen) Icons.Filled.Close else Icons.Filled.Search,
-                    contentDescription = stringResource(R.string.search_apps),
-                )
-            }
+            )
         }
     }
 }
 
 @Composable
 private fun ForceDarkSearch(state: ForceDarkState, contentAlpha: Float) {
-    if (LocalWatch.current) {
-        if (state.searchOpen) {
-            WatchSearchField(
-                query = state.query,
-                hint = stringResource(R.string.search_apps),
-                enabled = state.gateOn,
-                onQuery = { state.query = it },
-            )
-        }
-        return
-    }
-    OutlinedTextField(
-        value = state.query,
-        onValueChange = { state.query = it },
-        modifier =
-            Modifier.fillMaxWidth()
-                .alpha(contentAlpha)
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-                .televisionTextInput(MaterialTheme.shapes.extraLarge),
+    ListSearch(
+        query = state.query,
+        onQueryChange = { state.query = it },
+        hint = stringResource(R.string.search_apps),
+        watchOpen = state.searchOpen,
         // Shut with the list while the gate is off: what is shown then is what is being kept,
         // not something to sieve.
         enabled = state.gateOn,
-        placeholder = { Text(stringResource(R.string.search_apps)) },
-        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-        trailingIcon = {
-            if (state.query.isNotEmpty()) {
-                IconButton(onClick = { state.query = "" }) {
-                    Icon(Icons.Filled.Close, contentDescription = stringResource(android.R.string.cancel))
-                }
-            }
-        },
-        singleLine = true,
-        shape = MaterialTheme.shapes.extraLarge,
-        colors =
-            OutlinedTextFieldDefaults.colors(
-                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                focusedBorderColor = MaterialTheme.colorScheme.primary,
-            ),
+        modifier = Modifier.alpha(contentAlpha),
     )
 }
 

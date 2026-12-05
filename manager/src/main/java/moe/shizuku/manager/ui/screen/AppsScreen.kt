@@ -4,40 +4,30 @@ import android.content.Context
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.util.Log
-import androidx.annotation.StringRes
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -81,20 +71,27 @@ import moe.shizuku.manager.ui.component.AppIcon
 import moe.shizuku.manager.ui.component.AppRowLine
 import moe.shizuku.manager.ui.component.AppStatusChips
 import moe.shizuku.manager.ui.component.CenteredMessage
+import moe.shizuku.manager.ui.component.ConfirmDialog
+import moe.shizuku.manager.ui.component.EmptyMessage
 import moe.shizuku.manager.ui.component.ExpressiveSwitch
+import moe.shizuku.manager.ui.component.FilterRow
+import moe.shizuku.manager.ui.component.IconMenu
+import moe.shizuku.manager.ui.component.ListSearch
+import moe.shizuku.manager.ui.component.LoadingMessage
+import moe.shizuku.manager.ui.component.MenuItem
 import moe.shizuku.manager.ui.component.PillButton
 import moe.shizuku.manager.ui.component.PillButtonQuiet
 import moe.shizuku.manager.ui.component.ProcessCountChip
 import moe.shizuku.manager.ui.component.RefreshBox
 import moe.shizuku.manager.ui.component.ScrollToTopButton
 import moe.shizuku.manager.ui.component.SegmentedCard
+import moe.shizuku.manager.ui.component.SelectionTopBar
 import moe.shizuku.manager.ui.component.TelevisionRefreshButton
-import moe.shizuku.manager.ui.component.WatchSearchField
 import moe.shizuku.manager.ui.component.appLabel
 import moe.shizuku.manager.ui.component.packageLine
 import moe.shizuku.manager.ui.component.rowKey
 import moe.shizuku.manager.ui.component.stripHtmlTags
-import moe.shizuku.manager.ui.component.televisionTextInput
+import moe.shizuku.manager.ui.component.watchTopAppBarInsets
 import moe.shizuku.manager.ui.theme.LocalWatch
 import moe.shizuku.manager.utils.ShizukuStateMachine
 
@@ -429,7 +426,7 @@ fun AppsScreen(
                 // spent looking at where the content will be. A pull is not this case: the rows
                 // already there stay, which is why the skeleton asks for an empty list as well.
                 if (shown.isEmpty()) {
-                    if (state.loading) CenteredMessage { LoadingIndicator() } else AppsEmptyState(state)
+                    if (state.loading) LoadingMessage() else AppsEmptyState(state)
                 }
             }
         }
@@ -471,74 +468,57 @@ private fun AppsTopBar(
             { state.pendingToggleAll = !shown.all { it.packageName in grantedNames } }
         }
     when {
-        state.selectionMode && watch -> WatchSelectionBar(state, selectAll)
-        state.selectionMode -> SelectionBar(state, selectAll)
+        state.selectionMode -> AppsSelectionBar(state, selectAll)
         watch -> WatchAppsBar(state, sort, toggleAll, grantedCount = grantedNames.size)
         else -> AppsBar(state, sort, toggleAll)
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** The selection's actions: as pills beside the count on a phone, behind the overflow on a watch, which has no room. */
 @Composable
-private fun WatchSelectionBar(state: AppsState, selectAll: () -> Unit) {
+private fun AppsSelectionBar(state: AppsState, selectAll: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
-    TopAppBar(
-        title = {
-            Text(
-                stringResource(R.string.batch_selected_count, state.selected.size),
-                style = MaterialTheme.typography.titleMedium,
-                maxLines = 1,
-            )
-        },
-        windowInsets = watchTopAppBarInsets(),
-        navigationIcon = {
-            IconButton(onClick = { state.selected = emptySet() }) {
-                Icon(Icons.Filled.Close, contentDescription = null)
-            }
-        },
-        actions = {
-            Box {
-                IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = null) }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    MenuItem(R.string.select_all) {
+    SelectionTopBar(
+        title = stringResource(R.string.batch_selected_count, state.selected.size),
+        onClear = { state.selected = emptySet() },
+    ) {
+        if (LocalWatch.current) {
+            IconMenu(
+                icon = Icons.Filled.MoreVert,
+                contentDescription = null,
+                expanded = menu,
+                onExpandedChange = { menu = it },
+            ) {
+                MenuItem(
+                    stringResource(R.string.select_all),
+                    onClick = {
                         selectAll()
                         menu = false
-                    }
-                    MenuItem(R.string.grant) {
+                    },
+                )
+                MenuItem(
+                    stringResource(R.string.grant),
+                    onClick = {
                         state.pendingBatch = true
                         menu = false
-                    }
-                    MenuItem(R.string.app_management_action_revoke) {
+                    },
+                )
+                MenuItem(
+                    stringResource(R.string.app_management_action_revoke),
+                    onClick = {
                         state.pendingBatch = false
                         menu = false
-                    }
-                }
+                    },
+                )
             }
-        },
-    )
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun SelectionBar(state: AppsState, selectAll: () -> Unit) {
-    TopAppBar(
-        title = { Text(stringResource(R.string.batch_selected_count, state.selected.size)) },
-        windowInsets = watchTopAppBarInsets(),
-        navigationIcon = {
-            IconButton(onClick = { state.selected = emptySet() }) {
-                Icon(Icons.Filled.Close, contentDescription = null)
-            }
-        },
-        actions = {
+        } else {
             PillButtonQuiet(onClick = selectAll) { Text(stringResource(R.string.select_all)) }
-            PillButtonQuiet(onClick = { state.pendingBatch = true }) {
-                Text(stringResource(R.string.grant))
-            }
+            PillButtonQuiet(onClick = { state.pendingBatch = true }) { Text(stringResource(R.string.grant)) }
             PillButtonQuiet(onClick = { state.pendingBatch = false }) {
                 Text(stringResource(R.string.app_management_action_revoke))
             }
-        },
-    )
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -565,54 +545,56 @@ private fun WatchAppsBar(state: AppsState, sort: AppSortState, toggleAll: (() ->
 @Composable
 private fun WatchFilterMenu(state: AppsState, grantedCount: Int) {
     var menu by remember { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { menu = true }) {
-            Icon(
-                Icons.Filled.FilterList,
-                contentDescription = stringResource(R.string.apps_filter_title),
-                tint =
-                    if (state.filter != AppFilter.ALL) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-            )
-        }
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.apps_filter_granted) + "  " + grantedCount) },
-                onClick = {
-                    state.filter = AppFilter.GRANTED.toggledFrom(state.filter)
-                    menu = false
-                },
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.apps_filter_revoked) + "  " + (state.all.size - grantedCount)) },
-                onClick = {
-                    state.filter = AppFilter.REVOKED.toggledFrom(state.filter)
-                    menu = false
-                },
-            )
-        }
+    IconMenu(
+        icon = Icons.Filled.FilterList,
+        contentDescription = stringResource(R.string.apps_filter_title),
+        expanded = menu,
+        onExpandedChange = { menu = it },
+        tint =
+            if (state.filter != AppFilter.ALL) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+    ) {
+        MenuItem(
+            stringResource(R.string.apps_filter_granted) + "  " + grantedCount,
+            onClick = {
+                state.filter = AppFilter.GRANTED.toggledFrom(state.filter)
+                menu = false
+            },
+        )
+        MenuItem(
+            stringResource(R.string.apps_filter_revoked) + "  " + (state.all.size - grantedCount),
+            onClick = {
+                state.filter = AppFilter.REVOKED.toggledFrom(state.filter)
+                menu = false
+            },
+        )
     }
 }
 
 @Composable
 private fun WatchMoreMenu(sort: AppSortState, toggleAll: (() -> Unit)?) {
     var menu by remember { mutableStateOf(false) }
-    Box {
-        IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = null) }
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-            if (toggleAll != null) {
-                MenuItem(R.string.app_management_toggle_all) {
+    IconMenu(
+        icon = Icons.Filled.MoreVert,
+        contentDescription = null,
+        expanded = menu,
+        onExpandedChange = { menu = it },
+    ) {
+        if (toggleAll != null) {
+            MenuItem(
+                stringResource(R.string.app_management_toggle_all),
+                onClick = {
                     menu = false
                     toggleAll()
-                }
-            }
-            SortMenuItems {
-                sort.order = it
-                menu = false
-            }
+                },
+            )
+        }
+        AppSortMenuItems {
+            sort.order = it
+            menu = false
         }
     }
 }
@@ -620,7 +602,6 @@ private fun WatchMoreMenu(sort: AppSortState, toggleAll: (() -> Unit)?) {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AppsBar(state: AppsState, sort: AppSortState, toggleAll: (() -> Unit)?) {
-    var sortMenu by remember { mutableStateOf(false) }
     TopAppBar(
         title = { Text(stringResource(R.string.apps)) },
         windowInsets = watchTopAppBarInsets(),
@@ -631,40 +612,16 @@ private fun AppsBar(state: AppsState, sort: AppSortState, toggleAll: (() -> Unit
                 PillButtonQuiet(onClick = toggleAll) { Text(stringResource(R.string.app_management_toggle_all)) }
             }
             TelevisionRefreshButton(state.refreshing, state::refresh)
-            IconButton(onClick = { sortMenu = true }) { Icon(Icons.Filled.Sort, contentDescription = null) }
-            DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
-                SortMenuItems {
-                    sort.order = it
-                    sortMenu = false
-                }
-            }
+            AppSortMenu(onSortOrderChange = { sort.order = it })
         },
     )
-}
-
-@Composable
-private fun MenuItem(@StringRes label: Int, onClick: () -> Unit) {
-    DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = onClick)
-}
-
-/** The three orders, as menu items. */
-@Composable
-private fun SortMenuItems(onPick: (SortOrder) -> Unit) {
-    MenuItem(R.string.app_management_sort_last_added) { onPick(SortOrder.RECENTLY_INSTALLED) }
-    MenuItem(R.string.updated) { onPick(SortOrder.RECENTLY_UPDATED) }
-    MenuItem(R.string.app_management_sort_alphabetical) { onPick(SortOrder.ALPHABETICAL) }
 }
 
 /** Filter first, search within it: the search box alone cannot say "only what is granted". */
 @Composable
 private fun AppsFilterAndSearch(state: AppsState, grantedCount: Int) {
-    val watch = LocalWatch.current
-    if (!watch) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
+    if (!LocalWatch.current) {
+        FilterRow {
             AppFilterChip(
                 modifier = Modifier.weight(1f),
                 label = stringResource(R.string.apps_filter_granted),
@@ -680,46 +637,12 @@ private fun AppsFilterAndSearch(state: AppsState, grantedCount: Int) {
                 onClick = { state.filter = AppFilter.REVOKED.toggledFrom(state.filter) },
             )
         }
-        AppsSearchField(state)
-    } else if (state.searchOpen) {
-        WatchSearchField(
-            query = state.query,
-            hint = stringResource(R.string.search_apps),
-            onQuery = { state.query = it },
-        )
     }
-}
-
-/**
- * A search field, not just a text field: Material 3 gives search boxes the fully rounded shape and a quieter outline,
- * so this reads as "search" at a glance instead of as a box someone put a magnifier in.
- */
-@Composable
-private fun AppsSearchField(state: AppsState) {
-    OutlinedTextField(
-        value = state.query,
-        onValueChange = { state.query = it },
-        modifier =
-            Modifier.fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-                .televisionTextInput(MaterialTheme.shapes.extraLarge),
-        placeholder = { Text(stringResource(R.string.search_apps)) },
-        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-        trailingIcon = {
-            // Clearing a search is the one thing you always end up wanting.
-            if (state.query.isNotEmpty()) {
-                IconButton(onClick = { state.query = "" }) {
-                    Icon(Icons.Filled.Close, contentDescription = stringResource(android.R.string.cancel))
-                }
-            }
-        },
-        singleLine = true,
-        shape = MaterialTheme.shapes.extraLarge,
-        colors =
-            OutlinedTextFieldDefaults.colors(
-                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                focusedBorderColor = MaterialTheme.colorScheme.primary,
-            ),
+    ListSearch(
+        query = state.query,
+        onQueryChange = { state.query = it },
+        hint = stringResource(R.string.search_apps),
+        watchOpen = state.searchOpen,
     )
 }
 
@@ -803,17 +726,9 @@ private fun AppRow(state: AppsState, pi: PackageInfo, oneTime: Boolean) {
 @Composable
 private fun AppsEmptyState(state: AppsState) {
     val context = LocalContext.current
-    CenteredMessage {
-        if (!state.running) {
-            EmptyText(R.string.apps_needs_shizuku)
-            Button(
-                modifier = Modifier.padding(top = 12.dp),
-                onClick = { ShizukuReceiverStarter.start(context, userInitiated = true, reason = "apps-screen") },
-            ) {
-                Text(stringResource(R.string.start))
-            }
-        } else {
-            EmptyText(
+    if (state.running) {
+        EmptyMessage(
+            stringResource(
                 when {
                     state.query.isNotBlank() -> R.string.apps_no_match
                     // A filter can legitimately hold nothing, which is not the same as there being no apps at all.
@@ -821,17 +736,22 @@ private fun AppsEmptyState(state: AppsState) {
                     else -> R.string.apps_empty
                 }
             )
+        )
+        return
+    }
+    CenteredMessage {
+        Text(
+            text = stringResource(R.string.apps_needs_shizuku),
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center,
+        )
+        Button(
+            modifier = Modifier.padding(top = 12.dp),
+            onClick = { ShizukuReceiverStarter.start(context, userInitiated = true, reason = "apps-screen") },
+        ) {
+            Text(stringResource(R.string.start))
         }
     }
-}
-
-@Composable
-private fun EmptyText(@StringRes text: Int) {
-    Text(
-        text = stringResource(text),
-        style = MaterialTheme.typography.bodyMedium,
-        textAlign = TextAlign.Center,
-    )
 }
 
 @Composable
@@ -901,14 +821,11 @@ private fun PermissionLimitedDialog(onDismiss: () -> Unit) {
 
 @Composable
 private fun BatchDialog(grant: Boolean, message: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
-    AppAlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(stringResource(if (grant) R.string.grant_permission else R.string.revoke_permission))
-        },
-        text = { Text(message) },
-        confirmButton = { PillButton(onClick = onConfirm) { Text(stringResource(android.R.string.ok)) } },
-        dismissButton = { PillButtonQuiet(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) } },
+    ConfirmDialog(
+        title = stringResource(if (grant) R.string.grant_permission else R.string.revoke_permission),
+        message = message,
+        onDismiss = onDismiss,
+        onConfirm = onConfirm,
     )
 }
 
@@ -920,17 +837,11 @@ private fun StopProcessDialog(state: AppsState, process: ClientProcessInfo) {
             .firstOrNull { it.applicationInfo?.uid == process.uid }
             ?.let { runCatching { it.applicationInfo?.loadLabel(pm)?.toString() }.getOrNull() }
             ?: process.packageName.ifBlank { "uid ${process.uid}" }
-    AppAlertDialog(
-        onDismissRequest = { state.pendingStopProcess = null },
-        title = { Text(stringResource(R.string.apps_process_stop_title)) },
-        text = { Text(stringResource(R.string.apps_process_stop_message, process.pid, label)) },
-        confirmButton = {
-            PillButton(onClick = { state.stopProcess(process) }) { Text(stringResource(R.string.apps_process_stop)) }
-        },
-        dismissButton = {
-            PillButtonQuiet(onClick = { state.pendingStopProcess = null }) {
-                Text(stringResource(android.R.string.cancel))
-            }
-        },
+    ConfirmDialog(
+        title = stringResource(R.string.apps_process_stop_title),
+        message = stringResource(R.string.apps_process_stop_message, process.pid, label),
+        onDismiss = { state.pendingStopProcess = null },
+        onConfirm = { state.stopProcess(process) },
+        confirmLabel = stringResource(R.string.apps_process_stop),
     )
 }

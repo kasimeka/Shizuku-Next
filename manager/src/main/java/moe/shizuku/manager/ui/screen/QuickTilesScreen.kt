@@ -10,12 +10,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -38,10 +34,12 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.shizuku.manager.R
 import moe.shizuku.manager.service.QuickTiles
-import moe.shizuku.manager.ui.component.CenteredMessage
+import moe.shizuku.manager.ui.component.BackButton
+import moe.shizuku.manager.ui.component.LoadingMessage
 import moe.shizuku.manager.ui.component.ScrollToTopButton
 import moe.shizuku.manager.ui.component.SegmentedCard
 import moe.shizuku.manager.ui.component.SegmentedListItem
+import moe.shizuku.manager.ui.component.watchTopAppBarInsets
 
 /**
  * Which of the app's quick settings tiles the system's tile picker offers.
@@ -80,15 +78,13 @@ fun QuickTilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
             title = { Text(stringResource(R.string.labs_quick_tiles)) },
             windowInsets = watchTopAppBarInsets(),
             navigationIcon = {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
-                }
+                BackButton(onClick = onBack)
             },
         )
 
         val list = tiles
         if (list == null) {
-            CenteredMessage { LoadingIndicator() }
+            LoadingMessage()
         } else {
             Box(modifier = Modifier.fillMaxSize()) {
                 val listState = rememberLazyListState()

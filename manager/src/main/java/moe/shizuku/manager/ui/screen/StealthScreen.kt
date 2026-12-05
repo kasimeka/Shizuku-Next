@@ -22,12 +22,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -60,12 +56,14 @@ import moe.shizuku.manager.stealth.UiState
 import moe.shizuku.manager.stealth.validateDisplayName
 import moe.shizuku.manager.stealth.validatePackageName
 import moe.shizuku.manager.ui.component.AppAlertDialog
+import moe.shizuku.manager.ui.component.BackButton
 import moe.shizuku.manager.ui.component.PillButton
 import moe.shizuku.manager.ui.component.PillButtonQuiet
 import moe.shizuku.manager.ui.component.ScrollToTopButton
 import moe.shizuku.manager.ui.component.SegmentedColumn
 import moe.shizuku.manager.ui.component.SegmentedListItem
 import moe.shizuku.manager.ui.component.televisionTextInput
+import moe.shizuku.manager.ui.component.watchTopAppBarInsets
 import moe.shizuku.manager.utils.Diag
 import moe.shizuku.manager.utils.ORIGINAL_PACKAGE_NAME
 import moe.shizuku.manager.utils.buildApkFilename
@@ -131,9 +129,7 @@ fun StealthScreen(onBack: () -> Unit) {
             title = { Text(stringResource(R.string.tools_stealth)) },
             windowInsets = watchTopAppBarInsets(),
             navigationIcon = {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
-                }
+                BackButton(onClick = onBack)
             },
         )
 

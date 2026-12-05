@@ -44,7 +44,6 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material.icons.rounded.Wifi
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -55,7 +54,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
@@ -124,6 +122,7 @@ import moe.shizuku.manager.start.stopShizuku
 import moe.shizuku.manager.starter.Starter
 import moe.shizuku.manager.ui.component.AppAlertDialog
 import moe.shizuku.manager.ui.component.AutoSizeText
+import moe.shizuku.manager.ui.component.ConfirmDialog
 import moe.shizuku.manager.ui.component.ExpressiveCard
 import moe.shizuku.manager.ui.component.PillButton
 import moe.shizuku.manager.ui.component.PillButtonQuiet
@@ -131,6 +130,7 @@ import moe.shizuku.manager.ui.component.ScrollToTopButton
 import moe.shizuku.manager.ui.component.SegmentedColumn
 import moe.shizuku.manager.ui.component.SegmentedListItem
 import moe.shizuku.manager.ui.component.stripHtmlTags
+import moe.shizuku.manager.ui.component.watchTopAppBarInsets
 import moe.shizuku.manager.ui.theme.LocalAmoledTheme
 import moe.shizuku.manager.utils.Diag
 import moe.shizuku.manager.utils.EnvironmentUtils
@@ -917,12 +917,12 @@ private fun StopToggleDialog(
                 }
             }
             .joinToString("\n\n")
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.debug_switch_off_title, toggleName)) },
-        text = { Text("$statusText\n\n$reasonText") },
-        confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(R.string.turn_off)) } },
-        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) } },
+    ConfirmDialog(
+        title = stringResource(R.string.debug_switch_off_title, toggleName),
+        message = "$statusText\n\n$reasonText",
+        onDismiss = onDismiss,
+        onConfirm = onConfirm,
+        confirmLabel = stringResource(R.string.turn_off),
     )
 }
 

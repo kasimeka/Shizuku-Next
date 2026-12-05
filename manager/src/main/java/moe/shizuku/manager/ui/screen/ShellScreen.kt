@@ -39,7 +39,6 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.KeyboardArrowDown
@@ -57,8 +56,6 @@ import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.LibraryBooks
 import androidx.compose.material.icons.rounded.KeyboardDoubleArrowDown
 import androidx.compose.material3.AssistChip
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -133,11 +130,15 @@ import moe.shizuku.manager.shell.ShellSuggestions
 import moe.shizuku.manager.shell.SuggestionSource
 import moe.shizuku.manager.ui.component.AppAlertDialog
 import moe.shizuku.manager.ui.component.AppIcon
-import moe.shizuku.manager.ui.component.PillButton
+import moe.shizuku.manager.ui.component.BackButton
+import moe.shizuku.manager.ui.component.IconMenu
+import moe.shizuku.manager.ui.component.MenuItem
+import moe.shizuku.manager.ui.component.NameDialog
 import moe.shizuku.manager.ui.component.PillButtonQuiet
 import moe.shizuku.manager.ui.component.appLabel
 import moe.shizuku.manager.ui.component.rowKey
 import moe.shizuku.manager.ui.component.stripHtmlTags
+import moe.shizuku.manager.ui.component.watchTopAppBarInsets
 import moe.shizuku.manager.ui.theme.LocalWatch
 import moe.shizuku.manager.utils.ShizukuStateMachine
 import rikka.shizuku.Shizuku
@@ -634,12 +635,7 @@ private fun ShellTopBar(state: ShellState, printed: List<String>, onBack: (() ->
         // An arrow only when this was opened from the Labs list, where the arrow is the way back.
         navigationIcon = {
             if (onBack != null) {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = null,
-                    )
-                }
+                BackButton(onClick = onBack)
             }
         },
         actions = {
@@ -671,12 +667,6 @@ private fun ShellTopBar(state: ShellState, printed: List<String>, onBack: (() ->
                 }
                 // The rest are used often enough to keep, and rare enough not to hold a
                 // place in the bar on a screen where the log wants the room.
-                IconButton(onClick = { state.menuOpen = true }) {
-                    Icon(
-                        Icons.Filled.MoreVert,
-                        contentDescription = stringResource(R.string.shell_more),
-                    )
-                }
                 OutputMenu(state, printed, onSave)
             }
         },
@@ -697,21 +687,23 @@ private fun backendStatus(uid: Int, watch: Boolean): String =
 @Composable
 private fun OutputMenu(state: ShellState, printed: List<String>, onSave: () -> Unit) {
     val clipboard = LocalClipboard.current
-    DropdownMenu(
+    IconMenu(
+        icon = Icons.Filled.MoreVert,
+        contentDescription = stringResource(R.string.shell_more),
         expanded = state.menuOpen,
-        onDismissRequest = { state.menuOpen = false },
+        onExpandedChange = { state.menuOpen = it },
     ) {
         if (LocalWatch.current) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.shell_search)) },
+            MenuItem(
+                stringResource(R.string.shell_search),
                 onClick = {
                     state.menuOpen = false
                     state.searching = true
                 },
             )
         }
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.copy)) },
+        MenuItem(
+            stringResource(R.string.copy),
             onClick = {
                 state.menuOpen = false
                 val text = ShellOutput.clipboardText(printed)
@@ -722,22 +714,22 @@ private fun OutputMenu(state: ShellState, printed: List<String>, onSave: () -> U
                 }
             },
         )
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.save)) },
+        MenuItem(
+            stringResource(R.string.save),
             onClick = {
                 state.menuOpen = false
                 onSave()
             },
         )
-        DropdownMenuItem(
-            text = { Text(stringResource(if (state.expanded) R.string.shell_collapse else R.string.shell_expand)) },
+        MenuItem(
+            stringResource(if (state.expanded) R.string.shell_collapse else R.string.shell_expand),
             onClick = {
                 state.menuOpen = false
                 state.expanded = !state.expanded
             },
         )
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.clear)) },
+        MenuItem(
+            stringResource(R.string.clear),
             onClick = {
                 state.menuOpen = false
                 state.lines.clear()
@@ -983,6 +975,7 @@ private fun ShellDialogs(state: ShellState) {
             title =
                 stringResource(if (request is NameRequest.Rename) R.string.rename else R.string.shell_bookmark_save),
             initial = request.initialName(),
+            label = stringResource(R.string.name),
             onDismiss = { state.naming = null },
             onConfirm = { name -> state.name(request, name) },
         )
@@ -1304,38 +1297,6 @@ private sealed interface NameRequest {
     class Rename(val bookmark: ShellBookmarks.Bookmark) : NameRequest {
         override fun initialName() = bookmark.name
     }
-}
-
-/** Asks what to call a command, for saving it or renaming it. */
-@Composable
-private fun NameDialog(
-    title: String,
-    initial: String,
-    onDismiss: () -> Unit,
-    onConfirm: (String) -> Unit,
-) {
-    var name by remember { mutableStateOf(initial) }
-    AppAlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            OutlinedTextField(
-                value = name,
-                onValueChange = { name = it },
-                modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text(stringResource(R.string.name)) },
-                singleLine = true,
-            )
-        },
-        confirmButton = {
-            PillButton(onClick = { onConfirm(name) }) {
-                Text(stringResource(android.R.string.ok))
-            }
-        },
-        dismissButton = {
-            PillButtonQuiet(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) }
-        },
-    )
 }
 
 /**

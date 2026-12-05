@@ -10,7 +10,6 @@ import android.os.PersistableBundle
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -24,21 +23,15 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.Wifi
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
@@ -58,7 +51,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -74,13 +66,19 @@ import moe.shizuku.manager.manage.WifiCli
 import moe.shizuku.manager.manage.WifiControl
 import moe.shizuku.manager.manage.WifiPasswords
 import moe.shizuku.manager.ui.component.AppAlertDialog
-import moe.shizuku.manager.ui.component.CenteredMessage
+import moe.shizuku.manager.ui.component.BackButton
+import moe.shizuku.manager.ui.component.ConfirmDialog
+import moe.shizuku.manager.ui.component.EmptyMessage
+import moe.shizuku.manager.ui.component.IconMenu
+import moe.shizuku.manager.ui.component.LoadingMessage
+import moe.shizuku.manager.ui.component.MenuItem
 import moe.shizuku.manager.ui.component.PillButton
 import moe.shizuku.manager.ui.component.PillButtonQuiet
 import moe.shizuku.manager.ui.component.ScrollToTopButton
+import moe.shizuku.manager.ui.component.SearchField
 import moe.shizuku.manager.ui.component.SegmentedCard
 import moe.shizuku.manager.ui.component.SegmentedListItem
-import moe.shizuku.manager.ui.component.televisionTextInput
+import moe.shizuku.manager.ui.component.watchTopAppBarInsets
 import moe.shizuku.manager.utils.Diag
 
 /**
@@ -237,9 +235,9 @@ fun WifiPasswordsScreen(bottomPadding: Dp, onBack: () -> Unit) {
         )
 
         when (val current = outcome) {
-            null -> CenteredMessage { LoadingIndicator() }
-            is WifiPasswords.Outcome.NoServer -> OutcomeMessage(R.string.wifi_passwords_needs_shizuku)
-            is WifiPasswords.Outcome.Failed -> OutcomeMessage(R.string.wifi_passwords_failed)
+            null -> LoadingMessage()
+            is WifiPasswords.Outcome.NoServer -> EmptyMessage(stringResource(R.string.wifi_passwords_needs_shizuku))
+            is WifiPasswords.Outcome.Failed -> EmptyMessage(stringResource(R.string.wifi_passwords_failed))
             is WifiPasswords.Outcome.Networks ->
                 NetworkList(
                     items = current.items,
@@ -419,9 +417,7 @@ private fun WifiTopBar(
         title = { Text(stringResource(R.string.tab_wifi_passwords)) },
         windowInsets = watchTopAppBarInsets(),
         navigationIcon = {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
-            }
+            BackButton(onClick = onBack)
         },
         actions = {
             IconButton(onClick = onRefresh) {
@@ -434,56 +430,39 @@ private fun WifiTopBar(
             // bar's row, which is the shape every menu in this app uses - the row menus below
             // included. Nothing here is known to be broken either way; this is the one that
             // was exercised on a device, with all three of its items reached.
-            Box {
-                IconButton(onClick = { actionsMenu = true }) {
-                    Icon(
-                        Icons.Outlined.MoreVert,
-                        contentDescription = stringResource(R.string.all_networks),
-                    )
-                }
-                DropdownMenu(
-                    expanded = actionsMenu,
-                    onDismissRequest = { actionsMenu = false },
-                ) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.wifi_backup_export)) },
-                        enabled = !busy,
-                        onClick = {
-                            actionsMenu = false
-                            onExport()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.wifi_backup_import)) },
-                        enabled = !busy,
-                        onClick = {
-                            actionsMenu = false
-                            onImport()
-                        },
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.wifi_passwords_forget_all)) },
-                        enabled = !busy,
-                        onClick = {
-                            actionsMenu = false
-                            onForgetAll()
-                        },
-                    )
-                }
+            IconMenu(
+                icon = Icons.Outlined.MoreVert,
+                contentDescription = stringResource(R.string.all_networks),
+                expanded = actionsMenu,
+                onExpandedChange = { actionsMenu = it },
+            ) {
+                MenuItem(
+                    stringResource(R.string.wifi_backup_export),
+                    onClick = {
+                        actionsMenu = false
+                        onExport()
+                    },
+                    enabled = !busy,
+                )
+                MenuItem(
+                    stringResource(R.string.wifi_backup_import),
+                    onClick = {
+                        actionsMenu = false
+                        onImport()
+                    },
+                    enabled = !busy,
+                )
+                MenuItem(
+                    stringResource(R.string.wifi_passwords_forget_all),
+                    onClick = {
+                        actionsMenu = false
+                        onForgetAll()
+                    },
+                    enabled = !busy,
+                )
             }
         },
     )
-}
-
-@Composable
-private fun OutcomeMessage(@StringRes text: Int) {
-    CenteredMessage {
-        Text(
-            text = stringResource(text),
-            style = MaterialTheme.typography.bodyMedium,
-            textAlign = TextAlign.Center,
-        )
-    }
 }
 
 @Composable
@@ -506,13 +485,18 @@ private fun ColumnScope.NetworkList(
     val context = LocalContext.current
     val resources = LocalResources.current
     if (items.isEmpty()) {
-        OutcomeMessage(R.string.wifi_passwords_empty)
+        EmptyMessage(stringResource(R.string.wifi_passwords_empty))
         return
     }
 
     val rows = wifiRows(items, query, connected, ids)
 
-    SearchField(query = query, onQuery = onQuery)
+    SearchField(
+        query = query,
+        onQueryChange = onQuery,
+        hint = stringResource(R.string.wifi_passwords_search_hint),
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+    )
 
     // Said before anything is tried rather than only when Connect is tapped: with the
     // radio off, the menu's own answer is the only place the reason would appear.
@@ -526,7 +510,7 @@ private fun ColumnScope.NetworkList(
     }
 
     if (rows.isEmpty()) {
-        OutcomeMessage(R.string.wifi_passwords_no_match)
+        EmptyMessage(stringResource(R.string.wifi_passwords_no_match))
         return
     }
 
@@ -637,50 +621,29 @@ private fun NetworkCard(
 
                     // Connecting and forgetting are what a saved network can be
                     // asked to do, and both are one shell command away.
-                    Box {
-                        IconButton(
-                            enabled = network.id != null,
-                            onClick = { onMenu(true) },
-                        ) {
-                            Icon(
-                                Icons.Outlined.MoreVert,
-                                contentDescription = stringResource(R.string.wifi_passwords_actions),
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = menuOpen,
-                            onDismissRequest = { onMenu(false) },
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.connect)) },
-                                enabled = !busy && !connected,
-                                onClick = onConnect,
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.wifi_passwords_forget)) },
-                                enabled = !busy,
-                                onClick = onForget,
-                            )
-                        }
+                    IconMenu(
+                        icon = Icons.Outlined.MoreVert,
+                        contentDescription = stringResource(R.string.wifi_passwords_actions),
+                        expanded = menuOpen,
+                        onExpandedChange = onMenu,
+                        enabled = network.id != null,
+                    ) {
+                        MenuItem(
+                            stringResource(R.string.connect),
+                            onClick = onConnect,
+                            enabled = !busy && !connected,
+                        )
+                        MenuItem(
+                            stringResource(R.string.wifi_passwords_forget),
+                            onClick = onForget,
+                            enabled = !busy,
+                        )
                     }
                 }
             },
             centerSlots = true,
         )
     }
-}
-
-@Composable
-private fun ConfirmDialog(title: String, message: String, onDismiss: () -> Unit, onConfirm: () -> Unit) {
-    AppAlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = { Text(message, style = MaterialTheme.typography.bodyMedium) },
-        confirmButton = { PillButton(onClick = onConfirm) { Text(stringResource(android.R.string.ok)) } },
-        dismissButton = {
-            PillButtonQuiet(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) }
-        },
-    )
 }
 
 @Composable
@@ -757,30 +720,6 @@ private fun ImportPasswordDialog(
         dismissButton = {
             PillButtonQuiet(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) }
         },
-    )
-}
-
-/** The search box, the same shape the app's other lists use. */
-@Composable
-private fun SearchField(query: String, onQuery: (String) -> Unit) {
-    OutlinedTextField(
-        value = query,
-        onValueChange = onQuery,
-        singleLine = true,
-        placeholder = { Text(stringResource(R.string.wifi_passwords_search_hint)) },
-        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-        trailingIcon = {
-            if (query.isNotEmpty()) {
-                IconButton(onClick = { onQuery("") }) {
-                    Icon(Icons.Filled.Close, contentDescription = null)
-                }
-            }
-        },
-        shape = MaterialTheme.shapes.extraLarge,
-        modifier =
-            Modifier.fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp)
-                .televisionTextInput(MaterialTheme.shapes.extraLarge),
     )
 }
 

@@ -18,13 +18,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -52,11 +50,15 @@ import moe.shizuku.manager.R
 import moe.shizuku.manager.manage.BatteryText
 import moe.shizuku.manager.manage.DeviceInfo
 import moe.shizuku.manager.manage.DeviceInfoText
-import moe.shizuku.manager.ui.component.CenteredMessage
+import moe.shizuku.manager.ui.component.BackButton
+import moe.shizuku.manager.ui.component.LoadingMessage
+import moe.shizuku.manager.ui.component.Note
 import moe.shizuku.manager.ui.component.ScrollToTopButton
+import moe.shizuku.manager.ui.component.SectionTitle
 import moe.shizuku.manager.ui.component.SegmentedCard
 import moe.shizuku.manager.ui.component.SegmentedColumn
 import moe.shizuku.manager.ui.component.SegmentedListItem
+import moe.shizuku.manager.ui.component.watchTopAppBarInsets
 
 /** What a missing figure reads as. */
 private const val MISSING = "—"
@@ -99,7 +101,7 @@ fun DeviceInfoScreen(bottomPadding: Dp, onBack: () -> Unit) {
             title = { Text(stringResource(R.string.tab_device_info)) },
             windowInsets = watchTopAppBarInsets(),
             navigationIcon = {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null) }
+                BackButton(onClick = onBack)
             },
             actions = {
                 IconButton(onClick = { version++ }) {
@@ -110,7 +112,7 @@ fun DeviceInfoScreen(bottomPadding: Dp, onBack: () -> Unit) {
 
         val all = snapshot
         if (loading || all == null) {
-            CenteredMessage { LoadingIndicator() }
+            LoadingMessage()
         } else {
             Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
                 val listState = rememberLazyListState()
@@ -485,23 +487,4 @@ private fun Measure(label: String, value: Int?, detail: String) {
             }
         }
     }
-}
-
-@Composable
-private fun SectionTitle(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.titleMedium,
-        modifier = Modifier.padding(start = 4.dp, top = 8.dp),
-    )
-}
-
-@Composable
-private fun Note(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 4.dp),
-    )
 }

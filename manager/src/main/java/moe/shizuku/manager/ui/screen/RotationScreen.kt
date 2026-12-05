@@ -5,6 +5,7 @@ package moe.shizuku.manager.ui.screen
 import android.content.Context
 import android.content.pm.PackageInfo
 import android.widget.Toast
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,23 +20,16 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.ScreenLockLandscape
 import androidx.compose.material.icons.outlined.ScreenLockPortrait
 import androidx.compose.material.icons.outlined.ScreenRotation
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -52,8 +46,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.CoroutineScope
@@ -71,18 +63,23 @@ import moe.shizuku.manager.ui.component.AppFilterChip
 import moe.shizuku.manager.ui.component.AppIcon
 import moe.shizuku.manager.ui.component.AppRowLine
 import moe.shizuku.manager.ui.component.AppStatusChips
-import moe.shizuku.manager.ui.component.CenteredMessage
+import moe.shizuku.manager.ui.component.BackButton
 import moe.shizuku.manager.ui.component.ChoiceRow
+import moe.shizuku.manager.ui.component.EmptyMessage
 import moe.shizuku.manager.ui.component.ExpressiveSwitch
+import moe.shizuku.manager.ui.component.FilterRow
+import moe.shizuku.manager.ui.component.ListSearch
+import moe.shizuku.manager.ui.component.LoadingMessage
 import moe.shizuku.manager.ui.component.PillButtonQuiet
 import moe.shizuku.manager.ui.component.ScrollToTopButton
+import moe.shizuku.manager.ui.component.SearchToggleButton
 import moe.shizuku.manager.ui.component.SegmentedCard
+import moe.shizuku.manager.ui.component.TitleWithSubtitle
 import moe.shizuku.manager.ui.component.WatchDialogPanel
-import moe.shizuku.manager.ui.component.WatchSearchField
 import moe.shizuku.manager.ui.component.appLabel
 import moe.shizuku.manager.ui.component.packageLine
 import moe.shizuku.manager.ui.component.rowKey
-import moe.shizuku.manager.ui.component.televisionTextInput
+import moe.shizuku.manager.ui.component.watchTopAppBarInsets
 import moe.shizuku.manager.ui.theme.LocalWatch
 import moe.shizuku.manager.utils.Diag
 import moe.shizuku.manager.utils.ShizukuStateMachine
@@ -224,7 +221,14 @@ fun RotationScreen(bottomPadding: Dp, onBack: () -> Unit) {
         }
 
         RotationFilters(state, Modifier.alpha(contentAlpha))
-        RotationSearch(state, Modifier.alpha(contentAlpha))
+        ListSearch(
+            query = state.query,
+            onQueryChange = { state.query = it },
+            hint = stringResource(R.string.search_apps),
+            watchOpen = state.searchOpen,
+            modifier = Modifier.alpha(contentAlpha),
+            enabled = state.gateOn,
+        )
 
         Box(modifier = Modifier.fillMaxWidth().weight(1f).alpha(contentAlpha)) {
             val listState = rememberLazyListState()
@@ -244,8 +248,8 @@ fun RotationScreen(bottomPadding: Dp, onBack: () -> Unit) {
             }
 
             when {
-                state.loading -> CenteredMessage { LoadingIndicator() }
-                shown.isEmpty() -> CenteredMessage { EmptyRotationMessage(state) }
+                state.loading -> LoadingMessage()
+                shown.isEmpty() -> EmptyMessage(stringResource(emptyRotationRes(state)))
             }
 
             ScrollToTopButton(
@@ -307,30 +311,19 @@ private fun RotationTopBar(state: RotationState, sort: AppSortState, onBack: () 
     val watch = LocalWatch.current
     TopAppBar(
         title = {
-            Column {
-                Text(
-                    stringResource(R.string.rotation),
-                    style = if (watch) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleLarge,
-                    maxLines = if (watch) 1 else Int.MAX_VALUE,
-                    overflow = if (watch) TextOverflow.Ellipsis else TextOverflow.Clip,
-                )
-                Text(
-                    text =
-                        if (state.gateOn) {
-                            stringResource(R.string.rotation_count, state.modes.size)
-                        } else {
-                            stringResource(R.string.rotation_gate_off, state.modes.size)
-                        },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            TitleWithSubtitle(
+                title = stringResource(R.string.rotation),
+                subtitle =
+                    if (state.gateOn) {
+                        stringResource(R.string.rotation_count, state.modes.size)
+                    } else {
+                        stringResource(R.string.rotation_gate_off, state.modes.size)
+                    },
+            )
         },
         windowInsets = watchTopAppBarInsets(),
         navigationIcon = {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
-            }
+            BackButton(onClick = onBack)
         },
         actions = {
             if (!watch) {
@@ -352,11 +345,7 @@ private fun RotationTopBar(state: RotationState, sort: AppSortState, onBack: () 
 
 @Composable
 private fun RotationFilters(state: RotationState, modifier: Modifier) {
-    Row(
-        modifier = Modifier.fillMaxWidth().then(modifier).padding(horizontal = 16.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    FilterRow(modifier) {
         AppFilterChip(
             modifier = Modifier.weight(1f),
             label = stringResource(R.string.all),
@@ -374,63 +363,16 @@ private fun RotationFilters(state: RotationState, modifier: Modifier) {
             onClick = { state.showOnlyConfigured = true },
         )
         if (LocalWatch.current) {
-            IconButton(
-                onClick = {
-                    state.searchOpen = !state.searchOpen
-                    if (!state.searchOpen) state.query = ""
-                }
-            ) {
-                Icon(
-                    if (state.searchOpen) Icons.Filled.Close else Icons.Filled.Search,
-                    contentDescription = stringResource(R.string.search_apps),
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun RotationSearch(state: RotationState, modifier: Modifier) {
-    if (LocalWatch.current) {
-        if (state.searchOpen) {
-            WatchSearchField(
-                query = state.query,
-                hint = stringResource(R.string.search_apps),
-                enabled = state.gateOn,
-                onQuery = { state.query = it },
+            SearchToggleButton(
+                open = state.searchOpen,
+                onOpenChange = {
+                    state.searchOpen = it
+                    if (!it) state.query = ""
+                },
+                contentDescription = stringResource(R.string.search_apps),
             )
         }
-        return
     }
-    OutlinedTextField(
-        value = state.query,
-        onValueChange = { state.query = it },
-        modifier =
-            Modifier.fillMaxWidth()
-                .then(modifier)
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-                .televisionTextInput(MaterialTheme.shapes.extraLarge),
-        enabled = state.gateOn,
-        placeholder = { Text(stringResource(R.string.search_apps)) },
-        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-        trailingIcon = {
-            if (state.query.isNotEmpty()) {
-                IconButton(onClick = { state.query = "" }) {
-                    Icon(
-                        Icons.Filled.Close,
-                        contentDescription = stringResource(android.R.string.cancel),
-                    )
-                }
-            }
-        },
-        singleLine = true,
-        shape = MaterialTheme.shapes.extraLarge,
-        colors =
-            OutlinedTextFieldDefaults.colors(
-                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                focusedBorderColor = MaterialTheme.colorScheme.primary,
-            ),
-    )
 }
 
 @Composable
@@ -471,19 +413,11 @@ private fun RotationRow(state: RotationState, pi: PackageInfo) {
     }
 }
 
-@Composable
-private fun EmptyRotationMessage(state: RotationState) {
-    Text(
-        text =
-            stringResource(
-                when {
-                    !state.running -> R.string.rotation_needs_shizuku
-                    state.query.isNotBlank() -> R.string.apps_no_match
-                    state.showOnlyConfigured -> R.string.rotation_empty
-                    else -> R.string.apps_empty
-                }
-            ),
-        style = MaterialTheme.typography.bodyMedium,
-        textAlign = TextAlign.Center,
-    )
-}
+@StringRes
+private fun emptyRotationRes(state: RotationState): Int =
+    when {
+        !state.running -> R.string.rotation_needs_shizuku
+        state.query.isNotBlank() -> R.string.apps_no_match
+        state.showOnlyConfigured -> R.string.rotation_empty
+        else -> R.string.apps_empty
+    }

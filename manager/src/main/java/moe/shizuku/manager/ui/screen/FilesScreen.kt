@@ -5,7 +5,6 @@ import android.content.Intent
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.widget.Toast
-import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -31,7 +30,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.ContentCut
 import androidx.compose.material.icons.outlined.ContentPaste
@@ -44,15 +42,11 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material.icons.outlined.Sort
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -74,7 +68,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -95,12 +88,20 @@ import moe.shizuku.manager.files.icon
 import moe.shizuku.manager.files.kindOf
 import moe.shizuku.manager.files.mimeOf
 import moe.shizuku.manager.ui.component.AppAlertDialog
-import moe.shizuku.manager.ui.component.CenteredMessage
+import moe.shizuku.manager.ui.component.BackButton
+import moe.shizuku.manager.ui.component.ConfirmDialog
+import moe.shizuku.manager.ui.component.EmptyMessage
+import moe.shizuku.manager.ui.component.IconMenu
+import moe.shizuku.manager.ui.component.LoadingMessage
+import moe.shizuku.manager.ui.component.MenuItem
+import moe.shizuku.manager.ui.component.NameDialog
 import moe.shizuku.manager.ui.component.PillButton
-import moe.shizuku.manager.ui.component.PillButtonQuiet
+import moe.shizuku.manager.ui.component.ProgressDialog
 import moe.shizuku.manager.ui.component.ScrollToTopButton
 import moe.shizuku.manager.ui.component.SegmentedCard
 import moe.shizuku.manager.ui.component.SegmentedListItem
+import moe.shizuku.manager.ui.component.SelectionTopBar
+import moe.shizuku.manager.ui.component.watchTopAppBarInsets
 import moe.shizuku.manager.utils.Diag
 
 /** How the rows of a folder are ordered. Folders are always first, whatever this says. */
@@ -360,7 +361,7 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
 
     Column(modifier = Modifier.fillMaxSize()) {
         if (state.selecting) {
-            SelectionTopBar(state, shown)
+            FilesSelectionBar(state, shown)
         } else {
             BrowseTopBar(state, onBack)
         }
@@ -409,24 +410,30 @@ private fun ColumnScope.FolderContent(
     val current = state.entries
     val failure = state.failure
     when {
-        current == null && failure == null -> CenteredMessage { LoadingIndicator() }
+        current == null && failure == null -> LoadingMessage()
 
-        !PrivilegedFiles.isAvailable() -> FolderMessage(stringResource(R.string.files_needs_shizuku), quiet = false)
+        !PrivilegedFiles.isAvailable() -> EmptyMessage(stringResource(R.string.files_needs_shizuku))
 
         // A refusal is the platform's, and it is worth showing rather than flattening into
         // "empty": /data as the shell is denied, and saying so is the answer to the question
         // that sent somebody here.
-        failure != null -> FolderMessage(stringResource(R.string.files_failed, state.path) + "\n\n" + failure)
+        failure != null ->
+            EmptyMessage(
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                text = stringResource(R.string.files_failed, state.path) + "\n\n" + failure,
+            )
 
         shown.isEmpty() ->
-            FolderMessage(
-                stringResource(
-                    if (!state.showHidden && current.orEmpty().isNotEmpty()) {
-                        R.string.files_all_hidden
-                    } else {
-                        R.string.files_empty
-                    }
-                )
+            EmptyMessage(
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                text =
+                    stringResource(
+                        if (!state.showHidden && current.orEmpty().isNotEmpty()) {
+                            R.string.files_all_hidden
+                        } else {
+                            R.string.files_empty
+                        }
+                    ),
             )
 
         else ->
@@ -439,18 +446,6 @@ private fun ColumnScope.FolderContent(
                     modifier = Modifier.align(Alignment.BottomEnd),
                 )
             }
-    }
-}
-
-@Composable
-private fun FolderMessage(text: String, quiet: Boolean = true) {
-    CenteredMessage {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodyMedium,
-            textAlign = TextAlign.Center,
-            color = if (quiet) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified,
-        )
     }
 }
 
@@ -502,78 +497,77 @@ private fun FileList(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun SelectionTopBar(state: FilesState, shown: List<PrivilegedFiles.Entry>) {
+private fun FilesSelectionBar(state: FilesState, shown: List<PrivilegedFiles.Entry>) {
     var actionsMenu by remember { mutableStateOf(false) }
-    TopAppBar(
-        // One line, and room for it: the actions live in the overflow so the count is the only
-        // thing up here, and "1 selected" does not break across lines.
-        title = {
-            Text(
-                stringResource(R.string.batch_selected_count, state.selected.size),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        },
-        windowInsets = watchTopAppBarInsets(),
-        navigationIcon = {
-            IconButton(onClick = { state.selected = emptySet() }) {
-                Icon(Icons.Outlined.Close, contentDescription = null)
+    // One line, and room for it: the actions live in the overflow so the count is the only
+    // thing up here, and "1 selected" does not break across lines.
+    SelectionTopBar(
+        title = stringResource(R.string.batch_selected_count, state.selected.size),
+        onClear = { state.selected = emptySet() },
+    ) {
+        // Delete is out here on its own because it is the one that cannot be undone,
+        // so it should not be a menu away from the finger that just selected things.
+        IconButton(onClick = { state.confirmingDelete = true }) {
+            Icon(Icons.Outlined.DeleteOutline, contentDescription = stringResource(R.string.delete))
+        }
+        IconMenu(
+            icon = Icons.Outlined.MoreVert,
+            contentDescription = null,
+            expanded = actionsMenu,
+            onExpandedChange = { actionsMenu = it },
+        ) {
+            fun pick(action: () -> Unit) {
+                actionsMenu = false
+                action()
             }
-        },
-        actions = {
-            // Delete is out here on its own because it is the one that cannot be undone,
-            // so it should not be a menu away from the finger that just selected things.
-            IconButton(onClick = { state.confirmingDelete = true }) {
-                Icon(
-                    Icons.Outlined.DeleteOutline,
-                    contentDescription = stringResource(R.string.delete),
-                )
-            }
-            IconButton(onClick = { actionsMenu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = null) }
-            DropdownMenu(expanded = actionsMenu, onDismissRequest = { actionsMenu = false }) {
-                fun pick(action: () -> Unit) {
-                    actionsMenu = false
-                    action()
-                }
-                MenuAction(R.string.select_all, Icons.Outlined.SelectAll) {
+            MenuItem(
+                stringResource(R.string.select_all),
+                icon = Icons.Outlined.SelectAll,
+                onClick = {
                     pick { state.selected = shown.map { joinPath(state.path, it.name) }.toSet() }
-                }
-                if (state.selected.size == 1) {
-                    MenuAction(R.string.rename, Icons.Outlined.DriveFileRenameOutline) {
+                },
+            )
+            if (state.selected.size == 1) {
+                MenuItem(
+                    stringResource(R.string.rename),
+                    icon = Icons.Outlined.DriveFileRenameOutline,
+                    onClick = {
                         pick {
                             state.selectedPaths().firstOrNull()?.let {
                                 state.ask = Ask.Rename(it.substringAfterLast('/'))
                             }
                         }
-                    }
-                }
-                MenuAction(R.string.copy, Icons.Outlined.ContentCopy) {
+                    },
+                )
+            }
+            MenuItem(
+                stringResource(R.string.copy),
+                icon = Icons.Outlined.ContentCopy,
+                onClick = {
                     pick {
                         state.clipboard = state.selectedPaths() to false
                         state.selected = emptySet()
                     }
-                }
-                MenuAction(R.string.files_action_cut, Icons.Outlined.ContentCut) {
+                },
+            )
+            MenuItem(
+                stringResource(R.string.files_action_cut),
+                icon = Icons.Outlined.ContentCut,
+                onClick = {
                     pick {
                         state.clipboard = state.selectedPaths() to true
                         state.selected = emptySet()
                     }
-                }
-                MenuAction(R.string.files_action_compress, Icons.Outlined.FolderZip) { pick(state::compressOrExtract) }
-            }
-        },
-    )
-}
-
-@Composable
-private fun MenuAction(@StringRes label: Int, icon: ImageVector, onClick: () -> Unit) {
-    DropdownMenuItem(
-        text = { Text(stringResource(label)) },
-        leadingIcon = { Icon(icon, contentDescription = null) },
-        onClick = onClick,
-    )
+                },
+            )
+            MenuItem(
+                stringResource(R.string.files_action_compress),
+                icon = Icons.Outlined.FolderZip,
+                onClick = { pick(state::compressOrExtract) },
+            )
+        }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -583,7 +577,7 @@ private fun BrowseTopBar(state: FilesState, onBack: () -> Unit) {
         title = { Text(stringResource(R.string.tab_files)) },
         windowInsets = watchTopAppBarInsets(),
         navigationIcon = {
-            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null) }
+            BackButton(onClick = onBack)
         },
         actions = {
             state.clipboard?.let { (paths, cut) ->
@@ -603,7 +597,7 @@ private fun BrowseTopBar(state: FilesState, onBack: () -> Unit) {
                     contentDescription = stringResource(R.string.files_action_new_folder),
                 )
             }
-            SortMenu(state)
+            FilesSortMenu(state)
             IconButton(onClick = { state.version++ }) {
                 Icon(
                     Icons.Outlined.Refresh,
@@ -615,49 +609,36 @@ private fun BrowseTopBar(state: FilesState, onBack: () -> Unit) {
 }
 
 @Composable
-private fun SortMenu(state: FilesState) {
+private fun FilesSortMenu(state: FilesState) {
     var open by remember { mutableStateOf(false) }
-    IconButton(onClick = { open = true }) {
-        Icon(
-            Icons.Outlined.Sort,
-            contentDescription = stringResource(R.string.sort),
-        )
-    }
-    DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+    IconMenu(
+        icon = Icons.Outlined.Sort,
+        contentDescription = stringResource(R.string.sort),
+        expanded = open,
+        onExpandedChange = { open = it },
+    ) {
         fun pick(action: () -> Unit) {
             action()
             open = false
         }
         Sort.entries.forEach { option ->
-            DropdownMenuItem(
-                text = {
-                    Text(
-                        stringResource(
-                            when (option) {
-                                Sort.NAME -> R.string.files_sort_name
-                                Sort.SIZE -> R.string.files_sort_size
-                                Sort.MODIFIED -> R.string.files_sort_modified
-                            }
-                        )
-                    )
-                },
+            MenuItem(
+                stringResource(
+                    when (option) {
+                        Sort.NAME -> R.string.files_sort_name
+                        Sort.SIZE -> R.string.files_sort_size
+                        Sort.MODIFIED -> R.string.files_sort_modified
+                    }
+                ),
                 onClick = { pick { state.sort = option } },
             )
         }
-        DropdownMenuItem(
-            text = {
-                Text(
-                    stringResource(
-                        if (state.descending) R.string.files_sort_ascending else R.string.files_sort_descending
-                    )
-                )
-            },
+        MenuItem(
+            stringResource(if (state.descending) R.string.files_sort_ascending else R.string.files_sort_descending),
             onClick = { pick { state.descending = !state.descending } },
         )
-        DropdownMenuItem(
-            text = {
-                Text(stringResource(if (state.showHidden) R.string.files_hide_hidden else R.string.files_show_hidden))
-            },
+        MenuItem(
+            stringResource(if (state.showHidden) R.string.files_hide_hidden else R.string.files_show_hidden),
             onClick = { pick { state.showHidden = !state.showHidden } },
         )
     }
@@ -674,34 +655,26 @@ private fun FilesDialogs(state: FilesState) {
     }
 
     state.progress?.let { running ->
-        ProgressDialog(progress = running, onCancel = { state.cancelling.set(true) })
+        OperationProgressDialog(progress = running, onCancel = { state.cancelling.set(true) })
     }
 
     state.ask?.let { question ->
         NameDialog(
-            ask = question,
+            title = stringResource(question.title),
+            initial = question.initial,
+            label = stringResource(R.string.name),
             onDismiss = { state.ask = null },
             onConfirm = { name -> state.answer(question, name) },
         )
     }
 
     if (state.confirmingDelete) {
-        AppAlertDialog(
-            onDismissRequest = { state.confirmingDelete = false },
-            title = {
-                Text(
-                    pluralStringResource(R.plurals.files_dialog_delete_title, state.selected.size, state.selected.size)
-                )
-            },
-            text = { Text(stringResource(R.string.files_dialog_delete_message)) },
-            confirmButton = {
-                PillButton(onClick = state::deleteSelected) { Text(stringResource(R.string.delete)) }
-            },
-            dismissButton = {
-                PillButtonQuiet(onClick = { state.confirmingDelete = false }) {
-                    Text(stringResource(android.R.string.cancel))
-                }
-            },
+        ConfirmDialog(
+            title = pluralStringResource(R.plurals.files_dialog_delete_title, state.selected.size, state.selected.size),
+            message = stringResource(R.string.files_dialog_delete_message),
+            onDismiss = { state.confirmingDelete = false },
+            onConfirm = state::deleteSelected,
+            confirmLabel = stringResource(R.string.delete),
         )
     }
 }
@@ -793,68 +766,25 @@ private fun RootChip(label: String, selected: Boolean, onClick: () -> Unit) {
 
 /** What an operation is doing, with the one thing a long operation has to offer: stopping it. */
 @Composable
-private fun ProgressDialog(progress: FileOperations.Progress, onCancel: () -> Unit) {
-    AppAlertDialog(
-        onDismissRequest = {},
-        title = {
-            Text(
-                stringResource(
-                    when (progress.stage) {
-                        FileOperations.Stage.COPYING -> R.string.files_working_copying
-                        FileOperations.Stage.MOVING -> R.string.files_working_moving
-                        FileOperations.Stage.DELETING -> R.string.files_working_deleting
-                        FileOperations.Stage.COMPRESSING -> R.string.files_working_compressing
-                        FileOperations.Stage.EXTRACTING -> R.string.files_working_extracting
-                    }
-                )
-            )
-        },
-        text = {
-            Column {
-                Text(progress.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                Spacer(modifier = Modifier.height(12.dp))
-                val fraction = progress.fraction
-                if (fraction == null) {
-                    // Nothing knows the total yet: the walk that counts the work is itself the
-                    // first part of the work, and a bar at zero would say it had not started.
-                    LoadingIndicator()
-                } else {
-                    LinearProgressIndicator(
-                        progress = { fraction },
-                        modifier = Modifier.fillMaxWidth().height(8.dp),
-                    )
+private fun OperationProgressDialog(progress: FileOperations.Progress, onCancel: () -> Unit) {
+    ProgressDialog(
+        title =
+            stringResource(
+                when (progress.stage) {
+                    FileOperations.Stage.COPYING -> R.string.files_working_copying
+                    FileOperations.Stage.MOVING -> R.string.files_working_moving
+                    FileOperations.Stage.DELETING -> R.string.files_working_deleting
+                    FileOperations.Stage.COMPRESSING -> R.string.files_working_compressing
+                    FileOperations.Stage.EXTRACTING -> R.string.files_working_extracting
                 }
-            }
-        },
-        confirmButton = {
-            PillButton(onClick = onCancel) { Text(stringResource(android.R.string.cancel)) }
-        },
-    )
-}
-
-/** A name to type: the three operations that need one, and nothing else about them. */
-@Composable
-private fun NameDialog(ask: Ask, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
-    var value by remember(ask) { mutableStateOf(ask.initial) }
-
-    AppAlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(ask.title)) },
-        text = {
-            OutlinedTextField(
-                value = value,
-                onValueChange = { value = it },
-                label = { Text(stringResource(R.string.name)) },
-                singleLine = true,
-            )
-        },
-        confirmButton = {
-            PillButton(onClick = { onConfirm(value) }) { Text(stringResource(android.R.string.ok)) }
-        },
-        dismissButton = {
-            PillButtonQuiet(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) }
-        },
-    )
+            ),
+        // Null while nothing knows the total yet: the walk that counts the work is itself the
+        // first part of the work, and a bar at zero would say it had not started.
+        fraction = progress.fraction,
+        onCancel = onCancel,
+    ) {
+        Text(progress.name, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
 }
 
 /**

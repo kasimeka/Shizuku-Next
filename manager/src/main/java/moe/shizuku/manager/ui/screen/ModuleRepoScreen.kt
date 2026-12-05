@@ -23,7 +23,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.Sort
@@ -34,7 +33,6 @@ import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -73,12 +71,15 @@ import moe.shizuku.manager.module.ModuleCatalog
 import moe.shizuku.manager.module.ModuleRepo
 import moe.shizuku.manager.module.ModuleSettings
 import moe.shizuku.manager.module.Release
+import moe.shizuku.manager.ui.component.BackButton
+import moe.shizuku.manager.ui.component.IconMenu
 import moe.shizuku.manager.ui.component.RefreshBox
 import moe.shizuku.manager.ui.component.ScrollToTopButton
 import moe.shizuku.manager.ui.component.TelevisionRefreshButton
 import moe.shizuku.manager.ui.component.cardOutlineBorder
 import moe.shizuku.manager.ui.component.televisionEnterOnRight
 import moe.shizuku.manager.ui.component.televisionTextInput
+import moe.shizuku.manager.ui.component.watchTopAppBarInsets
 import moe.shizuku.manager.utils.CustomTabsHelper
 
 /**
@@ -173,9 +174,7 @@ fun ModuleRepoScreen(
             },
             windowInsets = watchTopAppBarInsets(),
             navigationIcon = {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
-                }
+                BackButton(onClick = onBack)
             },
             actions = {
                 TelevisionRefreshButton(refreshing, refresh)
@@ -197,20 +196,14 @@ fun ModuleRepoScreen(
                     }
 
                     // Their four orders, one at a time, in their own words.
-                    Box {
-                        IconButton(onClick = { sortDialog = true }) {
-                            Icon(
-                                imageVector = Icons.Filled.Sort,
-                                contentDescription = stringResource(R.string.sort),
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = sortDialog,
-                            onDismissRequest = { sortDialog = false },
-                        ) {
-                            RepoOrder.entries.forEach { order ->
-                                RepoSortChoice(order.label, sort == order) { sort = order.saved() }
-                            }
+                    IconMenu(
+                        icon = Icons.Filled.Sort,
+                        contentDescription = stringResource(R.string.sort),
+                        expanded = sortDialog,
+                        onExpandedChange = { sortDialog = it },
+                    ) {
+                        RepoOrder.entries.forEach { order ->
+                            RepoSortChoice(order.label, sort == order) { sort = order.saved() }
                         }
                     }
                 }

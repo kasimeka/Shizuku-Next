@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.PlayArrow
 import androidx.compose.material.icons.outlined.Stop
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -40,7 +39,9 @@ import moe.shizuku.manager.module.AdbModule
 import moe.shizuku.manager.module.AdbModuleManager
 import moe.shizuku.manager.module.ModuleCommandRequest
 import moe.shizuku.manager.module.ModuleSettings
+import moe.shizuku.manager.ui.component.BackButton
 import moe.shizuku.manager.ui.component.ScrollToTopButton
+import moe.shizuku.manager.ui.component.watchTopAppBarInsets
 
 /**
  * A module's action, on its own screen.
@@ -116,9 +117,7 @@ fun ModuleActionScreen(module: AdbModule, onBack: () -> Unit) {
                 title = { Text(module.name) },
                 windowInsets = watchTopAppBarInsets(),
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
-                    }
+                    BackButton(onClick = onBack)
                 },
                 actions = {
                     if (running) {

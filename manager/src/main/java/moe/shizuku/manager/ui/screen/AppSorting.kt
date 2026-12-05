@@ -1,15 +1,12 @@
 package moe.shizuku.manager.ui.screen
 
 import android.content.pm.PackageInfo
-import androidx.compose.foundation.layout.Box
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Sort
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
@@ -22,6 +19,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.core.content.edit
 import moe.shizuku.manager.R
 import moe.shizuku.manager.ShizukuSettings
+import moe.shizuku.manager.ui.component.IconMenu
+import moe.shizuku.manager.ui.component.MenuItem
 
 /**
  * The orders every app list offers, so the same words mean the same order wherever a list of apps is read: the Apps
@@ -148,49 +147,41 @@ fun AppSortMenu(
 ) {
     var open by remember { mutableStateOf(false) }
 
-    Box(modifier = modifier) {
-        IconButton(onClick = { open = true }) {
-            Icon(
-                Icons.Filled.Sort,
-                contentDescription = stringResource(R.string.sort),
-            )
+    IconMenu(
+        icon = Icons.Filled.Sort,
+        contentDescription = stringResource(R.string.sort),
+        expanded = open,
+        onExpandedChange = { open = it },
+        modifier = modifier,
+    ) {
+        AppSortMenuItems {
+            onSortOrderChange(it)
+            open = false
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        if (keepInPlace != null) {
+            HorizontalDivider()
             DropdownMenuItem(
-                text = { Text(stringResource(R.string.app_management_sort_last_added)) },
-                onClick = {
-                    onSortOrderChange(SortOrder.RECENTLY_INSTALLED)
-                    open = false
+                text = { Text(stringResource(R.string.apps_sort_keep_in_place)) },
+                leadingIcon = {
+                    if (keepInPlace) {
+                        Icon(Icons.Filled.Check, contentDescription = null)
+                    }
                 },
+                // Stays open after the tap, so the tick that just changed is seen where it
+                // changed. The other items close the menu because they are the whole answer.
+                onClick = { onKeepInPlaceChange(!keepInPlace) },
             )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.updated)) },
-                onClick = {
-                    onSortOrderChange(SortOrder.RECENTLY_UPDATED)
-                    open = false
-                },
-            )
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.app_management_sort_alphabetical)) },
-                onClick = {
-                    onSortOrderChange(SortOrder.ALPHABETICAL)
-                    open = false
-                },
-            )
-            if (keepInPlace != null) {
-                HorizontalDivider()
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.apps_sort_keep_in_place)) },
-                    leadingIcon = {
-                        if (keepInPlace) {
-                            Icon(Icons.Filled.Check, contentDescription = null)
-                        }
-                    },
-                    // Stays open after the tap, so the tick that just changed is seen where it
-                    // changed. The other items close the menu because they are the whole answer.
-                    onClick = { onKeepInPlaceChange(!keepInPlace) },
-                )
-            }
         }
     }
+}
+
+/** The three orders, as menu items, for a menu that offers them among other things. */
+@Composable
+fun AppSortMenuItems(onPick: (SortOrder) -> Unit) {
+    MenuItem(
+        stringResource(R.string.app_management_sort_last_added),
+        onClick = { onPick(SortOrder.RECENTLY_INSTALLED) },
+    )
+    MenuItem(stringResource(R.string.updated), onClick = { onPick(SortOrder.RECENTLY_UPDATED) })
+    MenuItem(stringResource(R.string.app_management_sort_alphabetical), onClick = { onPick(SortOrder.ALPHABETICAL) })
 }

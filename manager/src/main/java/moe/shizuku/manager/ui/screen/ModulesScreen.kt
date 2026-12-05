@@ -53,7 +53,6 @@ import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -110,6 +109,8 @@ import moe.shizuku.manager.module.ModuleServices
 import moe.shizuku.manager.module.ModuleSettings
 import moe.shizuku.manager.module.ModuleUpdate
 import moe.shizuku.manager.ui.component.AppAlertDialog
+import moe.shizuku.manager.ui.component.IconMenu
+import moe.shizuku.manager.ui.component.MenuItem
 import moe.shizuku.manager.ui.component.PillButton
 import moe.shizuku.manager.ui.component.PillButtonQuiet
 import moe.shizuku.manager.ui.component.RefreshBox
@@ -119,6 +120,7 @@ import moe.shizuku.manager.ui.component.cardOutlineBorder
 import moe.shizuku.manager.ui.component.televisionEnterOnRight
 import moe.shizuku.manager.ui.component.televisionFocusShape
 import moe.shizuku.manager.ui.component.televisionTextInput
+import moe.shizuku.manager.ui.component.watchTopAppBarInsets
 import moe.shizuku.manager.ui.theme.LocalWatch
 
 /** What the modules screen holds. Coroutines run in the screen's [scope]. */
@@ -573,15 +575,7 @@ private fun ModulesActions(state: ModulesState) {
 
     // Their sort, behind the overflow as a menu: one order at a time and their
     // three preferences for what comes first.
-    Box {
-        IconButton(onClick = { state.sortDialog = true }) {
-            Icon(
-                imageVector = Icons.Filled.Sort,
-                contentDescription = stringResource(R.string.sort),
-            )
-        }
-        SortMenu(state)
-    }
+    SortMenu(state)
 
     // The catalog is where modules are found, so its icon stays in the
     // header on every layout. A watch has room for one more beside it: the
@@ -613,9 +607,11 @@ private fun ModulesActions(state: ModulesState) {
 @Composable
 private fun SortMenu(state: ModulesState) {
     val sort = state.sort
-    DropdownMenu(
+    IconMenu(
+        icon = Icons.Filled.Sort,
+        contentDescription = stringResource(R.string.sort),
         expanded = state.sortDialog,
-        onDismissRequest = { state.sortDialog = false },
+        onExpandedChange = { state.sortDialog = it },
     ) {
         ModuleOrder.entries.forEach { order ->
             SortChoice(order.label, sort.order == order) { state.sort = sort.copy(order = order).saved() }
@@ -630,8 +626,8 @@ private fun SortMenu(state: ModulesState) {
             state.sort = sort.copy(webUiFirst = !sort.webUiFirst).saved()
         }
         if (LocalWatch.current) {
-            DropdownMenuItem(
-                text = { Text(stringResource(R.string.modules_settings_item)) },
+            MenuItem(
+                stringResource(R.string.modules_settings_item),
                 onClick = {
                     state.sortDialog = false
                     state.tuneDialog = true

@@ -21,12 +21,9 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.PlayArrow
@@ -43,8 +40,6 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
@@ -61,7 +56,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
@@ -90,13 +84,17 @@ import moe.shizuku.manager.manage.InstalledPackages
 import moe.shizuku.manager.manage.Logcat
 import moe.shizuku.manager.ui.component.AppAlertDialog
 import moe.shizuku.manager.ui.component.AppFilterChip
-import moe.shizuku.manager.ui.component.CenteredMessage
+import moe.shizuku.manager.ui.component.BackButton
+import moe.shizuku.manager.ui.component.EmptyMessage
 import moe.shizuku.manager.ui.component.PillButtonQuiet
 import moe.shizuku.manager.ui.component.ScrollToTopButton
+import moe.shizuku.manager.ui.component.SearchField
+import moe.shizuku.manager.ui.component.WatchSearchField
 import moe.shizuku.manager.ui.component.appLabel
 import moe.shizuku.manager.ui.component.packageLine
 import moe.shizuku.manager.ui.component.rowKey
-import moe.shizuku.manager.ui.component.televisionTextInput
+import moe.shizuku.manager.ui.component.watchTopAppBarInsets
+import moe.shizuku.manager.ui.component.watchWindowHeight
 import moe.shizuku.manager.ui.theme.LocalWatch
 import moe.shizuku.manager.utils.Diag
 import moe.shizuku.manager.utils.ShizukuStateMachine
@@ -147,9 +145,7 @@ fun LogScreen(bottomPadding: Dp, onBack: () -> Unit) {
             },
             windowInsets = watchTopAppBarInsets(),
             navigationIcon = {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
-                }
+                BackButton(onClick = onBack)
             },
         )
 
@@ -296,7 +292,13 @@ private fun AppLogTab(bottomPadding: Dp) {
             }
         }
 
-        SearchField(query) { query = it }
+        SearchField(
+            query = query,
+            onQueryChange = { query = it },
+            hint = stringResource(R.string.log_search_hint),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+        )
 
         Box(modifier = Modifier.fillMaxSize()) {
             // Identified once per read rather than per frame: the entries are the same objects
@@ -310,7 +312,11 @@ private fun AppLogTab(bottomPadding: Dp) {
             )
 
             if (shown.isEmpty()) {
-                EmptyMessage(if (query.isNotBlank() || tag != null) R.string.apps_no_match else R.string.log_empty)
+                EmptyMessage(
+                    stringResource(
+                        if (query.isNotBlank() || tag != null) R.string.apps_no_match else R.string.log_empty
+                    )
+                )
             }
         }
     }
@@ -345,16 +351,6 @@ private fun filterEntries(
 private fun Diag.Entry.isProblem() = level == 'W' || level == 'E'
 
 private fun Logcat.Line.isProblem() = level == 'W' || level == 'E'
-
-@Composable
-private fun EmptyMessage(@StringRes text: Int) {
-    CenteredMessage {
-        Text(
-            text = stringResource(text),
-            style = MaterialTheme.typography.bodyMedium,
-        )
-    }
-}
 
 /**
  * Recording the device's log, for one app or for everything.
@@ -444,18 +440,26 @@ private fun CaptureTab(bottomPadding: Dp) {
             listState = listState,
         )
 
-        SearchField(query) { query = it }
+        SearchField(
+            query = query,
+            onQueryChange = { query = it },
+            hint = stringResource(R.string.log_search_hint),
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+        )
 
         Box(modifier = Modifier.fillMaxSize()) {
             LogLineList(lines = shown, query = query, bottomPadding = bottomPadding, listState = listState)
 
             if (shown.isEmpty()) {
                 EmptyMessage(
-                    when {
-                        query.isNotBlank() || filter != LogFilter.ALL -> R.string.apps_no_match
-                        state.running -> R.string.log_capture_waiting
-                        else -> R.string.log_capture_empty
-                    }
+                    stringResource(
+                        when {
+                            query.isNotBlank() || filter != LogFilter.ALL -> R.string.apps_no_match
+                            state.running -> R.string.log_capture_waiting
+                            else -> R.string.log_capture_empty
+                        }
+                    )
                 )
             }
         }
@@ -591,9 +595,7 @@ private fun SavedTab(bottomPadding: Dp) {
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = { viewing = null }) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
-                }
+                BackButton(onClick = { viewing = null })
                 Text(open.file.name, style = MaterialTheme.typography.titleSmall, maxLines = 1)
                 Box(modifier = Modifier.weight(1f))
                 IconButton(onClick = { shareFile(context, open.file) }) {
@@ -641,7 +643,7 @@ private fun SavedTab(bottomPadding: Dp) {
             }
         }
 
-        if (sessions.isEmpty()) EmptyMessage(R.string.log_capture_empty)
+        if (sessions.isEmpty()) EmptyMessage(stringResource(R.string.log_capture_empty))
 
         ScrollToTopButton(
             listState = listState,
@@ -759,7 +761,7 @@ private fun AppPickerDialog(onDismiss: () -> Unit, onPick: (Logcat.Scope.App) ->
                             )
                         }
                     }
-                    WatchAppSearchField(query, stringResource(R.string.search_apps)) { query = it }
+                    WatchSearchField(query, stringResource(R.string.search_apps), onQuery = { query = it })
                     LazyColumn(modifier = Modifier.weight(1f)) {
                         items(shown, key = { it.rowKey() }) { pi ->
                             ListItem(
@@ -789,7 +791,13 @@ private fun AppPickerDialog(onDismiss: () -> Unit, onPick: (Logcat.Scope.App) ->
         title = { Text(stringResource(R.string.log_capture_choose)) },
         text = {
             Column {
-                SearchField(query, stringResource(R.string.search_apps)) { query = it }
+                SearchField(
+                    query = query,
+                    onQueryChange = { query = it },
+                    hint = stringResource(R.string.search_apps),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
+                )
                 LazyColumn(modifier = Modifier.height(420.dp)) {
                     items(shown, key = { it.rowKey() }) { pi ->
                         ListItem(
@@ -831,98 +839,6 @@ private fun filterLines(lines: List<Logcat.Line>, query: String, filter: LogFilt
     return byKind.filter {
         it.message.contains(trimmed, ignoreCase = true) || it.tag.contains(trimmed, ignoreCase = true)
     }
-}
-
-/** The search box, the same shape on both tabs. */
-@Composable
-private fun WatchAppSearchField(
-    query: String,
-    hint: String,
-    onQuery: (String) -> Unit,
-) {
-    Surface(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
-        shape = MaterialTheme.shapes.extraLarge,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().height(48.dp).padding(horizontal = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Icon(
-                Icons.Filled.Search,
-                contentDescription = null,
-                modifier = Modifier.size(20.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            BasicTextField(
-                value = query,
-                onValueChange = onQuery,
-                singleLine = true,
-                textStyle =
-                    MaterialTheme.typography.bodyMedium.copy(
-                        fontFamily = FontFamily.Monospace,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    ),
-                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
-                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-                decorationBox = { inner ->
-                    if (query.isEmpty()) {
-                        Text(
-                            hint,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                    inner()
-                },
-            )
-            if (query.isNotEmpty()) {
-                IconButton(onClick = { onQuery("") }, modifier = Modifier.size(40.dp)) {
-                    Icon(
-                        Icons.Filled.Close,
-                        contentDescription = stringResource(android.R.string.cancel),
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun SearchField(
-    query: String,
-    hint: String = stringResource(R.string.log_search_hint),
-    onQuery: (String) -> Unit,
-) {
-    OutlinedTextField(
-        value = query,
-        onValueChange = onQuery,
-        modifier =
-            Modifier.fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp)
-                .televisionTextInput(MaterialTheme.shapes.extraLarge),
-        placeholder = { Text(hint) },
-        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-        trailingIcon = {
-            if (query.isNotEmpty()) {
-                IconButton(onClick = { onQuery("") }) {
-                    Icon(Icons.Filled.Close, contentDescription = stringResource(android.R.string.cancel))
-                }
-            }
-        },
-        singleLine = true,
-        textStyle = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
-        shape = MaterialTheme.shapes.extraLarge,
-        colors =
-            OutlinedTextFieldDefaults.colors(
-                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                focusedBorderColor = MaterialTheme.colorScheme.primary,
-            ),
-    )
 }
 
 /**

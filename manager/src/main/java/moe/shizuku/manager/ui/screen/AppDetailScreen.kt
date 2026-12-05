@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -24,14 +23,11 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -51,7 +47,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -79,13 +74,18 @@ import moe.shizuku.manager.service.HidingWatchService
 import moe.shizuku.manager.ui.component.AppAlertDialog
 import moe.shizuku.manager.ui.component.AppIcon
 import moe.shizuku.manager.ui.component.AppStatusLabels
-import moe.shizuku.manager.ui.component.CenteredMessage
+import moe.shizuku.manager.ui.component.BackButton
 import moe.shizuku.manager.ui.component.ChipEmphasis
 import moe.shizuku.manager.ui.component.ChoiceRow
+import moe.shizuku.manager.ui.component.ConfirmDialog
+import moe.shizuku.manager.ui.component.EmptyMessage
 import moe.shizuku.manager.ui.component.ExpressiveSwitch
+import moe.shizuku.manager.ui.component.LoadingMessage
 import moe.shizuku.manager.ui.component.PillButton
 import moe.shizuku.manager.ui.component.PillButtonQuiet
+import moe.shizuku.manager.ui.component.ProgressDialog
 import moe.shizuku.manager.ui.component.ScrollToTopButton
+import moe.shizuku.manager.ui.component.SectionHeader
 import moe.shizuku.manager.ui.component.SegmentedCard
 import moe.shizuku.manager.ui.component.SegmentedColumn
 import moe.shizuku.manager.ui.component.SegmentedColumnScope
@@ -93,6 +93,7 @@ import moe.shizuku.manager.ui.component.SegmentedListItem
 import moe.shizuku.manager.ui.component.StatusChip
 import moe.shizuku.manager.ui.component.WatchDialogPanel
 import moe.shizuku.manager.ui.component.statusChipMinWidth
+import moe.shizuku.manager.ui.component.watchTopAppBarInsets
 import moe.shizuku.manager.ui.theme.LocalWatch
 import moe.shizuku.manager.utils.ShizukuStateMachine
 
@@ -309,7 +310,7 @@ fun AppDetailScreen(
             title = { Text(label, maxLines = 1) },
             windowInsets = watchTopAppBarInsets(),
             navigationIcon = {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null) }
+                BackButton(onClick = onBack)
             },
             actions = {
                 // The platform's own page for the app: everything this screen deliberately
@@ -328,17 +329,7 @@ fun AppDetailScreen(
         )
 
         if (loaded == null) {
-            CenteredMessage {
-                if (state.loading) {
-                    LoadingIndicator()
-                } else {
-                    Text(
-                        stringResource(R.string.app_detail_missing),
-                        style = MaterialTheme.typography.bodyMedium,
-                        textAlign = TextAlign.Center,
-                    )
-                }
-            }
+            if (state.loading) LoadingMessage() else EmptyMessage(stringResource(R.string.app_detail_missing))
         } else {
             AppDetailContent(
                 app = loaded,
@@ -384,7 +375,7 @@ private fun AppDetailContent(
             if (!app.uninstalled) dataSection(running, busy = state.busy, onExport, onImport)
             batterySection(app, state, running)
             networkSection(app, state, running)
-            item { SectionHeader(R.string.app_section_info) }
+            item { DetailSectionHeader(R.string.app_section_info) }
             item {
                 SegmentedColumn {
                     facts(app, yes, no).forEach { (label, value) ->
@@ -450,7 +441,7 @@ private fun AppHeader(app: AppDetail) {
 }
 
 private fun LazyListScope.permissionsSection(app: AppDetail, state: AppDetailState, enabled: Boolean) {
-    item { SectionHeader(R.string.app_section_permissions) }
+    item { DetailSectionHeader(R.string.app_section_permissions) }
     item { NoteCard(R.string.app_permissions_note) }
 
     if (app.permissions.isEmpty()) {
@@ -465,7 +456,7 @@ private fun LazyListScope.permissionsSection(app: AppDetail, state: AppDetailSta
             SegmentedColumn {
                 privileged.forEach { permission ->
                     item {
-                        PermissionRow(permission, enabled) { checked ->
+                        AppPermissionRow(permission, enabled) { checked ->
                             // Confirmation is for handing an app adb-level power.
                             // A runtime permission is the user turning on a
                             // switch they can see, and asking again would be
@@ -480,7 +471,7 @@ private fun LazyListScope.permissionsSection(app: AppDetail, state: AppDetailSta
     }
 
     if (runtime.isNotEmpty()) {
-        item { SectionHeader(R.string.app_section_runtime) }
+        item { DetailSectionHeader(R.string.app_section_runtime) }
         item {
             SegmentedColumn {
                 runtime.forEach { permission ->
@@ -488,7 +479,7 @@ private fun LazyListScope.permissionsSection(app: AppDetail, state: AppDetailSta
                         // No confirmation here: these are the permissions the
                         // user can also change in system settings, and the
                         // switch they just touched is the whole decision.
-                        PermissionRow(permission, enabled) { checked -> state.changePermission(permission, checked) }
+                        AppPermissionRow(permission, enabled) { checked -> state.changePermission(permission, checked) }
                     }
                 }
             }
@@ -497,7 +488,7 @@ private fun LazyListScope.permissionsSection(app: AppDetail, state: AppDetailSta
 }
 
 private fun LazyListScope.opsSection(app: AppDetail, state: AppDetailState, running: Boolean) {
-    item { SectionHeader(R.string.app_ops) }
+    item { DetailSectionHeader(R.string.app_ops) }
     item { NoteCard(R.string.app_ops_note) }
 
     if (!running || app.ops.isEmpty()) {
@@ -536,7 +527,7 @@ private fun LazyListScope.rotationSection(
     rotationOn: Boolean,
 ) {
     val rotationMode = app.rotationMode ?: return
-    item { SectionHeader(R.string.rotation) }
+    item { DetailSectionHeader(R.string.rotation) }
     item {
         SegmentedColumn {
             item {
@@ -590,7 +581,7 @@ private fun PickerRow(
 }
 
 private fun LazyListScope.actionsSection(app: AppDetail, state: AppDetailState, enabled: Boolean) {
-    item { SectionHeader(R.string.app_section_actions) }
+    item { DetailSectionHeader(R.string.app_section_actions) }
     item {
         SegmentedColumn {
             if (app.uninstalled) {
@@ -660,7 +651,7 @@ private fun SegmentedColumnScope.InstalledAppActions(app: AppDetail, state: AppD
 }
 
 private fun LazyListScope.dataSection(running: Boolean, busy: Boolean, onExport: () -> Unit, onImport: () -> Unit) {
-    item { SectionHeader(R.string.app_section_data) }
+    item { DetailSectionHeader(R.string.app_section_data) }
     if (!running) {
         item { NoteCard(R.string.app_data_needs_shizuku) }
         return
@@ -675,7 +666,7 @@ private fun LazyListScope.dataSection(running: Boolean, busy: Boolean, onExport:
 }
 
 private fun LazyListScope.batterySection(app: AppDetail, state: AppDetailState, running: Boolean) {
-    item { SectionHeader(R.string.battery) }
+    item { DetailSectionHeader(R.string.battery) }
     if (!running) {
         item { NoteCard(R.string.app_battery_needs_shizuku) }
         return
@@ -717,7 +708,7 @@ private fun LazyListScope.batterySection(app: AppDetail, state: AppDetailState, 
 }
 
 private fun LazyListScope.networkSection(app: AppDetail, state: AppDetailState, running: Boolean) {
-    item { SectionHeader(R.string.app_section_network) }
+    item { DetailSectionHeader(R.string.app_section_network) }
     val blocked = app.networkBlocked
     when {
         !running -> item { NoteCard(R.string.app_network_needs_shizuku) }
@@ -776,12 +767,13 @@ private fun AppDetailDialogs(state: AppDetailState, label: String) {
         ConfirmDialog(
             title = stringResource(R.string.app_grant_confirm_title, permission.short, label),
             message = stringResource(R.string.app_grant_confirm_message),
-            confirm = stringResource(R.string.grant),
             onDismiss = { state.confirmGrant = null },
-        ) {
-            state.confirmGrant = null
-            state.changePermission(permission, true)
-        }
+            onConfirm = {
+                state.confirmGrant = null
+                state.changePermission(permission, true)
+            },
+            confirmLabel = stringResource(R.string.grant),
+        )
     }
 
     state.opPicker?.let { op ->
@@ -811,44 +803,29 @@ private fun AppDetailDialogs(state: AppDetailState, label: String) {
         ConfirmDialog(
             title = stringResource(pending.title),
             message = stringResource(pending.message, pending.name),
-            confirm = stringResource(android.R.string.ok),
             onDismiss = { state.confirm = null },
-        ) {
-            state.confirm = null
-            state.runAction(pending.done) { pending.action() }
-        }
+            onConfirm = {
+                state.confirm = null
+                state.runAction(pending.done) { pending.action() }
+            },
+            confirmLabel = stringResource(android.R.string.ok),
+        )
     }
 
     state.pendingImport?.let { uri ->
         ConfirmDialog(
             title = stringResource(R.string.app_data_import_title),
             message = stringResource(R.string.app_data_import_message, label),
-            confirm = stringResource(R.string.app_data_import_action),
             onDismiss = { state.pendingImport = null },
-        ) {
-            state.pendingImport = null
-            state.startDataJob(export = false, uri)
-        }
+            onConfirm = {
+                state.pendingImport = null
+                state.startDataJob(export = false, uri)
+            },
+            confirmLabel = stringResource(R.string.app_data_import_action),
+        )
     }
 
     state.dataJob?.let { job -> DataJobDialog(job, onCancel = { state.cancelData = true }) }
-}
-
-@Composable
-private fun ConfirmDialog(
-    title: String,
-    message: String,
-    confirm: String,
-    onDismiss: () -> Unit,
-    onConfirm: () -> Unit,
-) {
-    AppAlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = { Text(message) },
-        confirmButton = { PillButton(onClick = onConfirm) { Text(confirm) } },
-        dismissButton = { PillButtonQuiet(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) } },
-    )
 }
 
 @Composable
@@ -881,40 +858,22 @@ private fun RotationDialog(current: RotationMode, state: AppDetailState) {
 
 @Composable
 private fun DataJobDialog(job: DataJob, onCancel: () -> Unit) {
-    AppAlertDialog(
-        onDismissRequest = {},
-        title = { Text(stringResource(if (job.export) R.string.app_data_exporting else R.string.app_data_importing)) },
-        text = {
-            Column {
-                Text(
-                    job.progress?.name?.takeIf { it.isNotEmpty() } ?: stringResource(R.string.app_data_preparing),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-                val fraction = job.progress?.fraction
-                if (fraction == null) {
-                    LoadingIndicator()
-                } else {
-                    LinearProgressIndicator(
-                        progress = { fraction },
-                        modifier = Modifier.fillMaxWidth().height(8.dp),
-                    )
-                }
-            }
-        },
-        confirmButton = { PillButton(onClick = onCancel) { Text(stringResource(android.R.string.cancel)) } },
-    )
+    ProgressDialog(
+        title = stringResource(if (job.export) R.string.app_data_exporting else R.string.app_data_importing),
+        fraction = job.progress?.fraction,
+        onCancel = onCancel,
+    ) {
+        Text(
+            job.progress?.name?.takeIf { it.isNotEmpty() } ?: stringResource(R.string.app_data_preparing),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
 }
 
 @Composable
-private fun SectionHeader(@StringRes title: Int) {
-    Text(
-        text = stringResource(title),
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 4.dp, end = 16.dp),
-    )
+private fun DetailSectionHeader(@StringRes title: Int) {
+    SectionHeader(stringResource(title), Modifier.padding(top = 20.dp, bottom = 4.dp))
 }
 
 @Composable
@@ -930,7 +889,7 @@ private fun NoteCard(@StringRes text: Int) {
 }
 
 @Composable
-private fun PermissionRow(
+private fun AppPermissionRow(
     permission: AppPermission,
     enabled: Boolean,
     onToggle: (Boolean) -> Unit,

@@ -5,6 +5,7 @@ import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.util.Log
 import androidx.activity.compose.BackHandler
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -22,26 +23,17 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Checklist
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SelectAll
-import androidx.compose.material.icons.filled.Sort
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -58,7 +50,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -80,20 +71,27 @@ import moe.shizuku.manager.ui.component.AppFilterChip
 import moe.shizuku.manager.ui.component.AppIcon
 import moe.shizuku.manager.ui.component.AppRowLine
 import moe.shizuku.manager.ui.component.AppStatusChips
-import moe.shizuku.manager.ui.component.CenteredMessage
+import moe.shizuku.manager.ui.component.BackButton
 import moe.shizuku.manager.ui.component.ChoiceRow
+import moe.shizuku.manager.ui.component.ConfirmDialog
+import moe.shizuku.manager.ui.component.DoneDialog
+import moe.shizuku.manager.ui.component.EmptyMessage
+import moe.shizuku.manager.ui.component.FilterRow
+import moe.shizuku.manager.ui.component.ListSearch
+import moe.shizuku.manager.ui.component.LoadingMessage
 import moe.shizuku.manager.ui.component.PillButton
 import moe.shizuku.manager.ui.component.PillButtonQuiet
+import moe.shizuku.manager.ui.component.ProgressDialog
 import moe.shizuku.manager.ui.component.RefreshBox
 import moe.shizuku.manager.ui.component.ScrollToTopButton
+import moe.shizuku.manager.ui.component.SearchToggleButton
 import moe.shizuku.manager.ui.component.SegmentedCard
 import moe.shizuku.manager.ui.component.SegmentedListItem
 import moe.shizuku.manager.ui.component.TelevisionRefreshButton
-import moe.shizuku.manager.ui.component.WatchSearchField
 import moe.shizuku.manager.ui.component.appLabel
 import moe.shizuku.manager.ui.component.packageLine
 import moe.shizuku.manager.ui.component.rowKey
-import moe.shizuku.manager.ui.component.televisionTextInput
+import moe.shizuku.manager.ui.component.watchTopAppBarInsets
 import moe.shizuku.manager.ui.theme.LocalWatch
 
 /** The next filter on a watch, where one chip takes the place of five. */
@@ -148,7 +146,6 @@ private class ManageState(private val context: Context, private val scope: Corou
     var refreshKey by mutableIntStateOf(0)
     var query by mutableStateOf("")
     var searchOpen by mutableStateOf(false)
-    var sortMenu by mutableStateOf(false)
     var filter by mutableStateOf(ManageFilter.ALL)
     // Bumped whenever something changed, to re-read the list (a removed app belongs under
     // a different filter afterwards).
@@ -327,8 +324,13 @@ fun ManageScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         ManageTopBar(state, shown, sort, onBack)
-        FilterRow(state, kinds)
-        ManageSearch(state)
+        ManageFilters(state, kinds)
+        ListSearch(
+            query = state.query,
+            onQueryChange = { state.query = it },
+            hint = stringResource(R.string.search_apps),
+            watchOpen = state.searchOpen,
+        )
 
         Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
             val listState = rememberLazyListState()
@@ -364,9 +366,7 @@ fun ManageScreen(
                 // is spent looking at where the content will be. A pull is not this case: the
                 // rows already there stay, which is why the skeleton asks for an empty list too.
                 if (shown.isEmpty()) {
-                    CenteredMessage {
-                        if (state.loading) LoadingIndicator() else EmptyManageMessage(state)
-                    }
+                    if (state.loading) LoadingMessage() else EmptyMessage(stringResource(emptyManageRes(state)))
                 }
             }
 
@@ -444,12 +444,7 @@ private fun ManageTopBar(
                     )
                 }
             } else if (onBack != null) {
-                IconButton(onClick = onBack) {
-                    Icon(
-                        Icons.AutoMirrored.Filled.ArrowBack,
-                        contentDescription = null,
-                    )
-                }
+                BackButton(onClick = onBack)
             }
         },
         actions = {
@@ -466,7 +461,7 @@ private fun ManageTopBar(
                     )
                 }
                 TelevisionRefreshButton(state.refreshing, state::refresh)
-                SortMenu(state, sort)
+                AppSortMenu(onSortOrderChange = { sort.order = it })
             }
         },
     )
@@ -494,41 +489,14 @@ private fun SelectAllButton(state: ManageState, shown: List<PackageInfo>) {
     }
 }
 
-@Composable
-private fun SortMenu(state: ManageState, sort: AppSortState) {
-    fun choose(order: SortOrder) {
-        sort.order = order
-        state.sortMenu = false
-    }
-    IconButton(onClick = { state.sortMenu = true }) { Icon(Icons.Filled.Sort, contentDescription = null) }
-    DropdownMenu(expanded = state.sortMenu, onDismissRequest = { state.sortMenu = false }) {
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.app_management_sort_alphabetical)) },
-            onClick = { choose(SortOrder.ALPHABETICAL) },
-        )
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.app_management_sort_last_added)) },
-            onClick = { choose(SortOrder.RECENTLY_INSTALLED) },
-        )
-        DropdownMenuItem(
-            text = { Text(stringResource(R.string.updated)) },
-            onClick = { choose(SortOrder.RECENTLY_UPDATED) },
-        )
-    }
-}
-
 /**
  * Each chip gets an equal slot and shrinks its label to fit. A wide font changes the text size, not the number of rows.
  * On a watch the five choices become one chip and a menu: five chips and a search button left the chosen one with no
  * room for its name.
  */
 @Composable
-private fun FilterRow(state: ManageState, kinds: PackageKinds) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+private fun ManageFilters(state: ManageState, kinds: PackageKinds) {
+    FilterRow {
         if (LocalWatch.current) {
             AppFilterChip(
                 modifier = Modifier.weight(1f),
@@ -537,17 +505,14 @@ private fun FilterRow(state: ManageState, kinds: PackageKinds) {
                 selected = true,
                 onClick = { state.filter = state.filter.next() },
             )
-            IconButton(
-                onClick = {
-                    state.searchOpen = !state.searchOpen
-                    if (!state.searchOpen) state.query = ""
-                }
-            ) {
-                Icon(
-                    if (state.searchOpen) Icons.Filled.Close else Icons.Filled.Search,
-                    contentDescription = stringResource(R.string.search_apps),
-                )
-            }
+            SearchToggleButton(
+                open = state.searchOpen,
+                onOpenChange = {
+                    state.searchOpen = it
+                    if (!it) state.query = ""
+                },
+                contentDescription = stringResource(R.string.search_apps),
+            )
         } else {
             ManageFilter.entries.forEach { option ->
                 AppFilterChip(
@@ -560,44 +525,6 @@ private fun FilterRow(state: ManageState, kinds: PackageKinds) {
             }
         }
     }
-}
-
-@Composable
-private fun ManageSearch(state: ManageState) {
-    if (LocalWatch.current) {
-        if (state.searchOpen) {
-            WatchSearchField(
-                query = state.query,
-                hint = stringResource(R.string.search_apps),
-                onQuery = { state.query = it },
-            )
-        }
-        return
-    }
-    OutlinedTextField(
-        value = state.query,
-        onValueChange = { state.query = it },
-        modifier =
-            Modifier.fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-                .televisionTextInput(MaterialTheme.shapes.extraLarge),
-        placeholder = { Text(stringResource(R.string.search_apps)) },
-        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-        trailingIcon = {
-            if (state.query.isNotEmpty()) {
-                IconButton(onClick = { state.query = "" }) {
-                    Icon(Icons.Filled.Close, contentDescription = stringResource(android.R.string.cancel))
-                }
-            }
-        },
-        singleLine = true,
-        shape = MaterialTheme.shapes.extraLarge,
-        colors =
-            OutlinedTextFieldDefaults.colors(
-                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                focusedBorderColor = MaterialTheme.colorScheme.primary,
-            ),
-    )
 }
 
 @Composable
@@ -660,21 +587,13 @@ private fun ManageRow(state: ManageState, pi: PackageInfo, removed: Boolean, onO
     }
 }
 
-@Composable
-private fun EmptyManageMessage(state: ManageState) {
-    Text(
-        text =
-            stringResource(
-                when {
-                    state.query.isNotBlank() -> R.string.apps_no_match
-                    state.filter != ManageFilter.ALL -> R.string.manage_filter_empty
-                    else -> R.string.manage_empty
-                }
-            ),
-        style = MaterialTheme.typography.bodyMedium,
-        textAlign = TextAlign.Center,
-    )
-}
+@StringRes
+private fun emptyManageRes(state: ManageState): Int =
+    when {
+        state.query.isNotBlank() -> R.string.apps_no_match
+        state.filter != ManageFilter.ALL -> R.string.manage_filter_empty
+        else -> R.string.manage_empty
+    }
 
 @Composable
 private fun SelectionBar(state: ManageState, modifier: Modifier) {
@@ -788,112 +707,91 @@ private fun BulkConfirmDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    AppAlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.manage_bulk_confirm_title)) },
-        text = {
-            Column {
-                Text(
-                    text =
-                        stringResource(
-                            R.string.manage_bulk_confirm_op,
-                            stringResource(request.choice.label),
+    ConfirmDialog(
+        title = stringResource(R.string.manage_bulk_confirm_title),
+        onDismiss = onDismiss,
+        onConfirm = onConfirm,
+        confirmLabel = stringResource(R.string.apply),
+    ) {
+        Column {
+            Text(
+                text =
+                    stringResource(
+                        R.string.manage_bulk_confirm_op,
+                        stringResource(request.choice.label),
+                    )
+            )
+            Text(
+                text =
+                    stringResource(
+                        R.string.manage_bulk_confirm_mode,
+                        opModeLabel(request.mode),
+                    )
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text =
+                    stringResource(
+                        R.string.manage_bulk_confirm_targets,
+                        request.targets.size,
+                    ),
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = stringResource(R.string.manage_bulk_confirm_warning),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp)) {
+                items(request.targets, key = { it.packageName }) { target ->
+                    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                        Text(
+                            text = target.label,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
-                )
-                Text(
-                    text =
-                        stringResource(
-                            R.string.manage_bulk_confirm_mode,
-                            opModeLabel(request.mode),
+                        Text(
+                            text = target.packageName,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text =
-                        stringResource(
-                            R.string.manage_bulk_confirm_targets,
-                            request.targets.size,
-                        ),
-                    style = MaterialTheme.typography.titleSmall,
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = stringResource(R.string.manage_bulk_confirm_warning),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp)) {
-                    items(request.targets, key = { it.packageName }) { target ->
-                        Column(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                            Text(
-                                text = target.label,
-                                style = MaterialTheme.typography.bodyMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            Text(
-                                text = target.packageName,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
                     }
                 }
             }
-        },
-        confirmButton = {
-            PillButton(onClick = onConfirm) {
-                Text(stringResource(R.string.apply))
-            }
-        },
-        dismissButton = {
-            PillButtonQuiet(onClick = onDismiss) {
-                Text(stringResource(android.R.string.cancel))
-            }
-        },
-    )
+        }
+    }
 }
 
 @Composable
 private fun BulkProgressDialog(state: BulkState.Running) {
     val total = state.request.targets.size
-    AppAlertDialog(
-        onDismissRequest = {},
-        title = { Text(stringResource(R.string.manage_bulk_progress_title)) },
-        text = {
-            Column {
-                Text(
-                    text =
-                        stringResource(
-                            R.string.manage_bulk_confirm_op,
-                            stringResource(state.request.choice.label),
-                        ),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Text(
-                    text =
-                        stringResource(
-                            R.string.manage_bulk_confirm_mode,
-                            opModeLabel(state.request.mode),
-                        ),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-                LinearProgressIndicator(
-                    progress = {
-                        if (total == 0) 0f else state.completed.toFloat() / total
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(stringResource(R.string.labs_bulk_progress, state.completed, total))
-            }
-        },
-        confirmButton = {},
-    )
+    ProgressDialog(
+        title = stringResource(R.string.manage_bulk_progress_title),
+        fraction = if (total == 0) 0f else state.completed.toFloat() / total,
+        caption = stringResource(R.string.labs_bulk_progress, state.completed, total),
+    ) {
+        Text(
+            text =
+                stringResource(
+                    R.string.manage_bulk_confirm_op,
+                    stringResource(state.request.choice.label),
+                ),
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Text(
+            text =
+                stringResource(
+                    R.string.manage_bulk_confirm_mode,
+                    opModeLabel(state.request.mode),
+                ),
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
 }
 
 @Composable
@@ -902,104 +800,93 @@ private fun BulkResultDialog(report: BulkReport, onDismiss: () -> Unit) {
     val failed = report.outcomes.size - changed
     var failuresOnly by remember(report) { mutableStateOf(false) }
 
-    AppAlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.manage_bulk_result_title)) },
-        text = {
-            Column {
-                Text(
-                    text = stringResource(R.string.labs_bulk_result_summary, changed, failed),
-                    style = MaterialTheme.typography.titleSmall,
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text =
-                        stringResource(
-                            R.string.manage_bulk_confirm_op,
-                            stringResource(report.choice.label),
-                        ),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Text(
-                    text =
-                        stringResource(
-                            R.string.manage_bulk_confirm_mode,
-                            opModeLabel(report.mode),
-                        ),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                if (failed > 0) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    FilterChip(
-                        selected = failuresOnly,
-                        onClick = { failuresOnly = !failuresOnly },
-                        label = { Text(stringResource(R.string.manage_bulk_failures_only)) },
-                    )
+    DoneDialog(title = stringResource(R.string.manage_bulk_result_title), onDismiss = onDismiss) {
+        Text(
+            text = stringResource(R.string.labs_bulk_result_summary, changed, failed),
+            style = MaterialTheme.typography.titleSmall,
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            text =
+                stringResource(
+                    R.string.manage_bulk_confirm_op,
+                    stringResource(report.choice.label),
+                ),
+            style = MaterialTheme.typography.bodySmall,
+        )
+        Text(
+            text =
+                stringResource(
+                    R.string.manage_bulk_confirm_mode,
+                    opModeLabel(report.mode),
+                ),
+            style = MaterialTheme.typography.bodySmall,
+        )
+        if (failed > 0) {
+            Spacer(modifier = Modifier.height(8.dp))
+            FilterChip(
+                selected = failuresOnly,
+                onClick = { failuresOnly = !failuresOnly },
+                label = { Text(stringResource(R.string.manage_bulk_failures_only)) },
+            )
+        }
+        Spacer(modifier = Modifier.height(8.dp))
+        LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp)) {
+            val shown =
+                if (failuresOnly) {
+                    report.outcomes.filterNot { it.changed }
+                } else {
+                    report.outcomes
                 }
-                Spacer(modifier = Modifier.height(8.dp))
-                LazyColumn(modifier = Modifier.fillMaxWidth().heightIn(max = 280.dp)) {
-                    val shown =
-                        if (failuresOnly) {
-                            report.outcomes.filterNot { it.changed }
-                        } else {
-                            report.outcomes
-                        }
-                    items(shown, key = { it.packageName }) { outcome ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = outcome.label,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                                Text(
-                                    text = outcome.packageName,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                            Text(
-                                text =
-                                    stringResource(
-                                        if (outcome.changed) {
-                                            R.string.manage_bulk_result_changed
-                                        } else {
-                                            R.string.manage_bulk_result_failed
-                                        }
-                                    ),
-                                style = MaterialTheme.typography.labelLarge,
-                                color =
-                                    if (outcome.changed) {
-                                        MaterialTheme.colorScheme.primary
-                                    } else {
-                                        MaterialTheme.colorScheme.error
-                                    },
-                            )
-                        }
+            items(shown, key = { it.packageName }) { outcome ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = outcome.label,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            text = outcome.packageName,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
                     }
-                }
-                if (failed > 0) {
-                    Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = stringResource(R.string.manage_bulk_result_failed_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        text =
+                            stringResource(
+                                if (outcome.changed) {
+                                    R.string.manage_bulk_result_changed
+                                } else {
+                                    R.string.manage_bulk_result_failed
+                                }
+                            ),
+                        style = MaterialTheme.typography.labelLarge,
+                        color =
+                            if (outcome.changed) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.error
+                            },
                     )
                 }
             }
-        },
-        confirmButton = {
-            PillButton(onClick = onDismiss) {
-                Text(stringResource(R.string.done))
-            }
-        },
-    )
+        }
+        if (failed > 0) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = stringResource(R.string.manage_bulk_result_failed_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
 }
 
 @Composable

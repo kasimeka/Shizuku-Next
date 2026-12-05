@@ -15,18 +15,14 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.StarBorder
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -34,10 +30,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -59,7 +52,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -74,21 +66,25 @@ import moe.shizuku.manager.manage.InstalledPackages
 import moe.shizuku.manager.ui.component.ActivityStatusLabels
 import moe.shizuku.manager.ui.component.AppAlertDialog
 import moe.shizuku.manager.ui.component.AppIcon
-import moe.shizuku.manager.ui.component.CenteredMessage
+import moe.shizuku.manager.ui.component.BackButton
 import moe.shizuku.manager.ui.component.ChipEmphasis
+import moe.shizuku.manager.ui.component.EmptyMessage
 import moe.shizuku.manager.ui.component.IntentDraft
 import moe.shizuku.manager.ui.component.IntentForm
 import moe.shizuku.manager.ui.component.IntentOperation
+import moe.shizuku.manager.ui.component.ListSearch
+import moe.shizuku.manager.ui.component.LoadingMessage
+import moe.shizuku.manager.ui.component.Note
 import moe.shizuku.manager.ui.component.PillButton
 import moe.shizuku.manager.ui.component.PillButtonQuiet
 import moe.shizuku.manager.ui.component.ScrollToTopButton
+import moe.shizuku.manager.ui.component.SearchToggleButton
 import moe.shizuku.manager.ui.component.SegmentedCard
 import moe.shizuku.manager.ui.component.StatusChip
-import moe.shizuku.manager.ui.component.WatchSearchField
 import moe.shizuku.manager.ui.component.appLabel
 import moe.shizuku.manager.ui.component.rowKey
 import moe.shizuku.manager.ui.component.statusChipMinWidth
-import moe.shizuku.manager.ui.component.televisionTextInput
+import moe.shizuku.manager.ui.component.watchTopAppBarInsets
 import moe.shizuku.manager.ui.theme.LocalWatch
 import rikka.core.util.ClipboardUtils
 
@@ -429,7 +425,7 @@ private fun ActivitiesTopBar(state: ActivitiesState, onBack: () -> Unit) {
         },
         windowInsets = watchTopAppBarInsets(),
         navigationIcon = {
-            IconButton(
+            BackButton(
                 onClick = {
                     when {
                         state.picking -> state.backToBuilder()
@@ -437,9 +433,7 @@ private fun ActivitiesTopBar(state: ActivitiesState, onBack: () -> Unit) {
                         else -> state.leaveApp()
                     }
                 }
-            ) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
-            }
+            )
         },
         actions = { ActivitiesActions(state) },
     )
@@ -448,17 +442,14 @@ private fun ActivitiesTopBar(state: ActivitiesState, onBack: () -> Unit) {
 @Composable
 private fun ActivitiesActions(state: ActivitiesState) {
     if (LocalWatch.current && state.tab == ActivitiesTab.LIST && !state.picking) {
-        IconButton(
-            onClick = {
-                state.searchOpen = !state.searchOpen
-                if (!state.searchOpen) state.query = ""
-            }
-        ) {
-            Icon(
-                if (state.searchOpen) Icons.Filled.Close else Icons.Filled.Search,
-                contentDescription = stringResource(R.string.search_apps),
-            )
-        }
+        SearchToggleButton(
+            open = state.searchOpen,
+            onOpenChange = {
+                state.searchOpen = it
+                if (!it) state.query = ""
+            },
+            contentDescription = stringResource(R.string.search_apps),
+        )
     }
     // Only where there is something to send.
     if (state.tab == ActivitiesTab.BUILDER) {
@@ -480,39 +471,11 @@ private fun ActivitiesActions(state: ActivitiesState) {
 
 @Composable
 private fun ActivitiesSearch(state: ActivitiesState) {
-    if (LocalWatch.current) {
-        if (state.searchOpen) {
-            WatchSearchField(
-                query = state.query,
-                hint = stringResource(R.string.search_apps),
-                onQuery = { state.query = it },
-            )
-        }
-        return
-    }
-    OutlinedTextField(
-        value = state.query,
-        onValueChange = { state.query = it },
-        modifier =
-            Modifier.fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-                .televisionTextInput(MaterialTheme.shapes.extraLarge),
-        placeholder = { Text(stringResource(R.string.search_apps)) },
-        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-        trailingIcon = {
-            if (state.query.isNotEmpty()) {
-                IconButton(onClick = { state.query = "" }) {
-                    Icon(Icons.Filled.Close, contentDescription = stringResource(android.R.string.cancel))
-                }
-            }
-        },
-        singleLine = true,
-        shape = MaterialTheme.shapes.extraLarge,
-        colors =
-            OutlinedTextFieldDefaults.colors(
-                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                focusedBorderColor = MaterialTheme.colorScheme.primary,
-            ),
+    ListSearch(
+        query = state.query,
+        onQueryChange = { state.query = it },
+        hint = stringResource(R.string.search_apps),
+        watchOpen = state.searchOpen,
     )
 }
 
@@ -564,22 +527,17 @@ private fun ActivitiesLists(state: ActivitiesState, bottomPadding: Dp) {
         // has found something, and the empty answer is only right when both are empty.
         val nothing = if (onApps) shownApps.isEmpty() && shownSaved.isEmpty() else shownActivities.isEmpty()
         when {
-            busy -> CenteredMessage { LoadingIndicator() }
+            busy -> LoadingMessage()
             nothing ->
-                CenteredMessage {
-                    Text(
-                        text =
-                            stringResource(
-                                when {
-                                    query.isNotBlank() -> R.string.apps_no_match
-                                    onApps -> R.string.apps_empty
-                                    else -> R.string.activities_empty
-                                }
-                            ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        textAlign = TextAlign.Center,
+                EmptyMessage(
+                    stringResource(
+                        when {
+                            query.isNotBlank() -> R.string.apps_no_match
+                            onApps -> R.string.apps_empty
+                            else -> R.string.activities_empty
+                        }
                     )
-                }
+                )
         }
 
         ScrollToTopButton(
@@ -596,7 +554,7 @@ private fun LazyListScope.appsList(
     shownApps: List<PackageInfo>,
 ) {
     if (shownSaved.isNotEmpty()) {
-        item(key = "saved_heading") { Note(stringResource(R.string.activities_saved)) }
+        item(key = "saved_heading") { Note(stringResource(R.string.activities_saved), Modifier.padding(bottom = 4.dp)) }
 
         items(shownSaved, key = { "saved:" + it.key }) { entry ->
             SavedRow(entry, pi = state.apps.firstOrNull { it.packageName == entry.packageName }, state)
@@ -604,7 +562,7 @@ private fun LazyListScope.appsList(
 
         // Named, because a saved row and an app row are different things and the
         // first one under the wrong heading would read as an app.
-        item(key = "apps_heading") { Note(stringResource(R.string.apps)) }
+        item(key = "apps_heading") { Note(stringResource(R.string.apps), Modifier.padding(bottom = 4.dp)) }
     }
 
     items(shownApps, key = { it.rowKey() }) { pi -> AppPickRow(pi, onClick = { state.choose(pi.packageName) }) }
@@ -615,9 +573,14 @@ private fun LazyListScope.activitiesList(
     shownActivities: List<Activities.Activity>,
     savedKeys: Set<String>,
 ) {
-    state.message?.let { text -> item { Note(stringResource(text), error = true) } }
+    state.message?.let { text -> item { Note(stringResource(text), Modifier.padding(bottom = 4.dp), error = true) } }
 
-    item { Note(stringResource(if (state.picking) R.string.intent_picking else R.string.activities_long_press)) }
+    item {
+        Note(
+            stringResource(if (state.picking) R.string.intent_picking else R.string.activities_long_press),
+            Modifier.padding(bottom = 4.dp),
+        )
+    }
 
     items(shownActivities, key = { it.name }) { activity ->
         ActivityRow(
@@ -793,19 +756,4 @@ private fun DetailLine(label: String, value: String) {
         )
         Text(value, style = MaterialTheme.typography.bodyMedium)
     }
-}
-
-@Composable
-private fun Note(text: String, error: Boolean = false) {
-    Text(
-        text = text,
-        modifier = Modifier.padding(horizontal = 4.dp).padding(bottom = 4.dp),
-        style = MaterialTheme.typography.bodySmall,
-        color =
-            if (error) {
-                MaterialTheme.colorScheme.error
-            } else {
-                MaterialTheme.colorScheme.onSurfaceVariant
-            },
-    )
 }

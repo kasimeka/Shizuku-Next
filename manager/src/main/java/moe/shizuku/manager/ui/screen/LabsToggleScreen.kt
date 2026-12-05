@@ -4,15 +4,14 @@ import android.content.Context
 import android.content.pm.PackageInfo
 import android.util.Log
 import android.widget.Toast
+import androidx.annotation.StringRes
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -20,26 +19,17 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ChevronRight
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.outlined.SignalCellularAlt
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -56,8 +46,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -89,18 +77,27 @@ import moe.shizuku.manager.ui.component.AppFilterChip
 import moe.shizuku.manager.ui.component.AppIcon
 import moe.shizuku.manager.ui.component.AppRowLine
 import moe.shizuku.manager.ui.component.AppStatusChips
-import moe.shizuku.manager.ui.component.CenteredMessage
+import moe.shizuku.manager.ui.component.BackButton
 import moe.shizuku.manager.ui.component.ChoiceRow
+import moe.shizuku.manager.ui.component.ConfirmDialog
+import moe.shizuku.manager.ui.component.DoneDialog
+import moe.shizuku.manager.ui.component.EmptyMessage
 import moe.shizuku.manager.ui.component.ExpressiveSwitch
-import moe.shizuku.manager.ui.component.PillButton
+import moe.shizuku.manager.ui.component.FilterRow
+import moe.shizuku.manager.ui.component.IconMenu
+import moe.shizuku.manager.ui.component.ListSearch
+import moe.shizuku.manager.ui.component.LoadingMessage
+import moe.shizuku.manager.ui.component.MenuItem
 import moe.shizuku.manager.ui.component.PillButtonQuiet
+import moe.shizuku.manager.ui.component.ProgressDialog
 import moe.shizuku.manager.ui.component.ScrollToTopButton
+import moe.shizuku.manager.ui.component.SearchToggleButton
 import moe.shizuku.manager.ui.component.SegmentedCard
-import moe.shizuku.manager.ui.component.WatchSearchField
+import moe.shizuku.manager.ui.component.TitleWithSubtitle
 import moe.shizuku.manager.ui.component.appLabel
 import moe.shizuku.manager.ui.component.packageLine
 import moe.shizuku.manager.ui.component.rowKey
-import moe.shizuku.manager.ui.component.televisionTextInput
+import moe.shizuku.manager.ui.component.watchTopAppBarInsets
 import moe.shizuku.manager.ui.theme.LocalWatch
 import moe.shizuku.manager.utils.Diag
 import moe.shizuku.manager.utils.ShizukuStateMachine
@@ -519,7 +516,14 @@ fun LabsToggleScreen(
 
         StateChips(state, Modifier.alpha(contentAlpha), bulkActions)
 
-        ToggleSearch(state, Modifier.alpha(contentAlpha))
+        ListSearch(
+            query = state.query,
+            onQueryChange = { state.query = it },
+            hint = stringResource(R.string.search_apps),
+            watchOpen = state.searchOpen,
+            modifier = Modifier.alpha(contentAlpha),
+            enabled = state.gateOn,
+        )
 
         Box(modifier = Modifier.fillMaxSize().alpha(contentAlpha)) {
             val listState = rememberLazyListState()
@@ -540,8 +544,8 @@ fun LabsToggleScreen(
             }
 
             when {
-                state.loading -> CenteredMessage { LoadingIndicator() }
-                shown.isEmpty() -> CenteredMessage { EmptyListMessage(state) }
+                state.loading -> LoadingMessage()
+                shown.isEmpty() -> EmptyMessage(stringResource(emptyListRes(state)))
             }
 
             ScrollToTopButton(
@@ -584,35 +588,23 @@ private fun ToggleTopBar(
     val watch = LocalWatch.current
     TopAppBar(
         title = {
-            Column {
-                Text(
-                    stringResource(state.feature.titleRes),
-                    style = if (watch) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleLarge,
-                    maxLines = if (watch) 1 else Int.MAX_VALUE,
-                    overflow = if (watch) TextOverflow.Ellipsis else TextOverflow.Clip,
-                )
-                // How many are blocked, next to the name: the list's filters can say it,
-                // but the count is the thing somebody opens this screen to see.
-                Text(
-                    // While the mode is switched off, what is being kept rather than a count of
-                    // what is applied, which is the one question this screen still answers with
-                    // the list out of sight.
-                    text =
-                        if (state.gateOn) {
-                            stringResource(state.feature.countRes, state.blocked.size)
-                        } else {
-                            stringResource(R.string.hiding_gate_kept, state.blocked.size)
-                        },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            // How many are blocked, next to the name: the list's filters can say it, but the count is the
+            // thing somebody opens this screen to see. While the mode is switched off, what is being kept
+            // rather than a count of what is applied, which is the one question this screen still
+            // answers with the list out of sight.
+            TitleWithSubtitle(
+                title = stringResource(state.feature.titleRes),
+                subtitle =
+                    if (state.gateOn) {
+                        stringResource(state.feature.countRes, state.blocked.size)
+                    } else {
+                        stringResource(R.string.hiding_gate_kept, state.blocked.size)
+                    },
+            )
         },
         windowInsets = watchTopAppBarInsets(),
         navigationIcon = {
-            IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
-            }
+            BackButton(onClick = onBack)
         },
         actions = {
             // In the header, where the whole screen is about it and one look at the title says
@@ -640,49 +632,38 @@ private fun ToggleTopBar(
 @Composable
 private fun BulkMenu(state: ToggleListState, shown: List<PackageInfo>, modifier: Modifier) {
     val hiding = state.feature.signal != null
-    Box(modifier = modifier) {
-        IconButton(
-            onClick = { state.bulkMenu = true },
-            enabled = shown.isNotEmpty() || state.pinned.isNotEmpty(),
-        ) {
-            Icon(
-                Icons.Filled.MoreVert,
-                contentDescription = stringResource(R.string.labs_bulk_actions),
-            )
-        }
-        DropdownMenu(
-            expanded = state.bulkMenu,
-            onDismissRequest = { state.bulkMenu = false },
-        ) {
-            val canBulk =
-                state.gateOn &&
-                    !state.carriesSession &&
-                    state.canReachPlatform &&
-                    shown.any { it.packageName !in state.pinned }
-            DropdownMenuItem(
-                text = {
-                    Text(stringResource(if (hiding) R.string.labs_bulk_show_all else R.string.labs_bulk_allow_all))
+    IconMenu(
+        icon = Icons.Filled.MoreVert,
+        contentDescription = stringResource(R.string.labs_bulk_actions),
+        expanded = state.bulkMenu,
+        onExpandedChange = { state.bulkMenu = it },
+        modifier = modifier,
+        enabled = shown.isNotEmpty() || state.pinned.isNotEmpty(),
+    ) {
+        val canBulk =
+            state.gateOn &&
+                !state.carriesSession &&
+                state.canReachPlatform &&
+                shown.any { it.packageName !in state.pinned }
+        MenuItem(
+            stringResource(if (hiding) R.string.labs_bulk_show_all else R.string.labs_bulk_allow_all),
+            onClick = { state.beginBulk(false, shown) },
+            enabled = canBulk,
+        )
+        MenuItem(
+            stringResource(if (hiding) R.string.labs_bulk_hide_all else R.string.labs_bulk_block_all),
+            onClick = { state.beginBulk(true, shown) },
+            enabled = canBulk,
+        )
+        if (state.pinned.isNotEmpty()) {
+            MenuItem(
+                stringResource(R.string.labs_clear_pins),
+                onClick = {
+                    PinnedApps.clear()
+                    state.pinned = emptySet()
+                    state.bulkMenu = false
                 },
-                onClick = { state.beginBulk(false, shown) },
-                enabled = canBulk,
             )
-            DropdownMenuItem(
-                text = {
-                    Text(stringResource(if (hiding) R.string.labs_bulk_hide_all else R.string.labs_bulk_block_all))
-                },
-                onClick = { state.beginBulk(true, shown) },
-                enabled = canBulk,
-            )
-            if (state.pinned.isNotEmpty()) {
-                DropdownMenuItem(
-                    text = { Text(stringResource(R.string.labs_clear_pins)) },
-                    onClick = {
-                        PinnedApps.clear()
-                        state.pinned = emptySet()
-                        state.bulkMenu = false
-                    },
-                )
-            }
         }
     }
 }
@@ -749,11 +730,7 @@ private fun VpnClientDialog(state: ToggleListState) {
 /** Every chip gets an equal slot and shrinks its label to fit: a wide font changes the text size, not the rows. */
 @Composable
 private fun KindChips(state: ToggleListState, kinds: PackageKinds, modifier: Modifier) {
-    Row(
-        modifier = Modifier.fillMaxWidth().then(modifier).padding(horizontal = 16.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    FilterRow(modifier) {
         ManageFilter.entries.forEach { option ->
             AppFilterChip(
                 modifier = Modifier.weight(1f),
@@ -769,11 +746,7 @@ private fun KindChips(state: ToggleListState, kinds: PackageKinds, modifier: Mod
 
 @Composable
 private fun StateChips(state: ToggleListState, modifier: Modifier, bulkActions: @Composable (Modifier) -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().then(modifier).padding(horizontal = 16.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
+    FilterRow(modifier) {
         AppFilterChip(
             modifier = Modifier.weight(1f),
             label = stringResource(state.feature.offLabelRes),
@@ -793,17 +766,14 @@ private fun StateChips(state: ToggleListState, modifier: Modifier, bulkActions: 
             onClick = { state.filter = toggled(state.filter, ToggleFilter.BLOCKED) },
         )
         if (LocalWatch.current) {
-            IconButton(
-                onClick = {
-                    state.searchOpen = !state.searchOpen
-                    if (!state.searchOpen) state.query = ""
-                }
-            ) {
-                Icon(
-                    if (state.searchOpen) Icons.Filled.Close else Icons.Filled.Search,
-                    contentDescription = stringResource(R.string.search_apps),
-                )
-            }
+            SearchToggleButton(
+                open = state.searchOpen,
+                onOpenChange = {
+                    state.searchOpen = it
+                    if (!it) state.query = ""
+                },
+                contentDescription = stringResource(R.string.search_apps),
+            )
             bulkActions(Modifier)
         }
     }
@@ -811,52 +781,6 @@ private fun StateChips(state: ToggleListState, modifier: Modifier, bulkActions: 
 
 private fun toggled(current: ToggleFilter, tapped: ToggleFilter): ToggleFilter =
     if (current == tapped) ToggleFilter.ALL else tapped
-
-@Composable
-private fun ToggleSearch(state: ToggleListState, modifier: Modifier) {
-    if (LocalWatch.current) {
-        if (state.searchOpen) {
-            WatchSearchField(
-                query = state.query,
-                hint = stringResource(R.string.search_apps),
-                enabled = state.gateOn,
-                onQuery = { state.query = it },
-            )
-        }
-        return
-    }
-    OutlinedTextField(
-        value = state.query,
-        onValueChange = { state.query = it },
-        modifier =
-            Modifier.fillMaxWidth()
-                .then(modifier)
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-                .televisionTextInput(MaterialTheme.shapes.extraLarge),
-        // A search is part of working through the list, and the list is shut while the gate is
-        // off: what is shown then is what is being kept, not something to sieve.
-        enabled = state.gateOn,
-        placeholder = { Text(stringResource(R.string.search_apps)) },
-        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-        trailingIcon = {
-            if (state.query.isNotEmpty()) {
-                IconButton(onClick = { state.query = "" }) {
-                    Icon(
-                        Icons.Filled.Close,
-                        contentDescription = stringResource(android.R.string.cancel),
-                    )
-                }
-            }
-        },
-        singleLine = true,
-        shape = MaterialTheme.shapes.extraLarge,
-        colors =
-            OutlinedTextFieldDefaults.colors(
-                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                focusedBorderColor = MaterialTheme.colorScheme.primary,
-            ),
-    )
-}
 
 private fun LazyListScope.listNotes(state: ToggleListState) {
     // Said here rather than in one setting somewhere: the firewall's list is this
@@ -974,23 +898,15 @@ private fun MobileOnlyButton(state: ToggleListState, slot: String) {
     }
 }
 
-@Composable
-private fun EmptyListMessage(state: ToggleListState) {
-    Text(
-        text =
-            stringResource(
-                when {
-                    !state.running && state.feature.needsShell -> R.string.apps_needs_shizuku
-                    state.query.isNotBlank() -> R.string.apps_no_match
-                    state.filter == ToggleFilter.BLOCKED -> state.feature.emptyRes
-                    state.kind != ManageFilter.ALL -> R.string.apps_filter_empty
-                    else -> R.string.apps_empty
-                }
-            ),
-        style = MaterialTheme.typography.bodyMedium,
-        textAlign = TextAlign.Center,
-    )
-}
+@StringRes
+private fun emptyListRes(state: ToggleListState): Int =
+    when {
+        !state.running && state.feature.needsShell -> R.string.apps_needs_shizuku
+        state.query.isNotBlank() -> R.string.apps_no_match
+        state.filter == ToggleFilter.BLOCKED -> state.feature.emptyRes
+        state.kind != ManageFilter.ALL -> R.string.apps_filter_empty
+        else -> R.string.apps_empty
+    }
 
 @Composable
 private fun BulkConfirmDialog(
@@ -999,75 +915,54 @@ private fun BulkConfirmDialog(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
-    AppAlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.labs_bulk_confirm_title)) },
-        text = {
-            Column {
-                Text(stringResource(R.string.labs_bulk_confirm_count, request.packages.size))
+    ConfirmDialog(
+        title = stringResource(R.string.labs_bulk_confirm_title),
+        onDismiss = onDismiss,
+        onConfirm = onConfirm,
+        confirmLabel = stringResource(R.string.apply),
+    ) {
+        Column {
+            Text(stringResource(R.string.labs_bulk_confirm_count, request.packages.size))
+            Text(
+                stringResource(
+                    R.string.labs_bulk_confirm_state,
+                    stringResource(if (request.block) feature.onLabelRes else feature.offLabelRes),
+                )
+            )
+            if (request.pinnedSkipped > 0) {
                 Text(
                     stringResource(
-                        R.string.labs_bulk_confirm_state,
-                        stringResource(if (request.block) feature.onLabelRes else feature.offLabelRes),
+                        R.string.labs_bulk_confirm_pinned,
+                        request.pinnedSkipped,
                     )
                 )
-                if (request.pinnedSkipped > 0) {
-                    Text(
-                        stringResource(
-                            R.string.labs_bulk_confirm_pinned,
-                            request.pinnedSkipped,
-                        )
-                    )
-                }
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = stringResource(R.string.labs_bulk_confirm_warning),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
             }
-        },
-        confirmButton = {
-            PillButton(onClick = onConfirm) {
-                Text(stringResource(R.string.apply))
-            }
-        },
-        dismissButton = {
-            PillButtonQuiet(onClick = onDismiss) {
-                Text(stringResource(android.R.string.cancel))
-            }
-        },
-    )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = stringResource(R.string.labs_bulk_confirm_warning),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
 }
 
 @Composable
 private fun BulkProgressDialog(feature: AppToggleFeature, state: BulkToggleState.Running) {
     val total = state.request.packages.size
-    AppAlertDialog(
-        onDismissRequest = {},
-        title = { Text(stringResource(R.string.labs_bulk_progress_title)) },
-        text = {
-            Column {
-                Text(
-                    stringResource(
-                        R.string.labs_bulk_confirm_state,
-                        stringResource(if (state.request.block) feature.onLabelRes else feature.offLabelRes),
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Spacer(modifier = Modifier.height(12.dp))
-                LinearProgressIndicator(
-                    progress = {
-                        if (total == 0) 0f else state.completed.toFloat() / total
-                    },
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(stringResource(R.string.labs_bulk_progress, state.completed, total))
-            }
-        },
-        confirmButton = {},
-    )
+    ProgressDialog(
+        title = stringResource(R.string.labs_bulk_progress_title),
+        fraction = if (total == 0) 0f else state.completed.toFloat() / total,
+        caption = stringResource(R.string.labs_bulk_progress, state.completed, total),
+    ) {
+        Text(
+            stringResource(
+                R.string.labs_bulk_confirm_state,
+                stringResource(if (state.request.block) feature.onLabelRes else feature.offLabelRes),
+            ),
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
 }
 
 @Composable
@@ -1077,48 +972,37 @@ private fun BulkResultDialog(
     onDismiss: () -> Unit,
 ) {
     val changed = state.request.packages.size - state.failed
-    AppAlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.labs_bulk_result_title)) },
-        text = {
-            Column {
-                Text(
-                    stringResource(R.string.labs_bulk_result_summary, changed, state.failed),
-                    style = MaterialTheme.typography.titleSmall,
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    stringResource(
-                        R.string.labs_bulk_confirm_state,
-                        stringResource(if (state.request.block) feature.onLabelRes else feature.offLabelRes),
-                    ),
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                if (state.request.pinnedSkipped > 0) {
-                    Text(
-                        stringResource(
-                            R.string.labs_bulk_confirm_pinned,
-                            state.request.pinnedSkipped,
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                }
-                if (state.failed > 0) {
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        stringResource(R.string.labs_bulk_failed_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-            }
-        },
-        confirmButton = {
-            PillButton(onClick = onDismiss) {
-                Text(stringResource(R.string.done))
-            }
-        },
-    )
+    DoneDialog(title = stringResource(R.string.labs_bulk_result_title), onDismiss = onDismiss) {
+        Text(
+            stringResource(R.string.labs_bulk_result_summary, changed, state.failed),
+            style = MaterialTheme.typography.titleSmall,
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        Text(
+            stringResource(
+                R.string.labs_bulk_confirm_state,
+                stringResource(if (state.request.block) feature.onLabelRes else feature.offLabelRes),
+            ),
+            style = MaterialTheme.typography.bodySmall,
+        )
+        if (state.request.pinnedSkipped > 0) {
+            Text(
+                stringResource(
+                    R.string.labs_bulk_confirm_pinned,
+                    state.request.pinnedSkipped,
+                ),
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        if (state.failed > 0) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                stringResource(R.string.labs_bulk_failed_hint),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
 }
 
 /** The state this feature is about: which apps are blocked, according to its own source. */
