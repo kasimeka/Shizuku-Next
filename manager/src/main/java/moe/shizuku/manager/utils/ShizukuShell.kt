@@ -39,16 +39,8 @@ fun newShellProcess(cmd: String): Process? {
     if (!Shizuku.pingBinder()) return null
 
     return try {
-        // Shizuku#newProcess is private, reach it through reflection.
-        val newProcess = Shizuku::class.java.getDeclaredMethod(
-            "newProcess",
-            Array<String>::class.java,
-            Array<String>::class.java,
-            String::class.java
-        ).apply { isAccessible = true }
-
-        newProcess.invoke(null, arrayOf("sh", "-c", cmd), null, null) as? Process
-    } catch (e: Throwable) {
+        Shizuku.newProcess(listOf("sh", "-c", cmd))
+    } catch (e: RuntimeException) {
         Log.w(TAG, "Could not start a shell process via Shizuku: $cmd", e)
         null
     }

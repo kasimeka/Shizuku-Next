@@ -82,18 +82,7 @@ object SettingsHelper {
 
             if (Shizuku.pingBinder()) {
                 try {
-                    // Shizuku#newProcess is private, reach it through reflection.
-                    val newProcess = Shizuku::class.java.getDeclaredMethod(
-                        "newProcess",
-                        Array<String>::class.java,
-                        Array<String>::class.java,
-                        String::class.java
-                    ).apply { isAccessible = true }
-
-                    for (cmd in cmds) {
-                        val process = newProcess.invoke(null, arrayOf("sh", "-c", cmd), null, null) as? Process
-                        process?.waitFor()
-                    }
+                    cmds.forEach { Shizuku.newProcess(listOf("sh", "-c", it)).waitFor() }
                     success = isIgnoringBatteryOptimizations(context)
                 } catch (e: Throwable) {
                     Log.w(TAG, "Privileged battery whitelist via Shizuku failed", e)

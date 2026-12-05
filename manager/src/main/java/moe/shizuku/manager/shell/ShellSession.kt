@@ -167,15 +167,7 @@ class ShellSession {
             return -1
         }
         return try {
-            // Shizuku#newProcess is private, and it is the only way in from the app side.
-            val method = Shizuku::class.java.getDeclaredMethod(
-                "newProcess",
-                Array<String>::class.java,
-                Array<String>::class.java,
-                String::class.java
-            ).apply { isAccessible = true }
-            val process = method.invoke(null, arrayOf("sh", "-c", script), null, null) as? Process
-                ?: return -1
+            val process = Shizuku.newProcess(listOf("sh", "-c", script))
 
             running = process
             // Both streams are read on their own thread: a command that writes a lot would
