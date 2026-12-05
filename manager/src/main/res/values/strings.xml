@@ -28,11 +28,11 @@
     <string name="diagnostics_copy">Copy diagnostics</string>
     <string name="diagnostics_copied">Diagnostics copied</string>
     <string name="diagnostics_service">Service</string>
-    <string name="diagnostics_server_uid">Server uid</string>
+    <string name="diagnostics_server_uid">Server UID</string>
     <string name="diagnostics_server_api">Server API</string>
     <string name="diagnostics_server_context">Server context</string>
     <string name="diagnostics_wireless_debugging">Wireless debugging</string>
-    <string name="diagnostics_adb_port">ADB port</string>
+    <string name="diagnostics_adb_port">TCP port</string>
     <string name="diagnostics_wifi">Wi-Fi</string>
     <string name="diagnostics_local_ip">Local IP</string>
     <string name="diagnostics_local_network">Local network</string>
@@ -67,12 +67,12 @@
     <string name="dialog_adb_pairing_discovery">Looking for pairing service</string>
     <string name="dialog_adb_pairing_paring_code">Pairing code</string>
     <string name="paring_code_is_wrong">The pairing code is incorrect.</string>
-    <string name="cannot_connect_port">Can\'t connect to wireless debugging service.\n\nPlease ensure that Shizuku is whitelisted in all firewall, ad-block, VPN, or similar apps that can restrict network access.</string>
-    <string name="dialog_adb_pairing_message">Please start pairing by performing the following steps:\n- Navigate to \"Developer Options\"\n- Enable \"USB debugging\" and \"Wireless debugging\"\n- Tap the left side of \"Wireless debugging\"\n- Tap \"Pair device with pairing code\"\n- Input the pairing code in the notification</string>
+    <string name="cannot_connect_port">Can\'t connect to the wireless debugging service.\n\nPlease ensure that Shizuku is whitelisted in all firewall, ad-block, VPN, or similar apps that can restrict network access.</string>
+    <string name="dialog_adb_pairing_message">Please start pairing by performing the following steps:\n- Navigate to \"Developer options\"\n- Enable \"USB debugging\" and \"Wireless debugging\"\n- Tap the left side of \"Wireless debugging\"\n- Tap \"Pair device with pairing code\"\n- Enter the pairing code in the notification</string>
     <!-- The in-app dialog's steps differ from the notification flow's, so they get their own key:
          a translation of dialog_adb_pairing_message would still tell the user to type the code
          into a notification that this flow never shows. Untranslated locales fall back here. -->
-    <string name="dialog_adb_pairing_message_manual">Please start pairing by performing the following steps:\n- Navigate to \"Developer Options\"\n- Enable \"USB debugging\" and \"Wireless debugging\"\n- Tap the left side of \"Wireless debugging\"\n- Tap \"Pair device with pairing code\"\n- Enter the code and port shown there in the fields below\n\nKeep that dialog open until pairing finishes. If the code disappears when you switch back, use split screen if your device supports it.</string>
+    <string name="dialog_adb_pairing_message_manual">Please start pairing by performing the following steps:\n- Navigate to \"Developer options\"\n- Enable \"USB debugging\" and \"Wireless debugging\"\n- Tap the left side of \"Wireless debugging\"\n- Tap \"Pair device with pairing code\"\n- Enter the code and port shown there in the fields below\n\nKeep that dialog open until pairing finishes. If the code disappears when you switch back, use split screen if your device supports it.</string>
     <!-- Goes after dialog_adb_pairing_accessibility_enable in the same dialog: what the greyed-out
          row means, and both ways to open it. The App info menu is the only one available on a
          phone with no computer attached, the app-ops command is the same app-op written from
@@ -85,10 +85,10 @@
     <string name="dialog_adb_pairing_accessibility_enable_watch">Automatic pairing reads the code from the system dialog, so Shizuku\'s accessibility service has to be on. Enable it on the next screen.\n\nIf the switch is greyed out, open App info and allow restricted settings.</string>
     <string name="dialog_adb_pairing_open_app_info">App info</string>
     <string name="dialog_adb_pairing_accessibility_enable">Automatic pairing reads the code out of the system dialog through Shizuku\'s accessibility service, so it has to be enabled, and only for as long as it takes: the service turns itself off once the code is found, or after a minute to save power. Shizuku normally enables it on its own, and that needs the WRITE_SECURE_SETTINGS permission, which a fresh install has not been granted yet.\n\nEnable it on the next screen, type the code yourself under Manual, or grant the permission once:\n\nadb shell pm grant %1$s android.permission.WRITE_SECURE_SETTINGS</string>
-    <string name="dialog_adb_pairing_accessibility_navigate">Please start pairing by performing the following steps:\n- Navigate to \"Developer Options\"\n- Enable \"USB debugging\" and \"Wireless debugging\"\n- Tap the left side of \"Wireless debugging\"\n- Tap \"Pair device with pairing code.\" Shizuku will automatically detect the pairing code.</string>
+    <string name="dialog_adb_pairing_accessibility_navigate">Please start pairing by performing the following steps:\n- Navigate to \"Developer options\"\n- Enable \"USB debugging\" and \"Wireless debugging\"\n- Tap the left side of \"Wireless debugging\"\n- Tap \"Pair device with pairing code\". Shizuku will automatically detect the pairing code.</string>
     <string name="adb_pairing_requires_multi_window">First, open split-screen mode.</string>
     <string name="adb_pairing_requires_multi_window_reason">The system requires the pairing dialog to always be visible. Using split-screen mode is the only way to let this app and the system dialog be visible at the same time.</string>
-    <string name="adb_error_key_store">Unable to generate key for wireless debugging.\nThis may be because the KeyStore mechanism of this device is broken.</string>
+    <string name="adb_error_key_store">Unable to generate a key for wireless debugging.\nThis may be because the KeyStore mechanism of this device is broken.</string>
     <string name="adb_error_stop_tcp">Could not stop ADB over TCP</string>
     <string name="adb_pair_required">Pair the device first.</string>
     <string name="enable">Enable</string>
@@ -99,18 +99,18 @@
     <string name="development_settings">Automatic</string>
     <string name="notification_settings">Notification settings</string>
     <string name="adb_pairing_tutorial_content_notification">A notification from Shizuku will help you complete the pairing.</string>
-    <string name="adb_pairing_tutorial_content_steps">Navigate to \"Developer Options\", then enable \"USB debugging\" and \"Wireless debugging\".</string>
-    <string name="adb_pairing_tutorial_content_enter_pairing_code">Tap the left side of \"Wireless debugging\", then tap \"Pair device with pairing code.\" Enter the code in the notification to complete pairing.</string>
+    <string name="adb_pairing_tutorial_content_steps">Navigate to \"Developer options\", then enable \"USB debugging\" and \"Wireless debugging\".</string>
+    <string name="adb_pairing_tutorial_content_enter_pairing_code">Tap the left side of \"Wireless debugging\", then tap \"Pair device with pairing code\". Enter the code in the notification to complete pairing.</string>
     <string name="adb_pairing_tutorial_content_notification_blocked">The pairing process needs you to interact with a notification from Shizuku. Please allow Shizuku to post notifications.</string>
-    <string name="adb_pairing_tutorial_content_miui">MIUI users may need to switch notification style to \"Android\" from \"Notification\" - \"Notification shade\" in system settings.</string>
-    <string name="adb_pairing_tutorial_content_miui_2">Otherwise, you may not able to enter the pairing code from the notification.</string>
+    <string name="adb_pairing_tutorial_content_miui">MIUI users may need to switch the notification style to \"Android\" under \"Notification\" &gt; \"Notification shade\" in system settings.</string>
+    <string name="adb_pairing_tutorial_content_miui_2">Otherwise, you may not be able to enter the pairing code from the notification.</string>
     <string name="adb_pairing_tutorial_content_finish">Go back to Shizuku and start Shizuku.</string>
     <string name="adb_pairing_tutorial_content_network">Shizuku needs to access the local network. It is controlled by the network permission.</string>
-    <string name="adb_pairing_tutorial_content_network_limation_not_foreground">Some systems (such as MIUI) disallow apps to access the network when they are not visible, even if the app uses a foreground service. Please disable battery optimization features for Shizuku on such systems.</string>
+    <string name="adb_pairing_tutorial_content_network_limation_not_foreground">Some systems (such as MIUI) do not allow apps to access the network when they are not visible, even if the app uses a foreground service. Please disable battery optimization features for Shizuku on such systems.</string>
 
     <!-- Home - Root -->
-    <string name="home_root_title"><![CDATA[Start via root]]></string>
-    <string name="home_root_description"><![CDATA[If you are using Magisk, you can try %1$s. On a debuggable build, Shizuku can also start with ADB root. For root users, it will eventually replace Shizuku. Note, existing applications need to change a little to use %2$s.]]></string>
+    <string name="home_root_title"><![CDATA[Start via Root]]></string>
+    <string name="home_root_description"><![CDATA[If you are using Magisk, you can try %1$s. On a debuggable build, Shizuku can also start with ADB root. For root users, it will eventually replace Shizuku. Note that existing apps need small changes to use %2$s.]]></string>
     <string name="home_root_button_start">Start</string>
 
     <!-- Home - Application management -->
@@ -138,8 +138,8 @@
     <string name="home_dialog_button_exit">Exit</string>
 
     <!-- Application management -->
-    <string name="app_management_dialog_adb_is_limited_title">The permission of adb is limited</string>
-    <string name="app_management_dialog_adb_is_limited_message"><![CDATA[It\'s highly possible that your device manufacturer limits the permission of adb.<p>There may be a solution for your system in <b><a href=\"%1$s\">this document</a></b>.]]></string>
+    <string name="app_management_dialog_adb_is_limited_title">ADB permissions are limited</string>
+    <string name="app_management_dialog_adb_is_limited_message"><![CDATA[It\'s very likely that your device manufacturer limits ADB permissions.<p>There may be a solution for your system in <b><a href=\"%1$s\">this document</a></b>.]]></string>
     <string name="app_management_toggle_all">Toggle all</string>
     <string name="app_management_search_hint">Search apps</string>
     <string name="app_management_sort">Sort</string>
@@ -178,7 +178,7 @@
     <string name="tab_apps">Apps</string>
     <string name="tab_shell">Shell</string>
     <string name="tab_labs">Labs</string>
-    <string name="lab_more_apps">More Apps</string>
+    <string name="lab_more_apps">More apps</string>
     <string name="tab_firewall">Firewall</string>
     <string name="tab_autostart">Autostart</string>
     <string name="labs_filter_allowed">Allowed</string>
@@ -196,7 +196,7 @@
     <string name="labs_bulk_confirm_pinned">Pinned skipped: %1$d</string>
     <string name="labs_bulk_confirm_warning">Only the apps in this list are changed. Pinned apps are left alone.</string>
     <string name="labs_bulk_progress_title">Updating apps</string>
-    <string name="labs_bulk_progress">Changing %1$d of %2$d...</string>
+    <string name="labs_bulk_progress">Changing %1$d of %2$d…</string>
     <string name="labs_bulk_result_title">Bulk update finished</string>
     <string name="labs_bulk_result_summary">Changed: %1$d, failed: %2$d.</string>
     <string name="labs_bulk_failed_hint">Some apps did not accept the change. Their state may not have changed.</string>
@@ -228,9 +228,9 @@
 
     <!-- Hiding: what apps can read about this device -->
     <string name="tab_hiding">Hiding</string>
-    <string name="tab_hide_developer_options">Hide developer options</string>
+    <string name="tab_hide_developer_options">Hide Developer options</string>
     <string name="tab_hide_usb_debugging">Hide USB debugging</string>
-    <string name="tab_hide_wireless_debugging">Hide wireless debugging</string>
+    <string name="tab_hide_wireless_debugging">Hide Wireless debugging</string>
     <string name="tab_hide_accessibility">Hide accessibility</string>
     <string name="tab_hide_private_dns">Hide Private DNS</string>
     <string name="tab_hide_vpn">Hide VPN</string>
@@ -257,7 +257,7 @@
     <string name="hiding_signal_private_dns">Private DNS</string>
 
     <string name="hiding_signal_vpn">VPN</string>
-    <string name="hiding_vpn_client">VPN client to Hide</string>
+    <string name="hiding_vpn_client">VPN client to hide</string>
 
     <string name="tab_sound_lock">Sound lock</string>
     <string name="ringer_lock_summary">Keeps the ringer mode at the value it had before the device locked.</string>
@@ -282,12 +282,12 @@
     <string name="force_dark_filter_not">Not forced</string>
     <string name="force_dark_empty">Nothing is forced dark.</string>
     <string name="force_dark_system_theme">Switch system theme instead</string>
-    <string name="force_dark_toggled">Forced closed the app</string>
+    <string name="force_dark_toggled">Force closed the app</string>
     <string name="force_dark_notification_title">Force dark mode is on</string>
-    <string name="force_dark_notification_text">An app on the force dark mode list is open</string>
-    <string name="force_dark_notification_watching">Waiting for an app on the list to open</string>
+    <string name="force_dark_notification_text">An app on the force dark mode list is open.</string>
+    <string name="force_dark_notification_watching">Waiting for an app on the list to open.</string>
 
-    <string name="tab_activities">Activities Launcher</string>
+    <string name="tab_activities">Activity launcher</string>
     <string name="tab_power">Power</string>
     <string name="power_description">Restart or turn off the screen without using the phone\'s buttons.</string>
     <string name="power_needs_shizuku">Start Shizuku first to use these options.</string>
@@ -340,9 +340,9 @@
     <string name="activities_exported">Exported</string>
     <string name="activities_not_exported">Not exported</string>
     <string name="activities_empty">This app declares no activities.</string>
-    <string name="activities_needs_shizuku">Shizuku is not running, and only it can start an activity the app kept to itself.</string>
+    <string name="activities_needs_shizuku">Shizuku is not running. Only Shizuku can start an activity that the app has not exported.</string>
     <string name="activities_refused">The activity could not be started.</string>
-    <string name="activities_long_press">Long press a row to see the whole name.</string>
+    <string name="activities_long_press">Long-press a row to see the whole name.</string>
     <string name="activities_detail_package">Package</string>
     <string name="activities_detail_activity">Activity</string>
     <string name="activities_detail_state">State</string>
@@ -412,9 +412,9 @@
     <string name="device_cycles">Cycles</string>
     <string name="device_asoc">State of charge</string>
     <string name="device_first_use">First used</string>
-    <string name="device_max_temp">Max Temp recorded</string>
+    <string name="device_max_temp">Highest temperature</string>
     <string name="device_max_current">Highest current</string>
-    <string name="device_health_source">Samsung keeps these in the battery service data, and prints them in the battery dump. They are not part of the Android API, so another make will not have them.</string>
+    <string name="device_health_source">Samsung keeps these in the battery service data and prints them in the battery dump. They are not part of the Android API, so devices from other manufacturers will not have them.</string>
     <string name="device_usage">Time</string>
     <string name="device_screen_on">Screen on</string>
     <string name="device_time_on_battery">On battery</string>
@@ -422,7 +422,7 @@
     <string name="device_doze">Doze</string>
     <string name="device_usage_note">Counters kept by the platform itself. They reset every time the battery is charged to full, which is why a phone charged an hour ago reads seconds here and one that has been off the charger all day reads hours.</string>
     <string name="device_drain">What used the battery</string>
-    <string name="device_drain_note">Attributed by component, which is what this platform prints. It keeps per-app figures as wake locks and running times instead of as milliamp hours, so no per-app numbers are invented here.</string>
+    <string name="device_drain_note">Attributed by component, which is what this platform prints. It keeps per-app figures as wake locks and running times instead of as milliamp-hours, so no per-app numbers are invented here.</string>
     <string name="device_max_charging_current">Max charging current</string>
     <string name="device_max_charging_voltage">Max charging voltage</string>
     <string name="device_capacity_rated">Rated</string>
@@ -455,13 +455,13 @@
     <string name="device_thermal_note">Every thermal sensor the kernel exposes, hottest first. A sensor with nothing attached reports the -273 sentinel and is left out, as are the power-supply trip levels, which are not temperatures. %d zones were listed.</string>
     <string name="device_cpu">CPU</string>
     <string name="device_load_average">Load average</string>
-    <string name="device_cpu_note">The kernel accounting over the window named in its dump. Load is the one, five and fifteen minute average; each row is the processor time that process used, and kernel workers appear because they do the work, not only apps.</string>
+    <string name="device_cpu_note">The kernel accounting over the window named in its dump. Load is the one-, five- and fifteen-minute average; each row is the processor time that process used, and kernel workers appear because they do the work, not only apps.</string>
     <string name="tab_log">Log</string>
     <string name="log_count">%1$d lines, last 24 hours</string>
     <string name="log_search_hint">Search the log</string>
     <string name="log_empty">Nothing has been logged in the last 24 hours.</string>
     <string name="log_filter_all">All</string>
-    <string name="log_filter_problems">Error</string>
+    <string name="log_filter_problems">Errors</string>
     <string name="log_refresh">Pull the newest from logcat</string>
     <string name="log_save">Save</string>
     <string name="log_clear">Clear</string>
@@ -500,7 +500,7 @@
     <string name="permissions_dump">Read app exit reasons</string>
     <string name="permissions_dump_summary">Lets hiding lists tell when an app is closed instead of just running in the background. Granted by Shizuku.</string>
     <string name="home_other_methods">Other start methods</string>
-    <string name="home_hiding_active_note">Shizuku may stop while a hidden app is opened because hiding might turn off the debugging connection. Shizuku starts again when the app is closed.</string>
+    <string name="home_hiding_active_note">Shizuku may stop while a hidden app is open, because hiding might turn off the debugging connection. Shizuku starts again when the app is closed.</string>
 
     <string name="hiding_vpn_client_none">Not chosen: select the VPN app</string>
 
@@ -585,7 +585,7 @@
     <string name="modules_repo_error">Could not load the repositories.</string>
     <string name="modules_repo_by_author">by %1$s</string>
     <string name="modules_repo_latest_version">Latest version</string>
-    <string name="modules_repo_loading">Loading...</string>
+    <string name="modules_repo_loading">Loading…</string>
     <string name="modules_repo_sort_stars_low_to_high">Stars (few first)</string>
     <string name="modules_repo_sort_stars_high_to_low">Stars (many first)</string>
     <string name="modules_find_modules">Find modules</string>
@@ -608,9 +608,9 @@
     <string name="modules_error_set_enabled">The module could not be switched on or off: its directory is not writable.</string>
     <string name="modules_trust">Trust</string>
     <string name="modules_untrust">Untrust</string>
-    <string name="modules_full_trust">Full Trust</string>
+    <string name="modules_full_trust">Full trust</string>
     <string name="modules_trust_confirm">Trust %1$s?</string>
-    <string name="modules_trust_confirm_message">Its commands run without being shown to you first, whether they come from its action, its service or its WebUI. Everything else stays as it is: the module is still switched off with its switch, and its output is still capped and still stops on the clock. Only trust a module you have read and understand.</string>
+    <string name="modules_trust_confirm_message">Its commands run without being shown to you first, whether they come from its action, its service or its WebUI. Everything else stays as it is: the module is still switched off with its switch, and its output is still capped and still stops at its time limit. Only trust a module you have read and understand.</string>
     <string name="module_update_available">Update available</string>
     <string name="modules_update">Update</string>
     <string name="modules_sort">Sort</string>
@@ -667,24 +667,24 @@
     <string name="start_failed_write_secure_settings">Shizuku cannot switch wireless debugging on without the WRITE_SECURE_SETTINGS permission. Turn it on yourself under Developer options &gt; Wireless debugging, or grant the permission with <b>adb shell pm grant %1$s android.permission.WRITE_SECURE_SETTINGS</b>. Once Shizuku is running it keeps that permission itself, so this is a one-off.</string>
     <string name="action_open_wireless_debugging">Wireless debugging</string>
     <string name="start_failed_unsupported">This device cannot start it in the background</string>
-    <string name="start_failed_wifi_required">Connect to a Wi-Fi network the system turns wireless debugging off without one. Or start from a computer using the ADB command below.</string>
+    <string name="start_failed_wifi_required">Connect to a Wi-Fi network: the system turns wireless debugging off without one. Or start from a computer using the ADB command below.</string>
     <string name="start_failed_binder_went_away">The service was started and then stopped again, so nothing can use it yet. That happens when the server is taken down with the app the start went through, which is what the payload does after it has started it. Try the start again.</string>
     <string name="start_failed_no_port">No wireless debugging port was found. Make sure wireless debugging is enabled and Wi-Fi is connected.</string>
-    <string name="start_failed_no_port_no_permission">No wireless debugging port was found, and Shizuku can\'t turn wireless debugging on without WRITE_SECURE_SETTINGS: <b>adb shell pm grant %1$s android.permission.WRITE_SECURE_SETTINGS</b>. Or start Shizuku over USB debugging once it grants itself afterwards.</string>
+    <string name="start_failed_no_port_no_permission">No wireless debugging port was found, and Shizuku can\'t turn wireless debugging on without WRITE_SECURE_SETTINGS: <b>adb shell pm grant %1$s android.permission.WRITE_SECURE_SETTINGS</b>. Or start Shizuku over USB debugging once; it grants itself the permission afterwards.</string>
     <string name="start_failed_no_auth">Wireless debugging is not allowed on this network. Pair the device again.</string>
     <string name="action_dismiss">Dismiss</string>
     <string name="action_connect_wifi">Connect</string>
     <string name="action_pair">Pair</string>
     <string name="start_failed_pairing_required">This device is not paired for wireless debugging. Pair it again.</string>
     <string name="start_failed_connection_lost">The ADB connection closed while starting. Try again.</string>
-    <string name="start_failed_usb_no_port">No local ADB port is open Android clears it on every reboot, and reopening it needs a connection to borrow. Connect to Wi-Fi and Shizuku will reopen it over wireless debugging, run <b>adb tcpip %1$d</b> from a computer, or choose <b>Loopback</b> as the start method to start over wireless debugging instead.</string>
-    <string name="start_failed_root_unavailable">Root is no longer available on this device, so Shizuku can\'t start over root. Pick another start method.</string>
+    <string name="start_failed_usb_no_port">No TCP port is open: Android clears it on every reboot, and reopening it needs a connection to borrow. Connect to Wi-Fi and Shizuku will reopen it over wireless debugging, run <b>adb tcpip %1$d</b> from a computer, or choose <b>Loopback</b> as the start method to start over wireless debugging instead.</string>
+    <string name="start_failed_root_unavailable">Root is no longer available on this device, so Shizuku can\'t start as root. Pick another start method.</string>
     <string name="start_failed_root_no_fallback">Root is not available, and Allow ADB fallback is off. Turn it on in Settings > Startup, or pick another start method.</string>
     <string name="start_failed_adb_root">ADB root is not available. Enable USB debugging on a debuggable build, or pick another start method.</string>
-    <string name="start_failed_system_needs_app">The system start method must be started from the app.</string>
-    <string name="start_failed_system_no_exploit">This device does not ship the Samsung FOTA agent (com.sdet.fotaagent), which is the only component the system start method can use, so there is nothing to escalate with here. Switch the system start method to Custom command: the app will show you what to run with an escalation your device does have.</string>
+    <string name="start_failed_system_needs_app">The System start method must be started from the app.</string>
+    <string name="start_failed_system_no_exploit">This device does not ship the Samsung FOTA agent (com.sdet.fotaagent), which is the only component the System start method can use, so there is nothing to escalate with here. Switch the System start method to Custom command: the app will show you what to run with an escalation your device does have.</string>
     <string name="start_failed_no_binder">The service did not appear within a minute. Both halves keep a log: the starter under ShizukuServiceStarter and the hand-over under BinderSender. A logcat reader filtered to those two shows whether the starter got as far as forking the server, and whether the server ever asked for the binder.</string>
-    <string name="start_system_custom_intro">Escalate however you can, your own exploit, an automation or a root shell, and run this command: it launches the service as the system uid. The app is waiting for it to appear.</string>
+    <string name="start_system_custom_intro">Escalate however you can (your own exploit, an automation or a root shell) and run this command: it launches the service as the system UID. The app is waiting for it to appear.</string>
     <string name="start_system_custom_lookup">Run this one where the shell may ask the package manager. It resolves the executable at run time, so an update that moves it cannot break the command:</string>
     <string name="start_system_custom_plain">And this one where it may not, which is an absolute path as this app knows it right now:</string>
     <string name="start_system_custom_copied">Command copied to the clipboard.</string>
@@ -692,7 +692,7 @@
     <string name="settings_section_startup">Startup</string>
     <string name="settings_section_startup_summary">Boot start, watchdog and start method</string>
     <string name="settings_section_wireless">Wireless debugging</string>
-    <string name="settings_section_wireless_summary">Wireless debugging, TCP mode and the ADB port</string>
+    <string name="settings_section_wireless_summary">Wireless debugging, TCP mode and the TCP port</string>
     <string name="settings_section_tools">Tools</string>
     <string name="settings_section_tools_summary">Permissions, setup, backup, terminal and intents</string>
     <string name="settings_backup_section">Backup and restore</string>
@@ -712,7 +712,7 @@
     <string name="settings_section_appearance_summary">Theme, colors, language and navigation bar</string>
     <string name="settings_section_about">About</string>
     <string name="settings_theme">Theme</string>
-    <string name="settings_theme_system">Follow System</string>
+    <string name="settings_theme_system">Follow system</string>
     <string name="settings_theme_light">Light</string>
     <string name="settings_theme_dark">Dark</string>
     <string name="intents_description">Automation apps can control Shizuku with these broadcasts. The auth token must be passed in the \"auth\" extra.</string>
@@ -726,8 +726,8 @@
     <string name="intents_watchdog_on">Watchdog on</string>
     <string name="intents_watchdog_off">Watchdog off</string>
     <string name="intents_watchdog_toggle">Watchdog toggle</string>
-    <string name="intents_adb_command">Start via Computer</string>
-    <string name="intents_adb_command_linked">After the first start the server leaves a short way in, which follows the app through updates:</string>
+    <string name="intents_adb_command">Start via computer</string>
+    <string name="intents_adb_command_linked">After the first start, the server leaves a shorter command that keeps working through app updates:</string>
     <string name="intents_status_broadcast">Status broadcast</string>
     <string name="intents_status_broadcast_extra">status extra: 1 = running, 0 = not</string>
     <string name="labs_gate_stays_on">Some apps could not be changed, so the list stays on</string>
@@ -753,15 +753,15 @@
     <string name="terminal_kish_export">Tap to export kish to a folder</string>
     <string name="terminal_kish_export_description">Two small files: the script, %1$s, and %2$s, which finds this app as installed and runs kish out of it, so neither needs exporting again after an update. Files of those names in the folder are replaced.</string>
     <string name="terminal_kish_install">Copy it to where your terminal app finds commands. In Termux:</string>
-    <string name="terminal_kish_by_hand">With kish.dex in place, the script is this one line</string>
+    <string name="terminal_kish_by_hand">With kish.dex in place, the script is this one line:</string>
 
     <!-- Stealth -->
     <string name="stealth_description">Hide Shizuku from apps that refuse to run when it is installed. A clone with a different package name is exported for you to install.</string>
     <string name="stealth_warning_compatibility">Some apps that use Shizuku may not work when Shizuku is hidden because they try to detect if Shizuku is installed.</string>
-    <string name="stealth_warning_compatibility_2">As a workaround, you can temporarily unhide Shizuku, which installs a stub with the original package name. When you are finished, you can re-hide Shizuku.</string>
+    <string name="stealth_warning_compatibility_2">As a workaround, you can temporarily unhide Shizuku, which installs a stub with the original package name. When you are finished, you can hide Shizuku again.</string>
     <string name="stealth_warning_compatibility_3">Tap this card to copy a code snippet you can send to the developer so their \"Shizuku installed\" check will work when Shizuku is hidden.</string>
     <string name="stealth_warning_detection">Some apps may still be able to detect Shizuku even when hidden.</string>
-    <string name="stealth_info_reconfigure">You will need to re-pair and re-configure Shizuku after installing the hidden version.</string>
+    <string name="stealth_info_reconfigure">You will need to pair and configure Shizuku again after installing the hidden version.</string>
     <string name="stealth_info_rish">kish users: export kish again after installing the hidden version, or put its new package name in the line.</string>
     <string name="stealth_info_intents">Intent users: update your intents with the new package name.</string>
     <string name="stealth_info_update">You must update Shizuku through the app when using the hidden version because it has a different signature.</string>
@@ -783,11 +783,11 @@
 
     <!-- Settings -->
     <string name="settings_start_on_boot">Start on boot</string>
-    <string name="settings_use_system_color">Use System theme color</string>
+    <string name="settings_use_system_color">Use system theme color</string>
     <string name="settings_use_system_color_summary">Follow the system palette</string>
     <string name="settings_always_show_navigation_bar">Always show navigation bar</string>
     <string name="settings_always_show_navigation_bar_summary">Keep the tab bar visible when you scroll down.</string>
-    <string name="settings_show_scroll_to_top">Show scroll to top button</string>
+    <string name="settings_show_scroll_to_top">Show scroll-to-top button</string>
     <string name="settings_show_scroll_to_top_summary">Show the floating button that returns long lists to the top.</string>
     <string name="settings_secure_quick_tiles">Secure quick tiles</string>
     <string name="settings_secure_quick_tiles_summary">Block quick tile changes while the phone is locked.</string>
@@ -800,9 +800,9 @@
     <string name="settings_auto_disable_wireless_after_start_summary">Also turn off wireless debugging after every start, not only a TCP start. Doesn\'t work with Loopback, or with Wireless debugging while TCP mode is off.</string>
     <string name="settings_start_method">Default start method</string>
     <string name="settings_adb_fallback">Allow ADB fallback</string>
-    <string name="settings_adb_fallback_summary">When Root is unavailable, start over wireless or USB debugging instead. Off fails the start and leaves the ADB settings alone.</string>
+    <string name="settings_adb_fallback_summary">When Root is unavailable, start over wireless or USB debugging instead. When off, the start fails and the ADB settings are left alone.</string>
     <string name="settings_start_method_root_unavailable">This device has no root, so starts fall back to wireless debugging.</string>
-    <string name="settings_start_method_root_unavailable_usb">This device has no root, so starts fall back to USB.</string>
+    <string name="settings_start_method_root_unavailable_usb">This device has no root, so starts fall back to USB debugging.</string>
     <string name="start_method_loopback">Loopback</string>
     <string name="start_method_loopback_detail">Experimental. Starts over wireless debugging with no Wi-Fi or USB, on Android 11 to 16. Choosing it switches off Wait for Wi-Fi and Disable wireless debugging; you can switch them back on.</string>
     <string name="start_method_wireless">Wireless</string>
@@ -817,9 +817,9 @@
     <string name="settings_adb_without_developer_options">Disable Developer options</string>
     <string name="settings_adb_without_developer_options_summary">Turns off Developer options but keeps the ADB settings Shizuku needs. Shizuku will keep working, and these settings will be restored after every reboot.</string>
     <string name="settings_adb_without_developer_options_after_start_summary">Hide Developer options again after Shizuku starts.</string>
-    <string name="start_failed_developer_options_off">Developer options is off because ADB without Developer options is enabled</string>
+    <string name="start_failed_developer_options_off">Developer options are off because the Disable Developer options setting is on</string>
     <string name="action_turn_on_developer_options">Turn on Developer options</string>
-    <string name="toast_developer_options_required">Turn off ADB without Developer options</string>
+    <string name="toast_developer_options_required">Turn off the Disable Developer options setting</string>
     <string name="settings_adb_without_developer_options_confirm_title">Turn off Developer options?</string>
     <string name="settings_adb_without_developer_options_confirm_message">Shizuku will keep working and restore its ADB settings after a reboot. You will not be able to open Developer options to change USB or wireless debugging settings or pair a new device. Turn off Developer options?</string>
     <string name="settings_adb_without_developer_options_confirm">Turn off</string>
@@ -831,9 +831,9 @@
     <string name="settings_needs_write_secure_settings">Needs the WRITE_SECURE_SETTINGS permission. Start Shizuku once to grant it, then come back.</string>
     <string name="state_on">On</string>
     <string name="state_off">Off</string>
-    <string name="settings_persist_adb_port">Keep the ADB port after reboot</string>
-    <string name="settings_persist_adb_port_summary">Keeps the ADB port open after every reboot, so Shizuku can start without Wi-Fi or a hotspot.</string>
-    <string name="settings_persist_adb_port_ok">The ADB port will stay open after reboot</string>
+    <string name="settings_persist_adb_port">Keep the TCP port open after reboot</string>
+    <string name="settings_persist_adb_port_summary">Keeps the TCP port open after every reboot, so Shizuku can start without Wi-Fi or a hotspot.</string>
+    <string name="settings_persist_adb_port_ok">The TCP port will stay open after reboot</string>
     <string name="settings_persist_adb_port_refused">Android refused this. Shizuku must be running as root or the system user.</string>
     <string name="settings_persist_adb_port_unavailable">Start Shizuku first. This setting can only be changed through Shizuku.</string>
     <string name="settings_system_start_method">System start method</string>
@@ -841,15 +841,15 @@
     <string name="settings_system_start_method_custom">Custom command</string>
 
     <string name="home_system_title">Start via System UID</string>
-    <string name="home_system_summary">Run Shizuku as the system user (UID 1000) instead of as adb: Samsung only, through the FOTA agent those builds ship</string>
-    <string name="home_adb_command_summary">Start Shizuku from a computer over ADB. Tap to copy the command</string>
+    <string name="home_system_summary">Run Shizuku as the system user (UID 1000) instead of through ADB. Samsung only, through the FOTA agent those builds ship.</string>
+    <string name="home_adb_command_summary">Start Shizuku from a computer over ADB. Tap to copy the command.</string>
     <string name="settings_tcp_mode">TCP mode</string>
     <string name="settings_tcp_mode_summary">"Allows Shizuku to restart without Wi-Fi, once it has started since the last reboot. If the Loopback start method works for you, you likely don't need this. Doesn't work with the USB debugging, Root or System start methods."</string>
     <string name="settings_tcp_mode_dialog_close_port">"The TCP port will be closed immediately. You will need Wi-Fi to turn on TCP mode again. Continue?"</string>
     <string name="settings_tcp_mode_close_wireless">Not closed: wireless debugging is on. Closing the port would stop it. The port will close when the phone restarts.</string>
     <string name="settings_tcp_mode_close_usb_off">Not closed: USB debugging is off. Turn it on and try again.</string>
     <string name="settings_tcp_mode_close_nothing">No TCP port was open.</string>
-    <string name="settings_restart_dialog_title">Restart Required</string>
+    <string name="settings_restart_dialog_title">Restart required</string>
     <string name="settings_restart_dialog_message">Shizuku must restart to apply this setting.</string>
     <string name="settings_restart_dialog_message_wifi_required"><![CDATA[<br><br><b>Wi-Fi is required. Shizuku will continue running and wait for a Wi-Fi connection before restarting in the background.</b>]]></string>
     <string name="settings_tcp_port">TCP port</string>
@@ -860,14 +860,14 @@
     <string name="settings_after_start_cuts_usb">Not available right now: Shizuku is running through ADB with wireless debugging off, so USB debugging is what keeps it running.</string>
     <string name="settings_after_start_cuts_wireless">Not available right now: Shizuku is running through ADB with USB debugging off, so wireless debugging is what keeps it running.</string>
     <string name="settings_auto_disable_usb_after_start_summary">Turn off USB debugging after Shizuku starts. Doesn\'t work with the USB debugging start method, with Wireless debugging while TCP mode is on, or with Root while ADB fallback is on.</string>
-    <string name="settings_black_night_theme">Amoled Black</string>
+    <string name="settings_black_night_theme">AMOLED black</string>
     <string name="settings_black_night_theme_summary">Use a pure black theme in dark mode</string>
     <string name="settings_amoled_background_only">Black background only</string>
     <string name="settings_amoled_background_only_summary">Keep cards, dialogs and menus in the normal dark colors</string>
     <string name="settings_accent_color">Accent color</string>
     <string name="settings_accent_color_summary">Choose a Material 3 palette when system color is off</string>
     <string name="settings_palette_style">Palette style</string>
-    <string name="settings_palette_tonal_spot">Tonal Spot</string>
+    <string name="settings_palette_tonal_spot">Tonal spot</string>
     <string name="settings_palette_vibrant">Vibrant</string>
     <string name="settings_palette_expressive">Expressive</string>
     <string name="settings_palette_monochrome">Monochrome</string>
@@ -878,10 +878,10 @@
     <string name="settings_accent_green">Green</string>
     <string name="settings_accent_orange">Orange</string>
     <string name="settings_accent_pink">Pink</string>
-    <string name="settings_accent_custom">Custom HEX...</string>
+    <string name="settings_accent_custom">Custom hex…</string>
     <string name="settings_accent_custom_title">Custom accent color</string>
-    <string name="settings_accent_custom_hint">Enter a 6-digit HEX color, for example #3F51B5</string>
-    <string name="settings_accent_custom_invalid">Use 6 HEX digits, for example #3F51B5</string>
+    <string name="settings_accent_custom_hint">Enter a 6-digit hex color, for example #3F51B5</string>
+    <string name="settings_accent_custom_invalid">Use 6 hex digits, for example #3F51B5</string>
     <string name="settings_high_contrast">High contrast</string>
     <string name="settings_high_contrast_summary">Stronger text and outline colors</string>
     <string name="settings_update_stable">Stable</string>
@@ -917,7 +917,7 @@
     <string name="setup_welcome_title">Welcome to kirizuku</string>
     <string name="setup_welcome_body">kirizuku starts and manages the Shizuku service, which lets apps use permissions that normally need adb or root. Everything here can be changed later in Settings.</string>
     <string name="setup_start_title">How should Shizuku start?</string>
-    <string name="setup_start_body">This decides where the service gets its permissions. You can change it later in Settings, under Start method.</string>
+    <string name="setup_start_body">This decides where the service gets its permissions. You can change it later in Settings, under Default start method.</string>
     <string name="setup_root_title">Root</string>
     <string name="setup_root_body">One tap, no cable and no pairing. Needs a root manager that grants Shizuku access.</string>
     <string name="setup_wireless_title">Wireless debugging</string>
@@ -944,7 +944,7 @@
     <string name="bug_report_dialog_issues">Search through all ^1 to see if your bug has already been reported.</string>
     <string name="bug_report_dialog_link_issues">existing issues</string>
     <string name="bug_report_dialog_method">Please submit an issue on ^1.</string>
-    <string name="bug_report_dialog_log_note">If the issue needs a log, share the whole one below and attach it.</string>
+    <string name="bug_report_dialog_log_note">If the issue needs a log, share the full log below and attach it.</string>
     <string name="bug_report_dialog_share_log">Share the log</string>
 
     <!-- Snackbar -->
@@ -965,7 +965,7 @@
     <string name="update_check_rate_limited_minutes">GitHub is rate-limiting update checks. Try again in about %1$d min.</string>
     <string name="update_check_http_error">Could not check for updates (HTTP %1$d)</string>
     <string name="update_check_no_release">No published release to compare against yet</string>
-    <string name="update_downloading">Downloading update...</string>
+    <string name="update_downloading">Downloading update…</string>
     <string name="update_download_failed">Could not download update</string>
     <string name="update_success">Update complete</string>
     <string name="update_failed">Update failed</string>
@@ -977,7 +977,7 @@
     <string name="dark_theme">Theme</string>
     <string name="dark_theme_off">Always light</string>
     <string name="dark_theme_on">Always dark</string>
-    <string name="follow_system">Follow System</string>
+    <string name="follow_system">Follow system</string>
 
     <!-- About -->
 
@@ -985,7 +985,7 @@
      <string name="start">Start</string>
     <string name="action_stop">Stop</string>
     <string name="action_restart">Restart</string>
-    <string name="action_open_adb_port">Open ADB port</string>
+    <string name="action_open_adb_port">Open TCP port</string>
 
     <!-- Notification -->
     <string name="notification_channel_adb_pairing">Wireless debugging pairing</string>
@@ -1024,26 +1024,26 @@
     <string name="wadb_notification_title">Starting Shizuku…</string>
     <string name="wadb_notification_wifi_required">Waiting for Wi-Fi</string>
     <string name="wadb_notification_retry">Waiting to retry</string>
-    <string name="wadb_notification_connecting">Starting Shizuku with wireless ADB</string>
+    <string name="wadb_notification_connecting">Starting Shizuku over wireless debugging</string>
     <string name="wadb_notification_waiting_for_unlock">Unlock the device to continue</string>
     <string name="wadb_notification_forcing_wireless">Keeping wireless debugging on</string>
     <string name="wadb_error_title">Could not start after reboot</string>
     <string name="wadb_error_notify_dev">Tap to report this to the developer.</string>
-    <string name="wadb_permission_error_notification_title">Permission Error</string>
+    <string name="wadb_permission_error_notification_title">Permission error</string>
     <string name="wadb_permission_error_notification_content">Shizuku needs WRITE_SECURE_SETTINGS to turn wireless debugging on. Tap to learn how to grant it.</string>
 
     <!-- Shell -->
     <string name="shell_title">Shell</string>
     <string name="shell_backend_shizuku">Shizuku</string>
     <string name="shell_backend_root">Root</string>
-    <string name="shell_backend_shizuku_status">Shizuku, uid %1$d</string>
-    <string name="shell_backend_shizuku_status_short">uid %1$d</string>
-    <string name="shell_backend_root_status">Root, uid 0</string>
+    <string name="shell_backend_shizuku_status">Shizuku, UID %1$d</string>
+    <string name="shell_backend_shizuku_status_short">UID %1$d</string>
+    <string name="shell_backend_root_status">Root, UID 0</string>
     <string name="shell_backend_offline">No command runner is active</string>
     <string name="shell_backend_offline_short">No runner</string>
     <string name="shell_needs_a_backend">Start Shizuku, or pick Root on a rooted device: one of the two runs the commands. Root works with Shizuku stopped.</string>
-    <string name="shell_intro">Runs as the uid Shizuku runs as (2000 over adb, 0 with root), so it reaches whatever that uid can: /sdcard, /system, and app data with root. It opens in /sdcard, one command at a time; with no tty behind it, programs that need a terminal (nano, an ssh prompt) will not run here.</string>
-    <string name="shell_root_granted">Root is available: commands run as uid 0.</string>
+    <string name="shell_intro">Runs as the UID Shizuku runs as (2000 over ADB, 0 with root), so it reaches whatever that UID can: /sdcard, /system, and app data with root. It opens in /sdcard, one command at a time; with no tty behind it, programs that need a terminal (nano, an ssh prompt) will not run here.</string>
+    <string name="shell_root_granted">Root is available: commands run as UID 0.</string>
     <string name="shell_root_refused">Root access was denied, so commands will use Shizuku. Grant this app root access to use Root.</string>
     <string name="shell_search">Search</string>
     <string name="shell_search_hint">Find</string>
@@ -1090,8 +1090,8 @@
     <string name="shell_adb_host_devices">That lists the devices attached to a computer. This is the device, so there is nothing to list: `pm list packages` is what is installed on it.</string>
     <string name="shell_adb_host_install">Installing belongs to the computer side of that command. Here the same job is <b>pm install /path/to/app.apk</b>, run over Shizuku like any other command.</string>
     <string name="shell_adb_host_transfer">That one needs a computer at one end. On the device, files are moved with <b>cp</b>, and the paths are the ones this shell can reach.</string>
-    <string name="shell_adb_host_generic">That is the half of adb that runs on a computer, and it has nothing to act on from inside the device. Run the device command itself here instead: <b>adb shell ps</b> and <b>ps</b> are the same thing.</string>
-    <string name="shell_adb_host_help">This is the shell of the device itself rather than adb on a computer: commands run as the uid Shizuku runs as, one at a time. Start with <b>pm list packages</b>, <b>dumpsys battery</b> or the Library above the input.</string>
+    <string name="shell_adb_host_generic">That is the half of ADB that runs on a computer, and it has nothing to act on from inside the device. Run the device command itself here instead: <b>adb shell ps</b> and <b>ps</b> are the same thing.</string>
+    <string name="shell_adb_host_help">This is the shell of the device itself rather than ADB on a computer: commands run as the UID Shizuku runs as, one at a time. Start with <b>pm list packages</b>, <b>dumpsys battery</b> or the Library above the input.</string>
     <string name="shell_paste">Paste a command</string>
     <string name="shell_paste_empty">Nothing on the clipboard to paste.</string>
     <string name="shell_jump_to_newest">Jump to the newest output</string>
@@ -1109,10 +1109,10 @@
 
     <!-- Watchdog -->
     <string name="watchdog_running">Watchdog is active</string>
-    <string name="watchdog_turn_off">Turn Off</string>
+    <string name="watchdog_turn_off">Turn off</string>
     <string name="watchdog_shizuku_crashed_title">Shizuku crashed recently</string>
     <string name="watchdog_shizuku_crashed_text">Watchdog restarted Shizuku. Tap to see ways to prevent crashes.</string>
-    <string name="watchdog_shizuku_crashed_action_turn_off_alerts">Turn Off Alerts</string>
+    <string name="watchdog_shizuku_crashed_action_turn_off_alerts">Turn off alerts</string>
     <string name="watchdog_shizuku_recovered_title">Shizuku is running again</string>
     <string name="watchdog_shizuku_recovered_text">Watchdog started it again after it stopped by itself.</string>
     <string name="watchdog_given_up_title">Shizuku could not be started</string>
@@ -1133,7 +1133,7 @@
     <string name="dialog_legacy_not_support_title">%1$s does not support modern Shizuku</string>
     <string name="dialog_legacy_not_support_message"><![CDATA[Legacy Shizuku has been deprecated since March 2019. Also, legacy Shizuku does not work on newer Android systems.<p>Please ask the developer of <b>%1$s</b> to update.]]></string>
     <string name="dialog_requesting_legacy_title">%1$s is requesting legacy Shizuku</string>
-    <string name="dialog_requesting_legacy_message"><![CDATA[<b>%1$s</b> has modern Shizuku support, but it\'s requesting legacy Shizuku. This could because Shizuku is not running, please check in Shizuku app.<p>Legacy Shizuku has been deprecated since March 2019.]]></string>
+    <string name="dialog_requesting_legacy_message"><![CDATA[<b>%1$s</b> has modern Shizuku support, but it\'s requesting legacy Shizuku. This could be because Shizuku is not running. Please check in the Shizuku app.<p>Legacy Shizuku has been deprecated since March 2019.]]></string>
     <string name="dialog_requesting_legacy_button_open_shizuku">Open Shizuku</string>
     <string name="wadb_notification_attempt_now">Retry</string>
 
@@ -1179,7 +1179,7 @@
     <string name="manage_bulk_confirm_targets">Apps: %1$d</string>
     <string name="manage_bulk_confirm_warning">These changes are applied immediately. Some apps may reject the op.</string>
     <string name="manage_bulk_progress_title">Applying app op</string>
-    <string name="manage_bulk_progress">Changing %1$d of %2$d...</string>
+    <string name="manage_bulk_progress">Changing %1$d of %2$d…</string>
     <string name="manage_bulk_result_title">Batch result</string>
     <string name="manage_bulk_result_summary">Changed: %1$d, failed: %2$d.</string>
     <string name="manage_bulk_result_changed">Changed</string>
@@ -1199,7 +1199,7 @@
     <string name="app_section_actions">Actions</string>
     <string name="app_section_battery">Battery</string>
     <string name="app_section_info">Info</string>
-    <string name="app_permissions_note">Only permissions whose protection includes development, or the dangerous ones, can be changed through adb; the platform refuses the rest however trusted Shizuku is, so those rows keep their switch off.</string>
+    <string name="app_permissions_note">Only permissions whose protection includes development, or the dangerous ones, can be changed through ADB; the platform refuses the rest however trusted Shizuku is, so those rows keep their switch off.</string>
     <string name="app_permissions_none">This app has no system permissions.</string>
     <string name="app_permission_locked">%1$s, cannot be changed through ADB</string>
     <string name="app_permission_granted">Permission granted</string>
@@ -1209,38 +1209,38 @@
     <string name="app_grant_confirm_ok">Grant</string>
     <string name="app_action_failed">Android refused this. Nothing changed.</string>
 
-    <string name="app_ops_note">App ops are what the platform itself consults, and adb can change the ones below. A few capabilities are special access in system settings rather than app ops all files access, usage access, exact alarms, modifying system settings and no app can change those.</string>
+    <string name="app_ops_note">App ops are what the platform itself consults, and ADB can change the ones below. A few capabilities are special access in system settings rather than app ops (all files access, usage access, exact alarms, modifying system settings), and no app can change those.</string>
     <string name="app_ops_needs_shizuku">Start Shizuku to read and change app ops.</string>
     <string name="app_op_background">Run in background</string>
     <string name="app_op_background_note">Deny stops it from running in the background.</string>
-    <string name="app_op_any_background">Autostart at Boot</string>
+    <string name="app_op_any_background">Autostart at boot</string>
     <string name="app_op_any_background_note">Stop apps from launching themselves at boot or via background broadcasts.</string>
     <string name="app_op_foreground">Foreground services</string>
     <string name="app_op_foreground_note">Deny stops its foreground services.</string>
     <string name="app_op_wake_lock">Keep awake</string>
-    <string name="app_op_wake_lock_note">Deny stops it keeping the device awake.</string>
+    <string name="app_op_wake_lock_note">Deny stops it from keeping the device awake.</string>
     <string name="app_op_notifications">Show notifications</string>
     <string name="app_op_notifications_note">Deny hides its notifications.</string>
     <string name="app_op_clipboard">Read clipboard</string>
-    <string name="app_op_clipboard_note">Deny stops it reading your clipboard.</string>
+    <string name="app_op_clipboard_note">Deny stops it from reading your clipboard.</string>
     <string name="app_op_overlay">Draw over other apps</string>
-    <string name="app_op_overlay_note">Deny stops it showing over other apps. Some apps need this to work.</string>
+    <string name="app_op_overlay_note">Deny stops it from showing over other apps. Some apps need this to work.</string>
     <string name="app_op_install">Install other apps</string>
-    <string name="app_op_install_note">Deny stops it installing APKs.</string>
+    <string name="app_op_install_note">Deny stops it from installing APKs.</string>
     <string name="app_op_toast">Show toasts</string>
-    <string name="app_op_toast_note">Deny stops its little pop-up messages appearing over another app.</string>
+    <string name="app_op_toast_note">Deny stops its little pop-up messages from appearing over other apps.</string>
     <string name="app_op_project_media">Capture the screen</string>
-    <string name="app_op_project_media_note">Deny stops it recording or casting what is on screen.</string>
+    <string name="app_op_project_media_note">Deny stops it from recording or casting what is on screen.</string>
     <string name="app_op_record_audio">Record audio</string>
     <string name="app_op_record_audio_note">Deny leaves the permission granted and makes recordings come back empty instead, which is what an app that will not take no for an answer needs.</string>
     <string name="app_op_camera">Use the camera</string>
     <string name="app_op_camera_note">The same idea for the camera: the permission stays, the pictures do not arrive.</string>
     <string name="app_op_vibrate">Vibrate</string>
-    <string name="app_op_vibrate_note">Deny stops it using the vibrator.</string>
+    <string name="app_op_vibrate_note">Deny stops it from using the vibrator.</string>
     <string name="app_op_mock_location">Fake location</string>
-    <string name="app_op_mock_location_note">Deny stops it feeding a made-up position to other apps.</string>
+    <string name="app_op_mock_location_note">Deny stops it from feeding a made-up position to other apps.</string>
     <string name="app_op_pip">Picture in picture</string>
-    <string name="app_op_pip_note">Deny stops it shrinking into a small floating window.</string>
+    <string name="app_op_pip_note">Deny stops it from shrinking into a small floating window.</string>
     <string name="app_op_set">App op changed</string>
     <string name="app_op_mode_default">Default</string>
     <string name="app_op_mode_allow">Allow</string>
@@ -1271,7 +1271,7 @@
     <string name="app_data_none">This app has no OBB or external data to export.</string>
     <string name="app_data_exporting">Exporting app data</string>
     <string name="app_data_importing">Importing app data</string>
-    <string name="app_data_preparing">Preparing...</string>
+    <string name="app_data_preparing">Preparing…</string>
     <string name="app_data_exported">Exported app data.</string>
     <string name="app_data_imported">Imported app data. Start the app to use it.</string>
     <string name="app_data_export_failed">Could not export app data: %1$s</string>
@@ -1302,7 +1302,7 @@
     <string name="app_bucket_restricted_note">Rarely allowed to run in the background.</string>
     <string name="app_bucket_never">Never</string>
     <string name="app_bucket_never_note">Cannot run in the background.</string>
-    <string name="app_battery_unrestricted">Ignore battery optimisation</string>
+    <string name="app_battery_unrestricted">Ignore battery optimization</string>
     <string name="app_battery_unrestricted_note">Lets it stay active during Doze, but uses more battery.</string>
     <string name="app_section_network">Network</string>
     <string name="app_network_needs_shizuku">Start Shizuku to change what an app may reach.</string>
@@ -1344,9 +1344,9 @@
     <string name="debug_switch_status_adb">Shizuku is running through ADB.</string>
     <string name="debug_switch_status_root">Shizuku is running as root, so neither debugging switch affects it.</string>
     <string name="debug_switch_status_system">Shizuku is running as the system user, so neither debugging switch affects it.</string>
-    <string name="lab_switch_hide_developer_options">Hide developer options</string>
+    <string name="lab_switch_hide_developer_options">Hide Developer options</string>
     <string name="lab_switch_hide_usb_debugging">Hide USB debugging</string>
-    <string name="lab_switch_hide_wireless_debugging">Hide wireless debugging</string>
+    <string name="lab_switch_hide_wireless_debugging">Hide Wireless debugging</string>
 
     <!-- The three debugging switches on the home screen, under the server's buttons. Short
          because three share one row; the tile picker spells them out in full. -->
@@ -1404,8 +1404,8 @@
     <string name="wifi_passwords_none">No password</string>
     <string name="wifi_passwords_empty">No saved networks.</string>
     <string name="wifi_passwords_needs_shizuku">Shizuku is not running, so there is no shell to read the saved networks with.</string>
-    <string name="wifi_passwords_failed">The wifi service did not answer. The log has what it said.</string>
-    <string name="wifi_passwords_unsupported">Reading the saved networks needs Android 9 or later, which is where the hidden wifi service can be reached from.</string>
+    <string name="wifi_passwords_failed">The Wi-Fi service did not answer. The log has what it said.</string>
+    <string name="wifi_passwords_unsupported">Reading the saved networks needs Android 9 or later, which is where the hidden Wi-Fi service can be reached from.</string>
     <string name="wifi_passwords_search_hint">Search networks</string>
     <string name="wifi_passwords_no_match">No saved network found.</string>
     <string name="wifi_passwords_actions">Network actions</string>
@@ -1437,7 +1437,7 @@
     <string name="tab_files">Files</string>
     <string name="files_root_internal">Internal</string>
     <string name="files_root_app_data">Data</string>
-    <string name="files_root_app_obb">Obb</string>
+    <string name="files_root_app_obb">OBB</string>
     <string name="files_root_system">System</string>
     <string name="files_root_tmp">Tmp</string>
     <string name="files_root_root">Root</string>
