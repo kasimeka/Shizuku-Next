@@ -71,16 +71,19 @@ object StartConfigPolicy {
         WIRELESS_DEBUGGING
     }
 
-    enum class StopReason {
+    /** What turning a debugging switch off would cut, which is what its warning says. */
+    enum class CutReason {
         USB_TRANSPORT_ACTIVE,
-        TCP_MODE_NEEDS_USB,
+
+        /** The classic ADB TCP port lives behind USB debugging, and every connection over it goes with it. */
+        CLASSIC_PORT_CLOSES,
         WIRELESS_TRANSPORT_ACTIVE,
         ONLY_ACTIVE_ADB_TRANSPORT
     }
 
     sealed interface ToggleImpact {
         data object Safe : ToggleImpact
-        data class WillStopShizuku(val reason: StopReason) : ToggleImpact
+        data class Cuts(val reason: CutReason) : ToggleImpact
     }
 
     fun evaluate(config: Config): Constraints {
@@ -176,38 +179,41 @@ object StartConfigPolicy {
     }
 
     /**
-     * Whether turning [toggle] OFF right now will stop a running Shizuku server, and why.
+     * What turning [toggle] off right now would cut, and why.
+     *
+     * [classicPortOpen] is whether adbd listens on the classic TCP port. That port closes with USB debugging even while
+     * wireless debugging stays on, taking Shizuku with it if it started over the port, and any computer connected to it
+     * whether Shizuku runs or not. Developer options is safe: writing it leaves adbd running, which is what ADB without
+     * Developer options relies on.
      */
     fun turningOffImpact(
         toggle: DebugToggle,
         running: Boolean,
         config: Config,
         usbOn: Boolean,
-        wirelessOn: Boolean
+        wirelessOn: Boolean,
+        classicPortOpen: Boolean
     ): ToggleImpact {
-        if (!running) return ToggleImpact.Safe
         val norm = normalize(config)
 
         return when (toggle) {
             DebugToggle.DEVELOPER_OPTIONS -> ToggleImpact.Safe
 
             DebugToggle.USB_DEBUGGING -> when {
-                norm.method == TransportMethod.USB ->
-                    ToggleImpact.WillStopShizuku(StopReason.USB_TRANSPORT_ACTIVE)
-                norm.tcpMode && !wirelessOn ->
-                    ToggleImpact.WillStopShizuku(StopReason.TCP_MODE_NEEDS_USB)
-                !wirelessOn ->
-                    ToggleImpact.WillStopShizuku(StopReason.ONLY_ACTIVE_ADB_TRANSPORT)
+                running && norm.method == TransportMethod.USB ->
+                    ToggleImpact.Cuts(CutReason.USB_TRANSPORT_ACTIVE)
+                classicPortOpen -> ToggleImpact.Cuts(CutReason.CLASSIC_PORT_CLOSES)
+                running && !wirelessOn -> ToggleImpact.Cuts(CutReason.ONLY_ACTIVE_ADB_TRANSPORT)
                 else -> ToggleImpact.Safe
             }
 
             DebugToggle.WIRELESS_DEBUGGING -> when {
+                !running -> ToggleImpact.Safe
                 (norm.method == TransportMethod.WIRELESS ||
                     norm.method == TransportMethod.WIRELESS_NO_NETWORK) &&
                     !norm.tcpMode && !usbOn ->
-                    ToggleImpact.WillStopShizuku(StopReason.WIRELESS_TRANSPORT_ACTIVE)
-                !usbOn ->
-                    ToggleImpact.WillStopShizuku(StopReason.ONLY_ACTIVE_ADB_TRANSPORT)
+                    ToggleImpact.Cuts(CutReason.WIRELESS_TRANSPORT_ACTIVE)
+                !usbOn -> ToggleImpact.Cuts(CutReason.ONLY_ACTIVE_ADB_TRANSPORT)
                 else -> ToggleImpact.Safe
             }
         }

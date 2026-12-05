@@ -3,7 +3,7 @@ package moe.shizuku.manager.start
 import moe.shizuku.manager.start.StartConfigPolicy.Config
 import moe.shizuku.manager.start.StartConfigPolicy.DebugToggle
 import moe.shizuku.manager.start.StartConfigPolicy.Rule
-import moe.shizuku.manager.start.StartConfigPolicy.StopReason
+import moe.shizuku.manager.start.StartConfigPolicy.CutReason
 import moe.shizuku.manager.start.StartConfigPolicy.ToggleImpact
 import moe.shizuku.manager.start.StartConfigPolicy.TransportMethod
 import org.junit.Assert.assertEquals
@@ -89,50 +89,51 @@ class StartConfigPolicyTest {
         assertFalse(usb.keepWireless)
     }
 
+    private fun impact(
+        toggle: DebugToggle,
+        config: Config,
+        running: Boolean = true,
+        usbOn: Boolean = true,
+        wirelessOn: Boolean = true,
+        classicPortOpen: Boolean = false
+    ) = StartConfigPolicy.turningOffImpact(toggle, running, config, usbOn, wirelessOn, classicPortOpen)
+
     @Test
-    fun `turning off debug toggles predicts shizuku stop accurately`() {
+    fun `turning off debug toggles predicts what is cut`() {
         val tcpWireless = Config(method = TransportMethod.WIRELESS, tcpMode = true)
         assertEquals(
-            ToggleImpact.WillStopShizuku(StopReason.TCP_MODE_NEEDS_USB),
-            StartConfigPolicy.turningOffImpact(
-                DebugToggle.USB_DEBUGGING,
-                running = true,
-                config = tcpWireless,
-                usbOn = true,
-                wirelessOn = false
-            )
+            ToggleImpact.Cuts(CutReason.ONLY_ACTIVE_ADB_TRANSPORT),
+            impact(DebugToggle.USB_DEBUGGING, tcpWireless, wirelessOn = false)
         )
-        assertEquals(
-            ToggleImpact.Safe,
-            StartConfigPolicy.turningOffImpact(
-                DebugToggle.USB_DEBUGGING,
-                running = true,
-                config = tcpWireless,
-                usbOn = true,
-                wirelessOn = true
-            )
-        )
+        assertEquals(ToggleImpact.Safe, impact(DebugToggle.USB_DEBUGGING, tcpWireless))
 
         val plainWireless = Config(method = TransportMethod.WIRELESS, tcpMode = false)
         assertEquals(
-            ToggleImpact.WillStopShizuku(StopReason.WIRELESS_TRANSPORT_ACTIVE),
-            StartConfigPolicy.turningOffImpact(
-                DebugToggle.WIRELESS_DEBUGGING,
-                running = true,
-                config = plainWireless,
-                usbOn = false,
-                wirelessOn = true
-            )
+            ToggleImpact.Cuts(CutReason.WIRELESS_TRANSPORT_ACTIVE),
+            impact(DebugToggle.WIRELESS_DEBUGGING, plainWireless, usbOn = false)
+        )
+        assertEquals(ToggleImpact.Safe, impact(DebugToggle.DEVELOPER_OPTIONS, plainWireless, usbOn = false))
+    }
+
+    @Test
+    fun `usb debugging off closes an open classic port, with wireless on and shizuku stopped too`() {
+        val wireless = Config(method = TransportMethod.WIRELESS, tcpMode = false)
+        assertEquals(
+            ToggleImpact.Cuts(CutReason.CLASSIC_PORT_CLOSES),
+            impact(DebugToggle.USB_DEBUGGING, wireless, classicPortOpen = true)
         )
         assertEquals(
-            ToggleImpact.Safe,
-            StartConfigPolicy.turningOffImpact(
-                DebugToggle.DEVELOPER_OPTIONS,
-                running = true,
-                config = plainWireless,
-                usbOn = false,
-                wirelessOn = true
-            )
+            ToggleImpact.Cuts(CutReason.CLASSIC_PORT_CLOSES),
+            impact(DebugToggle.USB_DEBUGGING, wireless, running = false, classicPortOpen = true)
+        )
+        assertEquals(ToggleImpact.Safe, impact(DebugToggle.USB_DEBUGGING, wireless, running = false))
+    }
+
+    @Test
+    fun `a usb start is cut by usb debugging before the classic port is mentioned`() {
+        assertEquals(
+            ToggleImpact.Cuts(CutReason.USB_TRANSPORT_ACTIVE),
+            impact(DebugToggle.USB_DEBUGGING, Config(method = TransportMethod.USB, tcpMode = false), classicPortOpen = true)
         )
     }
 }
