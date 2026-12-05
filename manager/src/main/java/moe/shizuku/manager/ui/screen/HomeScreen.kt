@@ -97,6 +97,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.shizuku.manager.Helps
@@ -176,8 +178,8 @@ fun HomeScreen(bottomPadding: Dp) {
     var developerOptionsOn by remember { mutableStateOf(context.isDeveloperOptionsEnabled()) }
     // The three platform switches, read through the same objects the tiles and widgets use.
     // Android 17 redacts the raw read; those objects ask the shell for the real value, off the
-    // main thread. Read again on resume and after every tap, so the buttons show the phone's
-    // state rather than the last thing this screen asked for.
+    // main thread. Read again on resume, after every tap and whenever one of the settings changes,
+    // so the buttons show the phone's state rather than the last thing this screen asked for.
     var devOptions by remember { mutableStateOf(LabSwitch.DEVELOPER_OPTIONS.isOn() ?: false) }
     var usbDebugging by remember { mutableStateOf(LabSwitch.USB_DEBUGGING.isOn() ?: false) }
     var wirelessDebugging by remember {
@@ -281,6 +283,17 @@ fun HomeScreen(bottomPadding: Dp) {
     }
 
     /**
+     * Reads the three platform switches. The redacted ones ask the shell, so this runs off the main
+     * thread. An unreadable switch keeps the state its button already shows: forcing it off made a
+     * stopped server look as if it had turned wireless debugging off.
+     */
+    suspend fun readDebugSwitches() = withContext(Dispatchers.IO) {
+        devOptions = LabSwitch.DEVELOPER_OPTIONS.isOn() ?: devOptions
+        usbDebugging = LabSwitch.USB_DEBUGGING.isOn() ?: usbDebugging
+        wirelessDebugging = LabSwitch.WIRELESS_DEBUGGING.isOn() ?: wirelessDebugging
+    }
+
+    /**
      * Reads everything the home screen shows, so no row keeps a value from an earlier
      * state. Called on resume, on every state change (a start or stop finishing) and
      * once at first composition.
@@ -321,15 +334,8 @@ fun HomeScreen(bottomPadding: Dp) {
             }
         }
 
+        readDebugSwitches()
         withContext(Dispatchers.IO) {
-            // The redacted switches ask the shell, so they are read here rather than on the
-            // main thread.
-            // An unreadable switch keeps the state the button already shows. Forcing it off
-            // made a stopped server look as if it had turned wireless debugging off, when the
-            // setting was still on in Developer options.
-            devOptions = LabSwitch.DEVELOPER_OPTIONS.isOn() ?: devOptions
-            usbDebugging = LabSwitch.USB_DEBUGGING.isOn() ?: usbDebugging
-            wirelessDebugging = LabSwitch.WIRELESS_DEBUGGING.isOn() ?: wirelessDebugging
             // Reset rather than keep: the card must not show the uid of a server that is
             // gone.
             uid = if (running) runCatching { Shizuku.requireServer().uid }.getOrDefault(-1) else -1
@@ -373,6 +379,13 @@ fun HomeScreen(bottomPadding: Dp) {
         }
         ShizukuStateMachine.addListener(listener)
         onDispose { ShizukuStateMachine.removeListener(listener) }
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            LabSwitch.platformSettingChanges(context).collect { readDebugSwitches() }
+        }
     }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {

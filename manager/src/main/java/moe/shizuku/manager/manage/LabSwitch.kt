@@ -1,6 +1,7 @@
 package moe.shizuku.manager.manage
 
 import android.content.Context
+import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -23,6 +24,10 @@ import androidx.compose.material.icons.outlined.VpnKey
 import androidx.compose.material.icons.outlined.Wifi
 import androidx.compose.material.icons.outlined.WifiOff
 import androidx.compose.ui.graphics.vector.ImageVector
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.conflate
 import moe.shizuku.manager.AppConstants
 import moe.shizuku.manager.R
 import moe.shizuku.manager.ShizukuApplication
@@ -109,9 +114,8 @@ enum class LabSwitch(
     /**
      * The last write this process made to a redacted setting, or null before one.
      *
-     * Android 17 will not read the redacted debug settings back, so the write is the only evidence
-     * there is. Keeping it makes the home buttons, tiles and widgets agree until the process ends;
-     * a new process starts from the redacted read again.
+     * Android 17 will not read the redacted debug settings back, and the shell that can needs a
+     * running server, so while it is stopped the write is the only evidence there is.
      */
     @Volatile
     private var redactedWrite: Boolean? = null
@@ -233,14 +237,14 @@ enum class LabSwitch(
      * The switch's actual state.
      *
      * On Android 17 the three settings read as a redacted 0, so [read] is not an answer there.
-     * The shell can still read them, and the server is shell, so ask it; only when that fails is
-     * the state unknown rather than assumed on. A redacted 0 was being reported as on, which is
-     * how a phone with USB debugging off showed it on.
+     * The shell can still read them, and the server is shell, so ask it; this process's last write
+     * stands in only when that fails, since the setting can change behind it. With neither, the
+     * state is unknown rather than assumed on.
      */
     private fun readPlatformSwitch(read: Boolean): Boolean? {
         val key = settingKey
         return if (key != null && EnvironmentUtils.isDebugSwitchReadRedacted(key)) {
-            redactedWrite ?: readFromShell(key)
+            readFromShell(key) ?: redactedWrite
         } else {
             read
         }
@@ -377,6 +381,23 @@ enum class LabSwitch(
          * the one they want.
          */
         internal fun tapTurnsOn(current: Boolean?): Boolean = current != true
+
+        /**
+         * Emits whenever one of the platform settings behind a switch changes, whoever changed it: a
+         * tile, the hiding watch, the platform dropping wireless debugging with the network, a start.
+         */
+        fun platformSettingChanges(context: Context): Flow<Unit> = callbackFlow {
+            val observer = object : ContentObserver(null) {
+                override fun onChange(selfChange: Boolean) {
+                    trySend(Unit)
+                }
+            }
+            val resolver = context.contentResolver
+            entries.mapNotNull { it.settingKey }.forEach {
+                resolver.registerContentObserver(Settings.Global.getUriFor(it), false, observer)
+            }
+            awaitClose { resolver.unregisterContentObserver(observer) }
+        }.conflate()
 
         /** Tells the widget for [switch] that the tile changed it. */
         fun notifyChanged(context: Context, switch: LabSwitch) {
