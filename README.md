@@ -4,8 +4,8 @@
 
 # kirizuku
 
-A lean Shizuku manager for Android 11 and later, built from [Shizuku-Next](https://github.com/rushiranpise/Shizuku-Next).
-Apps that use Shizuku work with it unchanged.
+kirizuku is a lean Shizuku manager for Android 11 and later, built from
+[Shizuku-Next](https://github.com/rushiranpise/Shizuku-Next). Apps that use Shizuku work with it unchanged.
 
 [![stars](https://img.shields.io/github/stars/kasimeka/kirizuku?style=for-the-badge)](https://github.com/kasimeka/kirizuku/stargazers)
 [![release](https://img.shields.io/github/v/release/kasimeka/kirizuku?style=for-the-badge&label=release)](https://github.com/kasimeka/kirizuku/releases/latest)
