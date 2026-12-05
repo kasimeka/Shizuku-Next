@@ -4,7 +4,8 @@
 
 # kirizuku
 
-a stripped-down hard fork of [shizuku-next](https://github.com/rushiranpise/Shizuku-Next) — keeps the `moe.shizuku.privileged.api` package name and shizuku api, drops the bloat, and fixes the rough edges.
+a lean shizuku manager for android 11 and up, built from [shizuku-next](https://github.com/rushiranpise/Shizuku-Next).
+apps that use shizuku work with it unchanged.
 
 [![stars](https://img.shields.io/github/stars/kasimeka/kirizuku?style=for-the-badge)](https://github.com/kasimeka/kirizuku/stargazers)
 [![release](https://img.shields.io/github/v/release/kasimeka/kirizuku?style=for-the-badge&label=release)](https://github.com/kasimeka/kirizuku/releases/latest)
@@ -12,92 +13,93 @@ a stripped-down hard fork of [shizuku-next](https://github.com/rushiranpise/Shiz
 
 </div>
 
-## why this fork exists
+## what it is
 
-shizuku-next is great feature-wise, but shipping 37k+ classes of unused dependencies makes release builds crawl (especially on-device in termux) and a few hiding / adb-state edge cases needed real fixes.
+shizuku lets apps call android's system services with the privileges of the adb shell, without root. kirizuku is a
+shizuku manager: it starts the shizuku server through the phone's own debugging services, keeps it running, and decides
+which apps may use it. it keeps the `moe.shizuku.privileged.api` package name and speaks the shizuku protocol, so apps
+built against any shizuku api find it and work with it as they are.
 
-### what changed here
+it starts over adb only, never as root, and it is english only.
 
-- **way leaner deps & faster r8:**
-  - dropped `material-icons-extended` and `material-icons-core` — vendored only the 152 icons the app actually uses as plain android `<vector>` xml drawables
-  - dropped `org.bouncycastle` (−7,234 classes) — replaced with a small pure-jdk x.509 v3 cert builder + android's built-in `BKS` keystore
-  - dropped `okhttp` + `okio` (−424 classes) — replaced with a small `HttpURLConnection` helper
-  - pruned dead `preference`, `recyclerview`, `appiconloader`, and `ui-tooling-preview` deps
-  - tuned `gradle.properties` + `-dontoptimize` (keeps full shrinking, obfuscation, and resource shrinking) so release builds minify in ~1 min on-device instead of 6+ min
-- **hiding & anti-detection fixes:**
-  - hybrid event-driven pre-launch hiding via `IActivityController` (zero idle polling when attached, hides adb/dev options before the target app's `onCreate` runs)
-  - fixed `putBack()` blindly turning developer options back on when it never hid them
-  - holds hiding across non-activity overlays (like biometric prompts) and allows selecting system apps in hiding lists
-  - only keeps the adb transport(s) actually needed by the active start method
-- **shizuku api rewritten:** [kirizuku-api](https://github.com/kasimeka/kirizuku-api) is a kotlin rewrite of the shizuku api, client, provider and server, wire compatible with apps built against upstream shizuku
-  - user services work again (material files' `Android/data` access timed out)
-  - `newProcess` is public api again, so adb modules, the terminal and every shell read stop reporting "shizuku is not running"
-- **kish replaces rish:** real exit codes, `kish CMD` runs a command the way sudo does, plain `kish` opens a coloured shell, and a 3 kb `kish.dex` loader finds kirizuku by itself
-- **adb only:** root and system (uid 1000) start methods removed, along with libsu and every root-only feature; the server is only ever started over adb
-- **android 11 and up:** wireless debugging is how it starts without a computer, and it exists from android 11; every pre-11 code path is gone
-- **loopback start method:** starts and stays up with usb debugging off and no wi-fi; see [loopback](#loopback-vs-start-without-wi-fi)
-- **adb state read live, not remembered:**
-  - the home debugging buttons follow the settings as they change, whoever changes them
-  - turning a debugging switch off warns first when it would stop shizuku or close the adb tcp port, and says how shizuku is running right now
-  - one model of the phone's adb world (`AdbEnvironment`) answers those warnings, the settings that would cut the running server, and hiding's session check
-- **start config & diagnostics:**
-  - `StartConfigPolicy` decides which settings a start method can use; settings no longer grey out or switch off because of the chosen method, each one names the methods it doesn't work with, and only a setting that would stop the running server greys out
-  - "adb without developer options" never turns usb debugging on behind your back (it restarted adbd and killed the server it had just started)
-  - default classic adb port is 54321
-  - diagnostics block now includes the device's current local ip
-- **ui polish:**
-  - fixed clipped rounded corners on amoled card borders in modules / catalog screens
-  - english only: translations, crowdin and the language picker are gone, as are the upstream donation links and the contributors wall
+## why use it
 
-## loopback vs "start without wi-fi"
+**it starts without wi-fi or usb debugging.** the loopback start method brings shizuku up on the phone alone and keeps
+it up when wi-fi goes away, with usb debugging switched off the whole time. apps that refuse to run while usb debugging
+is on, such as many banking apps, don't notice it. [how loopback works](#loopback) is below.
 
-shizuku-next's "start without wi-fi" was an experimental toggle next to the start method. on a phone it:
+**it tells you before you break it.** the debugging switches on the home screen follow the system settings live. turning
+one off warns you first when that would stop shizuku or close the adb tcp port, and settings that would stop the
+running server say so instead of failing quietly.
 
-- switched usb debugging on before every start, which banking and payment apps that check for usb debugging flag, and turning it back off afterwards stopped the server
-- couldn't come back by itself after wi-fi dropped: the restart waited up to 130 s for a wireless debugging port that android never advertises without wi-fi, so you had to stop and start it by hand
-- was two settings (the toggle and the method) that could disagree about how a start should work
+**it hides itself well.** hiding turns developer options, usb debugging, wireless debugging and other signals off
+before a listed app starts, and back on when you leave it. it reacts to app launches as they happen rather than
+polling, keeps things hidden through overlays such as biometric prompts, and only ever restores what it hid.
 
-loopback is a start method of its own, built on how android 15 actually behaves (`AdbService` starts adbd for the wireless debugging setting before `AdbDebuggingManager` decides whether to serve it):
+**its api is rewritten.** [kirizuku-api](https://github.com/kasimeka/kirizuku-api) is a kotlin rewrite of the shizuku
+api, client, provider and server. it is compatible on the wire with apps built against upstream shizuku, user services
+such as material files' `Android/data` access work, and `newProcess` is public api.
 
-- **usb debugging stays off.** tested with a banking app that checks for it: shizuku works, the app doesn't flag it
-- **wi-fi turning off doesn't stop it.** once up, adbd is held by a wireless debugging setting android refused to serve, and android only watches wi-fi for wireless debugging it serves
-- **when it does have to restart without wi-fi, it reconnects by itself** on the classic port adbd keeps listening on, still with usb debugging off. it watches the port while it asks for wireless debugging, stops asking before connecting (the asking keeps android's adb service too busy to approve the connection), and unsticks the state where the setting reads on but adbd stopped. that search is an explicit state machine (`LoopbackPortSearch`) with unit tests
-- **with wi-fi on, it starts like wireless debugging,** flipping a setting left stuck at 1 so android actually serves it
+**kish replaces rish.** kish is a shell with shizuku's privileges for any terminal app. it returns real exit codes,
+`kish CMD` runs one command the way sudo does, and plain `kish` opens an interactive shell. its loader, `kish.dex`, is
+a few kilobytes and finds kirizuku by itself.
+
+**it is small.** it ships no unused libraries: the icons it uses are plain vector drawables, and certificates and http
+use what android already provides.
+
+## loopback
+
+android's wireless debugging only serves connections while the phone is on a wi-fi network, and usb debugging is the
+setting most apps look for when they check whether debugging is on. loopback works around both.
+
+when you start it, kirizuku asks android for wireless debugging. android starts adb for that request before it checks
+for wi-fi, so adb comes up even when there is no network, and kirizuku connects to it on the phone itself. usb
+debugging stays off throughout.
+
+once shizuku is running, losing wi-fi doesn't stop it. android only watches wi-fi for wireless debugging it is actually
+serving, so it leaves alone the adb that loopback brought up.
+
+if shizuku has to start again with no wi-fi, kirizuku finds adb on its tcp port and reconnects by itself. if the
+setting reads on while adb has stopped, it switches the setting off and on again to recover. with wi-fi on, loopback
+starts the same way wireless debugging does.
+
+## requirements
+
+- android 11 or later
+- wireless debugging, for starting without a computer; usb debugging and a computer work too
 
 ## install
 
-grab an apk from [releases](https://github.com/kasimeka/kirizuku/releases).
+download the apk from [releases](https://github.com/kasimeka/kirizuku/releases).
 
-> **heads up:** different signing key than official shizuku / thedjchi / shizuku-next. export your settings, uninstall the old app first, then install kirizuku (any running server from the old install stays up until stopped or rebooted).
+> kirizuku is signed with a different key from shizuku, thedjchi's fork and shizuku-next, so it can't install over
+> them. export your settings, uninstall the old manager, then install kirizuku. a server the old manager started keeps
+> running until it is stopped or the phone reboots.
 
 ## build
+
+the nix dev shell has the pinned toolchain:
 
 ```sh
 git clone --recurse-submodules https://github.com/kasimeka/kirizuku.git
 cd kirizuku
-./gradlew :manager:assembleRelease
+nix develop -c gradle :manager:assembleRelease
 ```
 
-debug build:
-
-```sh
-./gradlew :manager:assembleDebug
-```
-
-unit tests:
-
-```sh
-./gradlew :manager:testDebugUnitTest
-```
+`scripts/check.sh` runs every check a change has to pass: formatting, shellcheck, detekt, android lint, the unit tests
+and the release build.
 
 ## credits
 
-- [RikkaApps/Shizuku](https://github.com/RikkaApps/Shizuku) — original shizuku, server, and api
-- [thedjchi/Shizuku](https://github.com/thedjchi/Shizuku) — upstream fork & wiki
-- [rushiranpise/Shizuku-Next](https://github.com/rushiranpise/Shizuku-Next) — base this hard fork branched from
-- [Shevery](https://github.com/HmnDev-Tech/shevery) & [Nightzuku](https://github.com/kerneldroid/Nightzuku) — adb module api, webui bridge, and catalog
-- [ShizuWall](https://github.com/AhmetCanArslan/ShizuWall), [KernelSU-Next](https://github.com/KernelSU-Next/KernelSU-Next), [MMRL](https://github.com/MMRLApp/MMRL), and all upstream contributors
+- [RikkaApps/Shizuku](https://github.com/RikkaApps/Shizuku): the original shizuku, its server and its api
+- [thedjchi/Shizuku](https://github.com/thedjchi/Shizuku): the fork shizuku-next builds on, and its wiki
+- [rushiranpise/Shizuku-Next](https://github.com/rushiranpise/Shizuku-Next): the base kirizuku was forked from
+- [Shevery](https://github.com/HmnDev-Tech/shevery) and [Nightzuku](https://github.com/kerneldroid/Nightzuku): the adb
+  module api, the webui bridge and the catalog
+- [ShizuWall](https://github.com/AhmetCanArslan/ShizuWall), [KernelSU-Next](https://github.com/KernelSU-Next/KernelSU-Next),
+  [MMRL](https://github.com/MMRLApp/MMRL), and everyone who contributed upstream
 
 ## license
 
-[GNU General Public License v3.0](LICENSE). Code inherited from Shizuku and Shizuku-Next keeps its Apache License 2.0 notices; see [NOTICE](NOTICE).
+[GNU General Public License v3.0](LICENSE). code inherited from shizuku and shizuku-next keeps its apache license 2.0
+notices; see [NOTICE](NOTICE).
