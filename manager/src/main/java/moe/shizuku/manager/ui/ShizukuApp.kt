@@ -332,7 +332,11 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                     // layout, so opening a detail threw it away and closing the detail started
                     // again on the first tab (back from a Settings screen landed on Home). And
                     // neither was saveable, so a rotation dropped both and did the same thing.
-                    var detail by rememberSaveable { mutableStateOf<Detail?>(null) }
+                    // The open detail screens, newest last: one opened from another (a hiding mode from Hiding) goes
+                    // back to it.
+                    var details by rememberSaveable { mutableStateOf(listOf<Detail>()) }
+                    val openDetail: (Detail) -> Unit = { details = details + it }
+                    val closeDetail: () -> Unit = { details = details.dropLast(1) }
                     val pagerState = rememberPagerState(pageCount = { tabs.size })
                     val pill = remember { TabPill() }
                     // The pages leave the composition while a detail is open, and where a list is
@@ -350,7 +354,7 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                     // put the focus on the page it was opened from rather than on the rail.
                     var tvDetailWasOpen by remember { mutableStateOf(false) }
                     val tvReturn = remember { TelevisionReturn() }
-                    val current = detail
+                    val current = details.lastOrNull()
 
                     if (current != null) {
                         SideEffect { tvDetailWasOpen = true }
@@ -363,7 +367,7 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                             if (imeVisible) {
                                 keyboardController?.hide()
                             } else {
-                                detail = null
+                                closeDetail()
                             }
                         }
                         CenteredContent(
@@ -387,17 +391,17 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                                 Detail.APP_OPS ->
                                     ManageScreen(
                                         bottomPadding = 0.dp,
-                                        onBack = { detail = null },
+                                        onBack = closeDetail,
                                     )
 
-                                Detail.SHELL -> ShellScreen(bottomPadding = 0.dp, onBack = { detail = null })
+                                Detail.SHELL -> ShellScreen(bottomPadding = 0.dp, onBack = closeDetail)
                                 // The six hiding modes are one tile in the grid, and this is what
                                 // it opens: all of them, what each covers and whether it is on.
                                 Detail.HIDING ->
                                     HidingScreen(
                                         bottomPadding = 0.dp,
-                                        onBack = { detail = null },
-                                        onOpenDetail = { detail = it },
+                                        onBack = closeDetail,
+                                        onOpenDetail = openDetail,
                                     )
 
                                 Detail.FIREWALL,
@@ -413,92 +417,92 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                                         // feature comes with the screen rather than beside it.
                                         feature = requireNotNull(current.feature),
                                         bottomPadding = 0.dp,
-                                        onBack = { detail = null },
+                                        onBack = closeDetail,
                                     )
 
                                 Detail.DEVICE_INFO ->
                                     DeviceInfoScreen(
                                         bottomPadding = 0.dp,
-                                        onBack = { detail = null },
+                                        onBack = closeDetail,
                                     )
 
                                 Detail.FORCE_DARK ->
                                     ForceDarkScreen(
                                         bottomPadding = 0.dp,
-                                        onBack = { detail = null },
+                                        onBack = closeDetail,
                                     )
 
                                 Detail.RINGER_LOCK ->
                                     RingerLockScreen(
                                         bottomPadding = 0.dp,
-                                        onBack = { detail = null },
+                                        onBack = closeDetail,
                                     )
 
                                 Detail.ACTIVITIES ->
                                     ActivitiesScreen(
                                         bottomPadding = 0.dp,
-                                        onBack = { detail = null },
+                                        onBack = closeDetail,
                                     )
 
                                 Detail.QUICK_TILES ->
                                     QuickTilesScreen(
                                         bottomPadding = 0.dp,
-                                        onBack = { detail = null },
+                                        onBack = closeDetail,
                                     )
 
                                 Detail.WIFI_PASSWORDS ->
                                     WifiPasswordsScreen(
                                         bottomPadding = 0.dp,
-                                        onBack = { detail = null },
+                                        onBack = closeDetail,
                                     )
 
                                 Detail.FILES ->
                                     FilesScreen(
                                         bottomPadding = 0.dp,
-                                        onBack = { detail = null },
+                                        onBack = closeDetail,
                                     )
 
                                 Detail.INSTALL ->
                                     InstallerScreen(
                                         path = null,
                                         bottomPadding = 0.dp,
-                                        onBack = { detail = null },
+                                        onBack = closeDetail,
                                     )
 
                                 Detail.DISPLAY ->
                                     DisplayScreen(
                                         bottomPadding = 0.dp,
-                                        onBack = { detail = null },
+                                        onBack = closeDetail,
                                     )
 
                                 Detail.ROTATION ->
                                     RotationScreen(
                                         bottomPadding = 0.dp,
-                                        onBack = { detail = null },
+                                        onBack = closeDetail,
                                     )
 
                                 Detail.POWER ->
                                     PowerScreen(
                                         bottomPadding = 0.dp,
-                                        onBack = { detail = null },
+                                        onBack = closeDetail,
                                     )
 
                                 Detail.LOG ->
                                     LogScreen(
                                         bottomPadding = 0.dp,
-                                        onBack = { detail = null },
+                                        onBack = closeDetail,
                                     )
 
-                                Detail.MORE_APPS -> CatalogScreen(onBack = { detail = null })
+                                Detail.MORE_APPS -> CatalogScreen(onBack = closeDetail)
 
-                                Detail.STEALTH -> StealthScreen(onBack = { detail = null })
-                                Detail.TERMINAL -> TerminalScreen(onBack = { detail = null })
-                                Detail.INTENTS -> IntentsScreen(onBack = { detail = null })
-                                Detail.PERMISSIONS -> PermissionsScreen(onBack = { detail = null })
+                                Detail.STEALTH -> StealthScreen(onBack = closeDetail)
+                                Detail.TERMINAL -> TerminalScreen(onBack = closeDetail)
+                                Detail.INTENTS -> IntentsScreen(onBack = closeDetail)
+                                Detail.PERMISSIONS -> PermissionsScreen(onBack = closeDetail)
                                 Detail.ACCESSIBILITY ->
                                     AccessibilityScreen(
                                         bottomPadding = 0.dp,
-                                        onBack = { detail = null },
+                                        onBack = closeDetail,
                                     )
                             }
                         }
@@ -511,7 +515,7 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                             returnFocus = tvReturn,
                             onOpenDetail = {
                                 tvReturn.detail = it
-                                detail = it
+                                openDetail(it)
                             },
                             onRunSetup = onRunSetup,
                         )
@@ -525,7 +529,7 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
                                     ShizukuSettings.setAlwaysShowNavigationBar(it)
                                     alwaysShowNavigationBar = it
                                 },
-                                onOpenDetail = { detail = it },
+                                onOpenDetail = openDetail,
                                 onRunSetup = onRunSetup,
                             )
                         }
