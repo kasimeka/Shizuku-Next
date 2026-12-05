@@ -858,7 +858,7 @@
     <string name="settings_auto_disable_usb_debugging">Disable USB debugging</string>
     <string name="settings_auto_disable_usb_debugging_summary">Disable USB debugging when stopping Shizuku</string>
     <string name="settings_after_start">After Shizuku starts</string>
-    <string name="settings_auto_disable_usb_after_start_summary">Turn off USB debugging after Shizuku starts. Not applied while the classic ADB port needs it.</string>
+    <string name="settings_auto_disable_usb_after_start_summary">Turn off USB debugging after Shizuku starts. Not applied with the Loopback start method, which needs it to keep running without Wi-Fi.</string>
     <string name="settings_language">Language</string>
     <string name="settings_language_system">System default</string>
     <string name="settings_black_night_theme">Amoled Black</string>
