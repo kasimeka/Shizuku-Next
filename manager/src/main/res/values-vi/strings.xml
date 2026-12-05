@@ -630,32 +630,6 @@
     <string name="settings_report_bug">Báo cáo lỗi</string>
     <string name="settings_support_coffee">Tặng nhà phát triển một ly cà phê</string>
     <string name="settings_support_coffee_note">Hãy ủng hộ sự phát triển của Shizuku-Next</string>
-    <string name="settings_contributors">Người đóng góp</string>
-    <string name="settings_contributors_hint">Kéo để khám phá · Nhấn lại để zoom · Nhấp để xem chi tiết</string>
-    <!--
-      A plural, not a plain string: most of the people on this wall are here for a single commit,
-      so the singular is read more often than the plural is.
-    -->
-    <plurals name="contributor_commits">
-        <item quantity="other">%1$d lượt đóng góp</item>
-    </plurals>
-    <string name="contributor_view_github">Xem trên GitHub</string>
-    <string name="contributor_details_close">Đóng</string>
-    <!-- Which part of the project a contributor's commits touched, shown as a badge. -->
-    <string name="contributor_area_app">Ứng dụng</string>
-    <string name="contributor_area_server">Máy chủ</string>
-    <string name="contributor_area_i18n">Dịch thuật</string>
-    <string name="contributor_area_docs">Tài liệu</string>
-    <!--
-      A contributor's summary is composed from what the credits generator found - the areas they
-      worked in, and the languages they translated into. There is deliberately no string per
-      person: a new contributor is described the moment the generator sees them, and %1$s/%2$s are
-      filled with the area names above and with language names the platform already localises.
-    -->
-    <string name="contributor_summary_code">Đã làm việc trên %1$s.</string>
-    <string name="contributor_summary_translations">Đã dịch ứng dụng sang %1$s.</string>
-    <string name="contributor_summary_code_translations">Đã làm việc trên %1$s và dịch ứng dụng sang tiếng %2$s.</string>
-    <string name="contributor_summary_default">Người đóng góp</string>
     <string name="settings_legacy_pairing">Ghép nối kiểu cũ</string>
     <string name="settings_legacy_pairing_summary">Nhập mã ngay trong ứng dụng thay vì thông báo, cần chia đôi màn hình</string>
     <!-- Bug Report Dialog -->

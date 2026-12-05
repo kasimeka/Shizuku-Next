@@ -73,10 +73,6 @@ import androidx.compose.material3.Surface
 import moe.shizuku.manager.ui.component.PillButton
 import moe.shizuku.manager.ui.component.PillButtonQuiet
 import moe.shizuku.manager.ui.component.ChoiceRow
-import moe.shizuku.manager.ui.component.Contributor
-import moe.shizuku.manager.ui.component.ContributorCredits
-import moe.shizuku.manager.ui.component.ContributorDetailsDialog
-import moe.shizuku.manager.ui.component.ContributorWall
 import moe.shizuku.manager.ui.component.ExpressiveSwitch
 import moe.shizuku.manager.ui.component.SegmentedCard
 import androidx.compose.material3.Text
@@ -505,14 +501,6 @@ fun SettingsScreen(
     var tcpPortDialog by remember { mutableStateOf(false) }
     var systemStartDialog by remember { mutableStateOf(false) }
     var updateDialog by remember { mutableStateOf(false) }
-    var selectedContributor by remember { mutableStateOf<Contributor?>(null) }
-    // The wall is folded away until somebody asks for it. It is a credit rather than a setting, and
-    // it is heavier than everything else on this screen put together - a hundred and forty faces,
-    // each with its own layer - which is what made scrolling past it cost three times what the rest
-    // of the list costs. Remembered across a rotation, so a wall that was opened stays open, and not
-    // across a restart: somebody who opened it once is not asking for it every time.
-    var creditsOpen by rememberSaveable { mutableStateOf(false) }
-    val contributors = rememberContributors()
 
     // Whether the experiment can write the setting it is made of, which is what decides if it
     // is offered at all. It arrives without this screen being told - a running Shizuku grants
@@ -1553,45 +1541,6 @@ fun SettingsScreen(
                     }
                 }
             }
-            // Nothing to credit is better than an empty card: a build with no snapshot at all - an
-            // asset that failed to make it in - simply has no credits section.
-            if (contributors.isNotEmpty()) {
-                // The heading and the card are separate items so the list's own spacing sits
-                // between them; inside one item the badge came to rest on the card's edge.
-                //
-                // The heading is also what opens the card, so the wall is not composed at all until
-                // it is asked for: folding it away is what keeps it out of scrolling somebody else
-                // came here to do. The badge carries the number either way, so a closed section
-                // still says who is being credited.
-                item {
-                    SettingsSectionHeader(
-                        titleRes = R.string.settings_contributors,
-                        badge = contributors.size.toString(),
-                        expanded = creditsOpen,
-                        onClick = { creditsOpen = !creditsOpen }
-                    )
-                }
-                if (creditsOpen) {
-                    item {
-                        SegmentedCard {
-                            Column(
-                                modifier = Modifier.padding(18.dp),
-                                verticalArrangement = Arrangement.spacedBy(14.dp)
-                            ) {
-                                ContributorWall(
-                                    contributors = contributors,
-                                    onSelect = { selectedContributor = it }
-                                )
-                                Text(
-                                    text = stringResource(R.string.settings_contributors_hint),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                        }
-                    }
-                }
-            }
             }
             }
 
@@ -1601,13 +1550,6 @@ fun SettingsScreen(
                 modifier = Modifier.align(Alignment.BottomEnd)
             )
         }
-    }
-
-    selectedContributor?.let { contributor ->
-        ContributorDetailsDialog(
-            contributor = contributor,
-            onDismiss = { selectedContributor = null }
-        )
     }
 
     restartAction?.let { action ->
@@ -2168,26 +2110,6 @@ private fun SettingsIcon(icon: ImageVector) {
         tint = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.size(24.dp)
     )
-}
-
-/**
- * The credits to draw, and the fetch that keeps them current.
- *
- * The shipped snapshot is read synchronously, so the wall is never empty on the frame it first
- * appears; the published copy is fetched behind it - at most once a day - and the wall redraws if
- * it arrives. A failed fetch leaves the wall exactly as it was, which is why nothing here reports
- * an error: a credits screen is not worth interrupting anyone over.
- */
-@Composable
-private fun rememberContributors(): List<Contributor> {
-    val context = LocalContext.current
-    var contributors by remember(context) {
-        mutableStateOf(ContributorCredits.initial(context))
-    }
-    LaunchedEffect(context) {
-        ContributorCredits.refresh(context)?.let { contributors = it }
-    }
-    return contributors
 }
 
 private fun needsBatteryPrompt(context: android.content.Context): Boolean =

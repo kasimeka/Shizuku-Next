@@ -874,35 +874,6 @@ A Shizuku közvetlenül a párbeszédpanelből olvassa be a kódot és a portot,
     <string name="settings_report_bug">Hiba jelentése</string>
     <string name="settings_support_coffee">Vegyen nekem egy kávét</string>
     <string name="settings_support_coffee_note">Támogassa a Shizuku Next fejlesztését</string>
-    <string name="settings_contributors">Közreműködők</string>
-    <string name="settings_contributors_hint">Húzással felfedezheti · Két ujjal nagyíthat · Érintéssel megtekintheti a részleteket</string>
-    <!--
-      A plural, not a plain string: most of the people on this wall are here for a single commit,
-      so the singular is read more often than the plural is.
-    -->
-    <plurals name="contributor_commits">
-        <item quantity="one">%1$d commit</item>
-        <item quantity="other">%1$d commit</item>
-    </plurals>
-    <string name="contributor_view_github">Megtekintés a GitHubon</string>
-    <string name="contributor_details_close">Bezárás</string>
-    <!-- Which part of the project a contributor's commits touched, shown as a badge. -->
-    <string name="contributor_area_app">Alkalmazás</string>
-    <string name="contributor_area_server">Szerver</string>
-    <string name="contributor_area_adb">ADB</string>
-    <string name="contributor_area_build">Build</string>
-    <string name="contributor_area_i18n">Fordítások</string>
-    <string name="contributor_area_docs">Dokumentációk</string>
-    <!--
-      A contributor's summary is composed from what the credits generator found - the areas they
-      worked in, and the languages they translated into. There is deliberately no string per
-      person: a new contributor is described the moment the generator sees them, and %1$s/%2$s are
-      filled with the area names above and with language names the platform already localises.
-    -->
-    <string name="contributor_summary_code">Közreműködött: %1$s.</string>
-    <string name="contributor_summary_translations">Lefordította az alkalmazást erre: %1$s.</string>
-    <string name="contributor_summary_code_translations">Közreműködött: %1$s, és lefordította az alkalmazást erre: %2$s.</string>
-    <string name="contributor_summary_default">Közreműködő</string>
     <string name="settings_legacy_pairing">Hagyományos párosítás</string>
     <string name="settings_legacy_pairing_summary">A párosítási kód megadása egy párbeszédpanelen, ne pedig egy értesítésben történjen</string>
     <!-- Bug Report Dialog -->

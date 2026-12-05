@@ -865,34 +865,6 @@
     <string name="settings_report_bug">バグを報告する</string>
     <string name="settings_support_coffee">コーヒーをおごる</string>
     <string name="settings_support_coffee_note">Shizuku-Nextの開発を支援する</string>
-    <string name="settings_contributors">貢献者</string>
-    <string name="settings_contributors_hint">ドラッグして探索・ピンチでズーム · 詳細はタップ</string>
-    <!--
-      A plural, not a plain string: most of the people on this wall are here for a single commit,
-      so the singular is read more often than the plural is.
-    -->
-    <plurals name="contributor_commits">
-        <item quantity="other">%1$d コミット</item>
-    </plurals>
-    <string name="contributor_view_github">GitHubで見る</string>
-    <string name="contributor_details_close">閉じる</string>
-    <!-- Which part of the project a contributor's commits touched, shown as a badge. -->
-    <string name="contributor_area_app">アプリ</string>
-    <string name="contributor_area_server">サーバー</string>
-    <string name="contributor_area_adb">ADB</string>
-    <string name="contributor_area_build">ビルド</string>
-    <string name="contributor_area_i18n">翻訳</string>
-    <string name="contributor_area_docs">ドキュメント</string>
-    <!--
-      A contributor's summary is composed from what the credits generator found - the areas they
-      worked in, and the languages they translated into. There is deliberately no string per
-      person: a new contributor is described the moment the generator sees them, and %1$s/%2$s are
-      filled with the area names above and with language names the platform already localises.
-    -->
-    <string name="contributor_summary_code">%1$s に取り組んでいます。</string>
-    <string name="contributor_summary_translations">アプリを%1$sに翻訳しました。</string>
-    <string name="contributor_summary_code_translations">%1$sに取り組んで、アプリを %2$s に翻訳しました。</string>
-    <string name="contributor_summary_default">貢献者</string>
     <string name="settings_legacy_pairing">レガシーペアリング</string>
     <string name="settings_legacy_pairing_summary">通知ではなくダイアログでペアリングコードを入力します</string>
     <!-- Bug Report Dialog -->

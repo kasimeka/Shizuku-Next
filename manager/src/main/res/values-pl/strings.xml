@@ -569,18 +569,6 @@
     <string name="setup_usb_title">Debugowanie za pomocą USB</string>
     <string name="settings_help">Pomoc</string>
     <string name="settings_report_bug">Zgłoś błąd</string>
-    <!--
-      A plural, not a plain string: most of the people on this wall are here for a single commit,
-      so the singular is read more often than the plural is.
-    -->
-    <!-- Which part of the project a contributor's commits touched, shown as a badge. -->
-    <string name="contributor_area_server">Serwer</string>
-    <!--
-      A contributor's summary is composed from what the credits generator found - the areas they
-      worked in, and the languages they translated into. There is deliberately no string per
-      person: a new contributor is described the moment the generator sees them, and %1$s/%2$s are
-      filled with the area names above and with language names the platform already localises.
-    -->
     <string name="settings_legacy_pairing">Starsza metoda parowania</string>
     <string name="settings_legacy_pairing_summary">Wpisz kod parowania w oknie dialogowym zamiast w
         powiadomieniu</string>

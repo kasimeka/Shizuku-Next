@@ -129,17 +129,6 @@
     -->
     <string name="settings_help">Hjälp</string>
     <string name="settings_report_bug">Rapportera ett fel</string>
-    <!--
-      A plural, not a plain string: most of the people on this wall are here for a single commit,
-      so the singular is read more often than the plural is.
-    -->
-    <!-- Which part of the project a contributor's commits touched, shown as a badge. -->
-    <!--
-      A contributor's summary is composed from what the credits generator found - the areas they
-      worked in, and the languages they translated into. There is deliberately no string per
-      person: a new contributor is described the moment the generator sees them, and %1$s/%2$s are
-      filled with the area names above and with language names the platform already localises.
-    -->
     <string name="settings_legacy_pairing">Äldre parning</string>
     <string name="settings_legacy_pairing_summary">Ange parkopplingskoden i en dialogruta istället
         för en avisering</string>

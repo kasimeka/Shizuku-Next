@@ -741,37 +741,6 @@
     <string name="settings_report_bug">Повідомити про помилку</string>
     <string name="settings_support_coffee">Пригостити мене кавою</string>
     <string name="settings_support_coffee_note">Підтримайте розробку Shizuku-Next</string>
-    <string name="settings_contributors">Вкладники</string>
-    <string name="settings_contributors_hint">Перетягніть, щоб дослідити · Зведіть пальці, щоби масштабувати · Торкніться, аби переглянути деталі</string>
-    <!--
-      A plural, not a plain string: most of the people on this wall are here for a single commit,
-      so the singular is read more often than the plural is.
-    -->
-    <plurals name="contributor_commits">
-        <item quantity="one">%1$d коміт</item>
-        <item quantity="few">%1$d коміти</item>
-        <item quantity="many">%1$d комітів</item>
-        <item quantity="other">%1$d комітів</item>
-    </plurals>
-    <string name="contributor_view_github">Переглянути на GitHub</string>
-    <string name="contributor_details_close">Закрити</string>
-    <!-- Which part of the project a contributor's commits touched, shown as a badge. -->
-    <string name="contributor_area_app">Застосунок</string>
-    <string name="contributor_area_server">Сервер</string>
-    <string name="contributor_area_adb">ADB</string>
-    <string name="contributor_area_build">Збірка</string>
-    <string name="contributor_area_i18n">Переклади</string>
-    <string name="contributor_area_docs">Документація</string>
-    <!--
-      A contributor's summary is composed from what the credits generator found - the areas they
-      worked in, and the languages they translated into. There is deliberately no string per
-      person: a new contributor is described the moment the generator sees them, and %1$s/%2$s are
-      filled with the area names above and with language names the platform already localises.
-    -->
-    <string name="contributor_summary_code">Проведено роботу над %1$s.</string>
-    <string name="contributor_summary_translations">Застосунок перекладено на %1$s.</string>
-    <string name="contributor_summary_code_translations">%1$s взяли участь і переклали застосунок на %2$s.</string>
-    <string name="contributor_summary_default">Вкладник</string>
     <string name="settings_legacy_pairing">Сполучення зі старими пристроями</string>
     <string name="settings_legacy_pairing_summary">Введіть код сполучення в діалоговому вікні, а не
         в сповіщенні</string>

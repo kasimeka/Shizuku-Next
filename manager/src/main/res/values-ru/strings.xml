@@ -828,36 +828,6 @@
     <string name="settings_report_bug">Сообщить об ошибке</string>
     <string name="settings_support_coffee">Поддержать автора</string>
     <string name="settings_support_coffee_note">Поддержите разработку Shizuku-Next</string>
-    <string name="settings_contributors">Участники</string>
-    <string name="settings_contributors_hint">Перетаскивайте для навигации · изменяйте масштаб щипком · коснитесь для подробностей</string>
-    <!--
-      A plural, not a plain string: most of the people on this wall are here for a single commit,
-      so the singular is read more often than the plural is.
-    -->
-    <plurals name="contributor_commits">
-        <item quantity="one">Коммитов: %1$d</item>
-        <item quantity="few">Коммитов: %1$d</item>
-        <item quantity="many">Коммитов: %1$d</item>
-        <item quantity="other">Коммитов: %1$d</item>
-    </plurals>
-    <string name="contributor_view_github">Открыть на GitHub</string>
-    <string name="contributor_details_close">Закрыть</string>
-    <!-- Which part of the project a contributor's commits touched, shown as a badge. -->
-    <string name="contributor_area_app">Приложение</string>
-    <string name="contributor_area_server">Сервер</string>
-    <string name="contributor_area_build">Сборка</string>
-    <string name="contributor_area_i18n">Переводы</string>
-    <string name="contributor_area_docs">Документация</string>
-    <!--
-      A contributor's summary is composed from what the credits generator found - the areas they
-      worked in, and the languages they translated into. There is deliberately no string per
-      person: a new contributor is described the moment the generator sees them, and %1$s/%2$s are
-      filled with the area names above and with language names the platform already localises.
-    -->
-    <string name="contributor_summary_code">Работа над %1$s.</string>
-    <string name="contributor_summary_translations">Перевод приложения на %1$s.</string>
-    <string name="contributor_summary_code_translations">Работа над %1$s и перевод приложения на %2$s.</string>
-    <string name="contributor_summary_default">Участник</string>
     <string name="settings_legacy_pairing">Устаревшее сопряжение</string>
     <string name="settings_legacy_pairing_summary">Вводить код сопряжения в диалоговом окне, а не в уведомлении</string>
     <!-- Bug Report Dialog -->

@@ -889,35 +889,6 @@
     <string name="settings_report_bug">Bir hata bildirin</string>
     <string name="settings_support_coffee">Bana bir kahve ısmarlayın</string>
     <string name="settings_support_coffee_note">Shizuku-Next geliştirmesini destekleyin</string>
-    <string name="settings_contributors">Katkıda bulunanlar</string>
-    <string name="settings_contributors_hint">Keşfetmek için sürükle · Yakınlaştırmak için sıkıştır · Detaylar için dokun</string>
-    <!--
-      A plural, not a plain string: most of the people on this wall are here for a single commit,
-      so the singular is read more often than the plural is.
-    -->
-    <plurals name="contributor_commits">
-        <item quantity="one">%1$d commit</item>
-        <item quantity="other">%1$d commit</item>
-    </plurals>
-    <string name="contributor_view_github">GitHub\'da görüntüle</string>
-    <string name="contributor_details_close">Kapat</string>
-    <!-- Which part of the project a contributor's commits touched, shown as a badge. -->
-    <string name="contributor_area_app">Uygulama</string>
-    <string name="contributor_area_server">Sunucu</string>
-    <string name="contributor_area_adb">ADB</string>
-    <string name="contributor_area_build">Derleme</string>
-    <string name="contributor_area_i18n">Çeviriler</string>
-    <string name="contributor_area_docs">Dokümantasyon</string>
-    <!--
-      A contributor's summary is composed from what the credits generator found - the areas they
-      worked in, and the languages they translated into. There is deliberately no string per
-      person: a new contributor is described the moment the generator sees them, and %1$s/%2$s are
-      filled with the area names above and with language names the platform already localises.
-    -->
-    <string name="contributor_summary_code">%1$s üzerinde çalıştı.</string>
-    <string name="contributor_summary_translations">Uygulamayı %1$s diline çevirdi.</string>
-    <string name="contributor_summary_code_translations">%1$s üzerinde çalıştı ve uygulamayı %2$s diline çevirdi.</string>
-    <string name="contributor_summary_default">Katkıda bulunan</string>
     <string name="settings_legacy_pairing">Miras eşleştirmesi</string>
     <string name="settings_legacy_pairing_summary">Eşleştirme kodunu bildirim yerine bir iletişim
         kutusuna girin</string>

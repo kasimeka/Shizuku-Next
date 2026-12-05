@@ -866,35 +866,6 @@
     <string name="settings_report_bug">Informar de un error</string>
     <string name="settings_support_coffee">Invíteme a un café</string>
     <string name="settings_support_coffee_note">Apoyar el desarrollo de Shizuku-Next</string>
-    <string name="settings_contributors">Colaboradores</string>
-    <string name="settings_contributors_hint">Arrastre para explorar · Pellizque para acercar · Toque para ver los detalles</string>
-    <!--
-      A plural, not a plain string: most of the people on this wall are here for a single commit,
-      so the singular is read more often than the plural is.
-    -->
-    <plurals name="contributor_commits">
-        <item quantity="one">%1$d confirmación</item>
-        <item quantity="other">%1$d confirmaciones</item>
-    </plurals>
-    <string name="contributor_view_github">Ver en GitHub</string>
-    <string name="contributor_details_close">Cerrar</string>
-    <!-- Which part of the project a contributor's commits touched, shown as a badge. -->
-    <string name="contributor_area_app">Aplicación</string>
-    <string name="contributor_area_server">Servidor</string>
-    <string name="contributor_area_adb">ADB</string>
-    <string name="contributor_area_build">Compilación</string>
-    <string name="contributor_area_i18n">Traducciones</string>
-    <string name="contributor_area_docs">Documentación</string>
-    <!--
-      A contributor's summary is composed from what the credits generator found - the areas they
-      worked in, and the languages they translated into. There is deliberately no string per
-      person: a new contributor is described the moment the generator sees them, and %1$s/%2$s are
-      filled with the area names above and with language names the platform already localises.
-    -->
-    <string name="contributor_summary_code">Trabajó en %1$s.</string>
-    <string name="contributor_summary_translations">Tradujo la aplicación al %1$s.</string>
-    <string name="contributor_summary_code_translations">Trabajó en %1$s y tradujo la aplicación a %2$s.</string>
-    <string name="contributor_summary_default">Colaborador</string>
     <string name="settings_legacy_pairing">Emparejamiento heredado</string>
     <string name="settings_legacy_pairing_summary">Introducir el código de emparejamiento en un cuadro de diálogo en lugar de una notificación</string>
     <!-- Bug Report Dialog -->

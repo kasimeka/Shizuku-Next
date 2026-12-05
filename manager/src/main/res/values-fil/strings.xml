@@ -288,26 +288,6 @@
     <string name="settings_translate">Makilahok sa pagsasalin</string>
     <string name="settings_translate_note">Isalin ang app sa Crowdin.</string>
     <string name="settings_report_bug">Mag-ulat ng isang bug</string>
-    <string name="settings_contributors">Mga kontribyutor</string>
-    <!--
-      A plural, not a plain string: most of the people on this wall are here for a single commit,
-      so the singular is read more often than the plural is.
-    -->
-    <string name="contributor_view_github">Tignan sa GitHub</string>
-    <string name="contributor_details_close">Isara</string>
-    <!-- Which part of the project a contributor's commits touched, shown as a badge. -->
-    <string name="contributor_area_app">Aplikasyón</string>
-    <string name="contributor_area_i18n">Pagsasalin</string>
-    <!--
-      A contributor's summary is composed from what the credits generator found - the areas they
-      worked in, and the languages they translated into. There is deliberately no string per
-      person: a new contributor is described the moment the generator sees them, and %1$s/%2$s are
-      filled with the area names above and with language names the platform already localises.
-    -->
-    <string name="contributor_summary_code">Nag-ambag sa %1$s.</string>
-    <string name="contributor_summary_translations">Isinalin ang app sa %1$s.</string>
-    <string name="contributor_summary_code_translations">Nag-ambag sa %1$s, at isinalin ang app sa %2$s.</string>
-    <string name="contributor_summary_default">Kontribyutor</string>
     <string name="settings_legacy_pairing">Dating paraan ng pagpapares</string>
     <string name="settings_legacy_pairing_summary">Ipasok ang code ng pagpapares sa isang dialog sa
         halip na isang abiso</string>
