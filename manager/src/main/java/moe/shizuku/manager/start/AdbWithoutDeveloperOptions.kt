@@ -1,5 +1,6 @@
 package moe.shizuku.manager.start
 
+import moe.shizuku.manager.utils.EnvironmentUtils
 import android.content.Context
 import android.os.Build
 import android.provider.Settings
@@ -33,11 +34,16 @@ fun applyAdbWithoutDeveloperOptions(context: Context): Boolean {
         )
     )
 
+    // Only switches that are on are kept on: writing one on that was off restarts adbd, and a server started a moment
+    // ago dies with it. Android 17 hides both, and there they read as on, so they are written as they always were.
+    val usbOn = EnvironmentUtils.isAdbEnabled()
+    val wirelessOn = EnvironmentUtils.isWirelessDebuggingEnabled()
+
     // The flag first: turning it off from here does not clear the ADB settings, but if some
     // system build does clear them, the writes below still land after it.
     val developerOptionsOff = context.writeGlobalSetting(DEVELOPMENT_SETTINGS_ENABLED, 0)
-    val adb = !transports.keepUsb || context.writeGlobalSetting(Settings.Global.ADB_ENABLED, 1)
-    val wireless = !transports.keepWireless || context.writeGlobalSetting(ADB_WIFI_ENABLED, 1)
+    val adb = !(transports.keepUsb && usbOn) || context.writeGlobalSetting(Settings.Global.ADB_ENABLED, 1)
+    val wireless = !(transports.keepWireless && wirelessOn) || context.writeGlobalSetting(ADB_WIFI_ENABLED, 1)
 
     if (!developerOptionsOff || !adb || !wireless) {
         Log.w(
