@@ -684,11 +684,14 @@ public class ShizukuSettings {
         getPreferences().edit().putBoolean(Keys.KEY_TCP_MODE, enable).apply();
     }
 
+    public static final int DEFAULT_TCP_PORT = 54321;
+
     public static int getTcpPort() {
         try {
-            return Integer.parseInt(getPreferences().getString(Keys.KEY_TCP_PORT, "5555"));
+            return Integer.parseInt(
+                    getPreferences().getString(Keys.KEY_TCP_PORT, String.valueOf(DEFAULT_TCP_PORT)));
         } catch (NumberFormatException e) {
-            return 5555;
+            return DEFAULT_TCP_PORT;
         }
     }
 
