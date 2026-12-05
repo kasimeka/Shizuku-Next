@@ -24,7 +24,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import moe.shizuku.manager.MainActivity
 import moe.shizuku.manager.R
@@ -52,6 +51,10 @@ class AccessibilityKeepAliveService : Service() {
         private const val CHECK_MS = 60_000L
         private const val MIN_GAP_MS = 3_000L
 
+        /** How long after the screen comes on, or the list changes, the look is taken: long enough to settle. */
+        private const val SCREEN_ON_DELAY_MS = 1_500L
+        private const val LIST_CHANGE_DELAY_MS = 500L
+
         /** Starts the daemon when there is something to keep on, and stops it when there is not. */
         fun refresh(context: Context) {
             val intent = Intent(context, AccessibilityKeepAliveService::class.java)
@@ -77,7 +80,7 @@ class AccessibilityKeepAliveService : Service() {
         object : BroadcastReceiver() {
             override fun onReceive(context: Context, intent: Intent) {
                 if (intent.action == Intent.ACTION_SCREEN_ON || intent.action == Intent.ACTION_USER_PRESENT) {
-                    schedule(1_500L)
+                    schedule(SCREEN_ON_DELAY_MS)
                 }
             }
         }
@@ -90,7 +93,7 @@ class AccessibilityKeepAliveService : Service() {
         observer =
             object : ContentObserver(Handler(Looper.getMainLooper())) {
                 override fun onChange(selfChange: Boolean) {
-                    schedule(500L)
+                    schedule(LIST_CHANGE_DELAY_MS)
                 }
             }
         contentResolver.registerContentObserver(
@@ -108,18 +111,13 @@ class AccessibilityKeepAliveService : Service() {
         )
 
         schedule(0L)
-        heartbeat = scope.launch {
-            while (isActive) {
-                delay(CHECK_MS)
-                check()
-            }
-        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (heartbeat?.isActive != true) {
             heartbeat = scope.launch {
-                while (isActive) {
+                // Ends with the scope: the delay is where the cancellation lands.
+                while (true) {
                     delay(CHECK_MS)
                     check()
                 }
@@ -132,14 +130,13 @@ class AccessibilityKeepAliveService : Service() {
         observer?.let { contentResolver.unregisterContentObserver(it) }
         observer = null
         runCatching { unregisterReceiver(screenOn) }
-        heartbeat?.cancel()
         scope.cancel()
         super.onDestroy()
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
-    private fun schedule(delayMs: Long) {
+    internal fun schedule(delayMs: Long) {
         scope.launch {
             if (delayMs > 0) delay(delayMs)
             check()
@@ -169,7 +166,7 @@ class AccessibilityKeepAliveService : Service() {
         getSystemService(NotificationManager::class.java)
             .createChannelCompat(
                 CHANNEL_ID,
-                getString(R.string.accessibility_notification_channel),
+                getString(R.string.accessibility_services),
                 NotificationManager.IMPORTANCE_LOW,
                 showBadge = false,
             )

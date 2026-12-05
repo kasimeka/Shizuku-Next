@@ -2,11 +2,9 @@ package moe.shizuku.manager
 
 import android.app.Application
 import android.content.Context
-import android.os.Build
 import androidx.appcompat.app.AppCompatDelegate
 import kotlin.concurrent.thread
 import moe.shizuku.manager.ktx.isUserUnlockedCompat
-import moe.shizuku.manager.ktx.logd
 import moe.shizuku.manager.manage.Activities
 import moe.shizuku.manager.receiver.UserUnlockedStarter
 import moe.shizuku.manager.receiver.WatchdogAlarmReceiver
@@ -17,21 +15,14 @@ import moe.shizuku.manager.utils.BootTimeline
 import moe.shizuku.manager.utils.Diag
 import moe.shizuku.manager.worker.UpdateCheckWorker
 import org.lsposed.hiddenapibypass.HiddenApiBypass
-import rikka.core.util.BuildUtils.atLeast30
 
 class ShizukuApplication : Application() {
 
     companion object {
 
         init {
-            logd("ShizukuApplication", "init")
-
-            if (Build.VERSION.SDK_INT >= 28) {
-                HiddenApiBypass.setHiddenApiExemptions("")
-            }
-            if (atLeast30) {
-                System.loadLibrary("adb")
-            }
+            HiddenApiBypass.setHiddenApiExemptions("")
+            System.loadLibrary("adb")
         }
 
         lateinit var application: ShizukuApplication
@@ -60,15 +51,14 @@ class ShizukuApplication : Application() {
         // process is allowed to write.
         runCatching { getExternalFilesDir(null)?.mkdirs() }
         runCatching { getExternalMediaDirs()?.firstOrNull()?.mkdirs() }
-        // The preference is the source of truth, so re-apply it to the boot receiver here:
-        // installs from before this read the component back and can be stuck disabled with
-        // start on boot switched on.
+        // The preference is the source of truth, so re-apply it to the boot receiver here: the
+        // component can be left disabled with start on boot switched on.
         ShizukuSettings.updateBootReceiver(context)
         AppCompatDelegate.setDefaultNightMode(ShizukuSettings.getNightMode())
 
         // Not before the first unlock: the watchdog is not direct-boot aware, so a process that woke
-        // earlier cannot see the service (the platform answers "not found" and the call used to be
-        // counted as a start). UserUnlockedStarter starts it at the unlock instead.
+        // earlier cannot see the service (the platform answers "not found"). UserUnlockedStarter
+        // starts it at the unlock instead.
         if (ShizukuSettings.getWatchdog() && context.isUserUnlockedCompat()) WatchdogService.start(context)
         // A process that woke before the first unlock has no WorkManager to start with, so the
         // boot start is made at the unlock and not left for BOOT_COMPLETED to find.

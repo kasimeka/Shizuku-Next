@@ -1,5 +1,6 @@
 package moe.shizuku.manager.ui.screen
 
+import android.content.Context
 import android.widget.Toast
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
@@ -28,6 +29,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -44,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -57,23 +60,114 @@ import moe.shizuku.manager.utils.runShellCommand
 private const val DEFAULT = "default"
 
 /**
- * What the shell says the screen is, split into the value in force and whether it is an override.
- *
- * `wm size` and `wm density` print the physical value and, when one was set, an override beside it. The override is
- * what the screen is actually using, and its presence is also the only way to know whether a reset has anything to
- * undo.
+ * The value in force from `wm size` or `wm density`, which print the physical value and, when one was set, an override
+ * beside it. The override is what the screen is actually using.
  */
-private data class DisplayValue(val current: String?, val overridden: Boolean)
-
-private fun parseWm(output: String?, overridePattern: String, physicalPattern: String): DisplayValue {
-    val text = output ?: return DisplayValue(null, false)
-    val override = Regex(overridePattern).find(text)?.groupValues?.get(1)
-    val physical = Regex(physicalPattern).find(text)?.groupValues?.get(1)
-    return DisplayValue(override ?: physical, override != null)
+private fun parseWm(output: String?, overridePattern: String, physicalPattern: String): String? {
+    val text = output ?: return null
+    return Regex(overridePattern).find(text)?.groupValues?.get(1)
+        ?: Regex(physicalPattern).find(text)?.groupValues?.get(1)
 }
 
 /** `settings get` answers the string "null" for a key that has never been set. */
 private fun parseSetting(output: String?): String? = output?.trim()?.takeIf { it.isNotEmpty() && it != "null" }
+
+/** The widths and heights a resolution is allowed, so a typo cannot leave a screen too small to use. */
+private val SizeRange = 320..5000
+
+/** The densities allowed: a typo of one digit is the difference between 420 dpi and 42 dpi. */
+private val DensityRange = 100..1000
+
+/** The refresh rates a typed value is allowed. */
+private val RefreshRange = 24..240
+
+/** The rates read from the panel that are taken to be real ones. */
+private val PlausibleRates = 1..240
+
+/** The shell side of the screen: what it reads, and the commands it sends. */
+@Stable
+private class DisplayState(private val context: Context, private val scope: CoroutineScope) {
+    var running by mutableStateOf(ShizukuStateMachine.isRunning())
+    var readings by mutableStateOf<DisplayReadings?>(null)
+
+    var sizeField by mutableStateOf("")
+    var densityField by mutableStateOf("")
+    var minField by mutableStateOf("")
+    var maxField by mutableStateOf("")
+
+    fun refresh() {
+        scope.launch {
+            val read = withContext(Dispatchers.IO) { readDisplay() }
+            running = read != null
+            if (read == null) return@launch
+            readings = read
+            // Fields start on what is in force, so an apply changes one number rather
+            // than asking for all of it again.
+            if (sizeField.isBlank()) sizeField = read.size.orEmpty()
+            if (densityField.isBlank()) densityField = read.density.orEmpty()
+            if (minField.isBlank()) minField = read.minHz.orEmpty()
+            if (maxField.isBlank()) maxField = read.maxHz.orEmpty()
+        }
+    }
+
+    fun run(@StringRes what: Int, command: String) {
+        if (!ShizukuStateMachine.isRunning()) {
+            Toast.makeText(context, R.string.display_needs_shizuku, Toast.LENGTH_SHORT).show()
+            return
+        }
+        scope.launch {
+            val ok = sendDisplayCommand(command)
+            val message =
+                context.getString(
+                    if (ok) R.string.display_applied else R.string.display_failed,
+                    context.getString(what),
+                )
+            Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+            refresh()
+        }
+    }
+
+    private fun invalid() {
+        Toast.makeText(context, R.string.display_invalid, Toast.LENGTH_SHORT).show()
+    }
+
+    fun applySize() {
+        val match = Regex("(\\d{3,4})x(\\d{3,4})").find(sizeField.trim()) ?: return invalid()
+        val width = match.groupValues[1].toInt()
+        val height = match.groupValues[2].toInt()
+        if (width !in SizeRange || height !in SizeRange) return invalid()
+        run(R.string.display_resolution, "wm size ${width}x$height")
+    }
+
+    fun applyNumber(@StringRes what: Int, value: String, range: IntRange, command: (Int) -> String) {
+        val number = value.trim().toIntOrNull()?.takeIf { it in range } ?: return invalid()
+        run(what, command(number))
+    }
+}
+
+internal fun readDisplay(): DisplayReadings? {
+    if (ShizukuStateMachine.update() != ShizukuStateMachine.State.RUNNING) return null
+    return DisplayReadings(
+        parseWm(runShellCommand("wm size"), "Override size: (\\d+x\\d+)", "Physical size: (\\d+x\\d+)"),
+        parseWm(runShellCommand("wm density"), "Override density: (\\d+)", "Physical density: (\\d+)"),
+        parseSetting(runShellCommand("settings get system min_refresh_rate")),
+        parseSetting(runShellCommand("settings get system peak_refresh_rate")),
+        parseRefreshRates(runShellCommand("dumpsys display")),
+    )
+}
+
+/**
+ * Sends one command and answers whether the shell's exit status was zero.
+ *
+ * `; echo EXIT:$?` because most of these print nothing at all: without it an empty answer and a refusal look the same
+ * from here.
+ */
+internal suspend fun sendDisplayCommand(command: String): Boolean =
+    withContext(Dispatchers.IO) {
+        if (ShizukuStateMachine.update() != ShizukuStateMachine.State.RUNNING) return@withContext false
+        val output = runShellCommand("$command; echo EXIT:\$?") ?: return@withContext false
+        output.lineSequence().any { it.trim() == "EXIT:0" }
+    }
 
 /**
  * Resolution, density and refresh rate, through the shell.
@@ -83,122 +177,17 @@ private fun parseSetting(output: String?): String? = output?.trim()?.takeIf { it
  * point of an override is that the platform can refuse it.
  *
  * A wrong resolution or density can leave a phone whose screen is hard to use, which is why the reset is on every row
- * rather than behind a menu, and why values are bounded before they are sent: a typo of one digit is the difference
- * between 420 dpi and 42 dpi.
+ * rather than behind a menu, and why values are bounded before they are sent.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DisplayScreen(bottomPadding: Dp, onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val state = remember { DisplayState(context, scope) }
 
-    var running by remember { mutableStateOf(ShizukuStateMachine.isRunning()) }
-    var size by remember { mutableStateOf<DisplayValue?>(null) }
-    var density by remember { mutableStateOf<DisplayValue?>(null) }
-    var minHz by remember { mutableStateOf<String?>(null) }
-    var maxHz by remember { mutableStateOf<String?>(null) }
-    var modes by remember { mutableStateOf<List<Int>>(emptyList()) }
-
-    var sizeField by remember { mutableStateOf("") }
-    var densityField by remember { mutableStateOf("") }
-    var minField by remember { mutableStateOf("") }
-    var maxField by remember { mutableStateOf("") }
-
-    fun refresh() {
-        scope.launch {
-            val read =
-                withContext(Dispatchers.IO) {
-                    if (ShizukuStateMachine.update() != ShizukuStateMachine.State.RUNNING) {
-                        return@withContext null
-                    }
-                    Readings(
-                        parseWm(
-                            runShellCommand("wm size"),
-                            "Override size: (\\d+x\\d+)",
-                            "Physical size: (\\d+x\\d+)",
-                        ),
-                        parseWm(
-                            runShellCommand("wm density"),
-                            "Override density: (\\d+)",
-                            "Physical density: (\\d+)",
-                        ),
-                        parseSetting(runShellCommand("settings get system min_refresh_rate")),
-                        parseSetting(runShellCommand("settings get system peak_refresh_rate")),
-                        parseRefreshRates(runShellCommand("dumpsys display")),
-                    )
-                }
-            running = read != null
-            if (read != null) {
-                size = read.size
-                density = read.density
-                minHz = read.minHz
-                maxHz = read.maxHz
-                modes = read.modes
-                // Fields start on what is in force, so an apply changes one number rather
-                // than asking for all of it again.
-                if (sizeField.isBlank()) sizeField = read.size.current.orEmpty()
-                if (densityField.isBlank()) densityField = read.density.current.orEmpty()
-                if (minField.isBlank()) minField = read.minHz.orEmpty()
-                if (maxField.isBlank()) maxField = read.maxHz.orEmpty()
-            }
-        }
-    }
-
-    LaunchedEffect(Unit) { refresh() }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { refresh() }
-
-    /**
-     * Sends one command and answers whether the shell's exit status was zero.
-     *
-     * `; echo EXIT:$?` because most of these print nothing at all: without it an empty answer and a refusal look the
-     * same from here.
-     */
-    suspend fun send(command: String): Boolean =
-        withContext(Dispatchers.IO) {
-            if (ShizukuStateMachine.update() != ShizukuStateMachine.State.RUNNING) return@withContext false
-            val output = runShellCommand("$command; echo EXIT:\$?") ?: return@withContext false
-            output.lineSequence().any { it.trim() == "EXIT:0" }
-        }
-
-    fun run(@StringRes what: Int, command: String) {
-        if (!ShizukuStateMachine.isRunning()) {
-            Toast.makeText(context, R.string.display_needs_shizuku, Toast.LENGTH_SHORT).show()
-            return
-        }
-        scope.launch {
-            val ok = send(command)
-            Toast.makeText(
-                    context,
-                    context.getString(
-                        if (ok) R.string.display_applied else R.string.display_failed,
-                        context.getString(what),
-                    ),
-                    Toast.LENGTH_SHORT,
-                )
-                .show()
-            refresh()
-        }
-    }
-
-    fun invalid() {
-        Toast.makeText(context, R.string.display_invalid, Toast.LENGTH_SHORT).show()
-    }
-
-    fun applySize() {
-        val value = sizeField.trim()
-        val match = Regex("(\\d{3,4})x(\\d{3,4})").find(value)
-        if (match == null) return invalid()
-        val width = match.groupValues[1].toInt()
-        val height = match.groupValues[2].toInt()
-        if (width !in 320..5000 || height !in 320..5000) return invalid()
-        run(R.string.display_resolution, "wm size ${width}x$height")
-    }
-
-    fun applyNumber(@StringRes what: Int, value: String, range: IntRange, command: (Int) -> String) {
-        val number = value.trim().toIntOrNull() ?: return invalid()
-        if (number !in range) return invalid()
-        run(what, command(number))
-    }
+    LaunchedEffect(Unit) { state.refresh() }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { state.refresh() }
 
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
@@ -229,11 +218,11 @@ fun DisplayScreen(bottomPadding: Dp, onBack: () -> Unit) {
                     Text(
                         text =
                             stringResource(
-                                if (running) R.string.display_description else R.string.display_needs_shizuku
+                                if (state.running) R.string.display_description else R.string.display_needs_shizuku
                             ),
                         style = MaterialTheme.typography.bodyMedium,
                         color =
-                            if (running) {
+                            if (state.running) {
                                 MaterialTheme.colorScheme.onSurfaceVariant
                             } else {
                                 MaterialTheme.colorScheme.error
@@ -246,14 +235,14 @@ fun DisplayScreen(bottomPadding: Dp, onBack: () -> Unit) {
                     DisplayControl(
                         title = stringResource(R.string.display_resolution),
                         summary = stringResource(R.string.display_resolution_summary),
-                        current = size?.current,
-                        field = sizeField,
-                        onFieldChange = { sizeField = it },
+                        current = state.readings?.size,
+                        field = state.sizeField,
+                        onFieldChange = { state.sizeField = it },
                         keyboardType = KeyboardType.Text,
-                        applyEnabled = running,
-                        onApply = { applySize() },
+                        applyEnabled = state.running,
+                        onApply = state::applySize,
                         onReset = {
-                            run(R.string.display_resolution, "wm size reset")
+                            state.run(R.string.display_resolution, "wm size reset")
                         },
                     )
                 }
@@ -262,22 +251,22 @@ fun DisplayScreen(bottomPadding: Dp, onBack: () -> Unit) {
                     DisplayControl(
                         title = stringResource(R.string.display_density),
                         summary = stringResource(R.string.display_density_summary),
-                        current = density?.current,
-                        field = densityField,
-                        onFieldChange = { densityField = it },
+                        current = state.readings?.density,
+                        field = state.densityField,
+                        onFieldChange = { state.densityField = it },
                         keyboardType = KeyboardType.Number,
-                        applyEnabled = running,
+                        applyEnabled = state.running,
                         onApply = {
-                            applyNumber(
+                            state.applyNumber(
                                 R.string.display_density,
-                                densityField,
-                                100..1000,
+                                state.densityField,
+                                DensityRange,
                             ) {
                                 "wm density $it"
                             }
                         },
                         onReset = {
-                            run(R.string.display_density, "wm density reset")
+                            state.run(R.string.display_density, "wm density reset")
                         },
                     )
                 }
@@ -286,28 +275,28 @@ fun DisplayScreen(bottomPadding: Dp, onBack: () -> Unit) {
                     RefreshControl(
                         title = stringResource(R.string.display_min_refresh),
                         summary = stringResource(R.string.display_min_refresh_summary),
-                        current = minHz,
-                        rates = modes,
-                        field = minField,
-                        onFieldChange = { minField = it },
-                        enabled = running,
+                        current = state.readings?.minHz,
+                        rates = state.readings?.modes.orEmpty(),
+                        field = state.minField,
+                        onFieldChange = { state.minField = it },
+                        enabled = state.running,
                         onPick = { rate ->
-                            run(
+                            state.run(
                                 R.string.display_min_refresh,
                                 "settings put system min_refresh_rate $rate",
                             )
                         },
                         onApplyManual = {
-                            applyNumber(
+                            state.applyNumber(
                                 R.string.display_min_refresh,
-                                minField,
-                                24..240,
+                                state.minField,
+                                RefreshRange,
                             ) {
                                 "settings put system min_refresh_rate $it"
                             }
                         },
                         onReset = {
-                            run(
+                            state.run(
                                 R.string.display_min_refresh,
                                 "settings delete system min_refresh_rate",
                             )
@@ -319,28 +308,28 @@ fun DisplayScreen(bottomPadding: Dp, onBack: () -> Unit) {
                     RefreshControl(
                         title = stringResource(R.string.display_max_refresh),
                         summary = stringResource(R.string.display_max_refresh_summary),
-                        current = maxHz,
-                        rates = modes,
-                        field = maxField,
-                        onFieldChange = { maxField = it },
-                        enabled = running,
+                        current = state.readings?.maxHz,
+                        rates = state.readings?.modes.orEmpty(),
+                        field = state.maxField,
+                        onFieldChange = { state.maxField = it },
+                        enabled = state.running,
                         onPick = { rate ->
-                            run(
+                            state.run(
                                 R.string.display_max_refresh,
                                 "settings put system peak_refresh_rate $rate",
                             )
                         },
                         onApplyManual = {
-                            applyNumber(
+                            state.applyNumber(
                                 R.string.display_max_refresh,
-                                maxField,
-                                24..240,
+                                state.maxField,
+                                RefreshRange,
                             ) {
                                 "settings put system peak_refresh_rate $it"
                             }
                         },
                         onReset = {
-                            run(
+                            state.run(
                                 R.string.display_max_refresh,
                                 "settings delete system peak_refresh_rate",
                             )
@@ -359,9 +348,9 @@ fun DisplayScreen(bottomPadding: Dp, onBack: () -> Unit) {
 }
 
 /** The readings taken together, so one binder miss cannot leave half the screen stale. */
-private data class Readings(
-    val size: DisplayValue,
-    val density: DisplayValue,
+internal data class DisplayReadings(
+    val size: String?,
+    val density: String?,
     val minHz: String?,
     val maxHz: String?,
     val modes: List<Int>,
@@ -381,7 +370,7 @@ private fun parseRefreshRates(output: String?): List<Int> =
     output
         ?.let { text -> Regex("fps=([0-9.]+)").findAll(text) }
         ?.mapNotNull { it.groupValues[1].toFloatOrNull()?.roundToInt() }
-        ?.filter { it in 1..240 }
+        ?.filter { it in PlausibleRates }
         ?.distinct()
         ?.sorted()
         ?.toList() ?: emptyList()
@@ -461,7 +450,7 @@ private fun RefreshControl(
             ) {
                 if (rates.isEmpty()) {
                     Button(onClick = onApplyManual, enabled = enabled) {
-                        Text(stringResource(R.string.display_apply))
+                        Text(stringResource(R.string.apply))
                     }
                 }
                 TextButton(onClick = onReset, enabled = enabled) {
@@ -516,7 +505,7 @@ private fun DisplayControl(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Button(onClick = onApply, enabled = applyEnabled) {
-                    Text(stringResource(R.string.display_apply))
+                    Text(stringResource(R.string.apply))
                 }
                 TextButton(onClick = onReset, enabled = applyEnabled) {
                     Text(stringResource(R.string.display_reset))

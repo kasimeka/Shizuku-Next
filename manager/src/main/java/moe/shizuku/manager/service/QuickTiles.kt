@@ -1,5 +1,6 @@
 package moe.shizuku.manager.service
 
+import android.Manifest
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -17,9 +18,6 @@ import android.service.quicksettings.TileService
  * that is declared is a tile this screen can switch, and one that is removed stops being a row.
  */
 object QuickTiles {
-
-    /** The permission a tile service must hold to be listed by the system, as the manifest says. */
-    private const val BIND_TILE = "android.permission.BIND_QUICK_SETTINGS_TILE"
 
     /** One declared tile: what the picker calls it, its icon, and whether it is offered. */
     data class Tile(
@@ -40,7 +38,7 @@ object QuickTiles {
         val intent = Intent(TileService.ACTION_QS_TILE).setPackage(context.packageName)
         return pm.queryIntentServices(intent, PackageManager.MATCH_DISABLED_COMPONENTS)
             .mapNotNull { it.serviceInfo }
-            .filter { it.permission == BIND_TILE }
+            .filter { it.permission == Manifest.permission.BIND_QUICK_SETTINGS_TILE }
             .map { info ->
                 val component = ComponentName(info.packageName, info.name)
                 Tile(

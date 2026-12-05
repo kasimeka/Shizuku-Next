@@ -1,9 +1,10 @@
 package moe.shizuku.manager.module
 
+import java.io.IOException
 import java.io.InputStream
+import java.net.HttpURLConnection
 import java.net.URI
 import java.util.concurrent.ConcurrentHashMap
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -68,22 +69,16 @@ data class ModuleRepo(
 data class ReleaseAsset(
     val name: String,
     @SerialName("browser_download_url") val url: String,
-    val size: Long = 0,
 )
 
 @Serializable
 data class Release(
     @SerialName("tag_name") val tag: String = "",
-    val name: String = "",
     val assets: List<ReleaseAsset> = emptyList(),
 ) {
     /** The module zip this release offers, when it offers one. */
     val moduleZip: ReleaseAsset?
         get() = assets.firstOrNull { it.name.endsWith(".zip", ignoreCase = true) }
-
-    /** What a row calls this release: its name if it has one, its tag otherwise. */
-    val label: String
-        get() = name.ifEmpty { tag }
 }
 
 /**
@@ -159,7 +154,7 @@ object ModuleCatalog {
             // empty list.
             if (answers.all { it.isFailure }) throw answers.first().exceptionOrNull() ?: return@withContext emptyList()
 
-            val candidates = mergeModules(*answers.mapNotNull { it.getOrNull() }.toTypedArray())
+            val candidates = mergeModules(answers.mapNotNull { it.getOrNull() })
 
             candidates
                 .chunked(MODULE_CHECKS_AT_ONCE)
@@ -179,11 +174,8 @@ object ModuleCatalog {
      * repository is the one kept, and a name differing only in case is the same repository: GitHub spells a
      * repository's name one way, but an answer from a search does not have to agree with it.
      */
-    internal fun mergeModules(vararg lists: List<ModuleRepo>): List<ModuleRepo> {
-        val seen = HashSet<String>()
-
-        return lists.flatMap { it }.filter { repo -> seen.add(repo.fullName.lowercase()) }
-    }
+    internal fun mergeModules(lists: List<List<ModuleRepo>>): List<ModuleRepo> =
+        lists.flatten().distinctBy { it.fullName.lowercase() }
 
     private suspend fun searchTopic(topic: String): List<ModuleRepo> =
         json
@@ -212,21 +204,15 @@ object ModuleCatalog {
      * name to show are the whole of what a repository has to prove to be listed. The branch is the repository's own,
      * with the two conventions tried after it, because a search answer does not always carry one.
      */
-    private suspend fun holdsModule(repo: ModuleRepo): Boolean {
-        val branches = (listOf(repo.defaultBranch) + listOf("main", "master")).filter { it.isNotBlank() }.distinct()
-
-        for (branch in branches) {
-            val text =
-                runCatching {
-                        get("https://raw.githubusercontent.com/${repo.fullName}/$branch/module.prop")
-                    }
-                    .getOrNull() ?: continue
-
-            return ModuleProp.parse(text) != null
-        }
-
-        return false
-    }
+    private fun holdsModule(repo: ModuleRepo): Boolean =
+        listOf(repo.defaultBranch, "main", "master")
+            .filter { it.isNotBlank() }
+            .distinct()
+            .firstNotNullOfOrNull { branch ->
+                runCatching { get("https://raw.githubusercontent.com/${repo.fullName}/$branch/module.prop") }
+                    .getOrNull()
+            }
+            ?.let { ModuleProp.parse(it) != null } ?: false
 
     /** The newest release of [repoFullName], or null when it has never published one. */
     suspend fun latestRelease(repoFullName: String): Release? =
@@ -263,70 +249,43 @@ object ModuleCatalog {
      */
     suspend fun <T> stream(url: String, consume: suspend (InputStream) -> T): T =
         withContext(Dispatchers.IO) {
-            var failure: Exception? = null
-
-            for (candidate in candidateUrls(url)) {
-                val response =
-                    try {
-                        open(candidate)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        failure = e
-                        if (!canTryAnother(e)) break
-                        continue
-                    }
-
-                return@withContext response.use { answer ->
-                    answer.byteStream().use { stream -> consume(stream) }
-                }
-            }
-
-            throw failure ?: ModuleCatalogException("The download could not be reached.")
+            firstReachable(url, "The download could not be reached.") { open(it) }
+                .use { answer -> answer.byteStream().use { stream -> consume(stream) } }
         }
 
     /** The bytes of an asset. A module is a few hundred kilobytes at most, so it is held whole. */
     suspend fun download(url: String): ByteArray =
         withContext(Dispatchers.IO) {
-            var failure: Exception? = null
-
-            for (candidate in candidateUrls(url)) {
-                try {
-                    return@withContext open(candidate).use { response ->
-                        response.bytes()
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    failure = e
-                    if (!canTryAnother(e)) break
-                }
+            firstReachable(url, "The download could not be reached.") { candidate ->
+                open(candidate).use { response -> response.bytes() }
             }
-
-            throw failure ?: ModuleCatalogException("The download could not be reached.")
         }
 
-    private fun get(url: String): String {
-        var failure: Exception? = null
+    private fun get(url: String): String =
+        firstReachable(url, "The request could not be reached.") { candidate ->
+            open(candidate).use { response -> response.string() }
+        }
 
+    /**
+     * What [attempt] answers for the first of [url]'s candidates that can be reached, or the last failure.
+     *
+     * A refusal that would be the same everywhere stops the search; a failure to connect or a refusal a mirror may not
+     * share moves on to the next candidate.
+     */
+    private inline fun <T> firstReachable(url: String, unreachable: String, attempt: (String) -> T): T {
+        var failure: Exception? = null
         for (candidate in candidateUrls(url)) {
             try {
-                return getOnce(candidate)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
+                return attempt(candidate)
+            } catch (e: IOException) {
                 failure = e
-                if (!canTryAnother(e)) break
+            } catch (e: HttpStatusException) {
+                failure = e
+                if (e.code in SAME_ON_EVERY_MIRROR) break
             }
         }
-
-        throw failure ?: ModuleCatalogException("The request could not be reached.")
+        throw failure ?: ModuleCatalogException(unreachable)
     }
-
-    private fun getOnce(url: String): String =
-        open(url).use { response ->
-            response.string()
-        }
 
     private fun open(url: String): SimpleHttp.Response {
         val response =
@@ -370,11 +329,20 @@ object ModuleCatalog {
     private fun isGitHubApi(url: String): Boolean =
         runCatching { URI(url).host?.lowercase() }.getOrNull() == "api.github.com"
 
+    private const val HTTP_UNPROCESSABLE_CONTENT = 422
+    private const val HTTP_TOO_MANY_REQUESTS = 429
+
     /**
-     * A 403 is both a rate limit and a refusal, and this app only asks for public resources, so trying a mirror is
-     * worthwhile. A 404 or a bad request will be the same everywhere.
+     * The answers a mirror would give too. A 403 is not one of them: it is both a rate limit and a refusal, and this
+     * app only asks for public resources, so trying a mirror is worthwhile.
      */
-    private fun canTryAnother(e: Exception): Boolean = e !is HttpStatusException || e.code !in setOf(400, 401, 404, 422)
+    private val SAME_ON_EVERY_MIRROR =
+        setOf(
+            HttpURLConnection.HTTP_BAD_REQUEST,
+            HttpURLConnection.HTTP_UNAUTHORIZED,
+            HttpURLConnection.HTTP_NOT_FOUND,
+            HTTP_UNPROCESSABLE_CONTENT,
+        )
 
     private class HttpStatusException(val code: Int, message: String) : ModuleCatalogException(message)
 
@@ -394,9 +362,9 @@ object ModuleCatalog {
      */
     private fun httpMessage(code: Int): String =
         when (code) {
-            403,
-            429 -> "GitHub or its mirror is rate limiting this device. Try again in a little while."
-            404 -> "That repository is not there any more."
+            HttpURLConnection.HTTP_FORBIDDEN,
+            HTTP_TOO_MANY_REQUESTS -> "GitHub or its mirror is rate limiting this device. Try again in a little while."
+            HttpURLConnection.HTTP_NOT_FOUND -> "That repository is not there any more."
             else -> "GitHub answered $code."
         }
 }

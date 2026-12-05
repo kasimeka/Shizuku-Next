@@ -2,6 +2,9 @@ package moe.shizuku.manager.ui.screen
 
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import moe.shizuku.manager.ui.theme.LocalWatch
 
@@ -25,3 +28,12 @@ fun watchTopAppBarInsets(): WindowInsets =
     } else {
         WindowInsets(0.dp, 0.dp, 0.dp, 0.dp)
     }
+
+/**
+ * The height of the app's window, for a full-height panel on a watch.
+ *
+ * Read outside the dialog that shows the panel: a dialog's own window measures itself to its content, so asking it
+ * would give back the panel's own height.
+ */
+@Composable
+fun watchWindowHeight(): Dp = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }

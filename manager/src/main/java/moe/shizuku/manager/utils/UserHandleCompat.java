@@ -2,11 +2,13 @@ package moe.shizuku.manager.utils;
 
 import android.system.Os;
 
-public class UserHandleCompat {
+public final class UserHandleCompat {
+
+    private static final int PER_USER_RANGE = 100000;
 
     private static final int MY_USER_ID = getUserId(Os.getuid());
 
-    public static final int PER_USER_RANGE = 100000;
+    private UserHandleCompat() {}
 
     public static int getUserId(int uid) {
         return uid / PER_USER_RANGE;

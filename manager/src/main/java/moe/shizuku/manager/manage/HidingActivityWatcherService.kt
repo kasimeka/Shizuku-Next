@@ -1,10 +1,10 @@
 package moe.shizuku.manager.manage
 
+import android.annotation.SuppressLint
 import android.app.ActivityManager
 import android.content.Context
 import android.content.Intent
 import android.os.Binder
-import android.os.Build
 import android.os.IBinder
 import android.os.Parcel
 import androidx.annotation.Keep
@@ -29,54 +29,55 @@ class HidingActivityWatcherService() : IHidingActivityWatcher.Stub() {
 
     private val controllerBinder =
         object : Binder() {
-            override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
+            override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean =
                 when (code) {
                     INTERFACE_TRANSACTION -> {
                         reply?.writeString(CONTROLLER_DESCRIPTOR)
-                        return true
+                        true
                     }
 
                     TRANSACTION_ACTIVITY_STARTING -> {
                         data.enforceInterface(CONTROLLER_DESCRIPTOR)
-                        if (data.readInt() != 0) {
-                            Intent.CREATOR.createFromParcel(data)
-                        }
-                        val pkg = data.readString()
-                        if (pkg != null && pkg in packages.get()) {
-                            runCatching { callbackRef.get()?.onListedActivityStarting(pkg) }
-                        }
-                        reply?.writeNoException()
-                        reply?.writeInt(1)
-                        return true
+                        onActivityStarting(data)
+                        answer(reply, 1)
                     }
 
                     TRANSACTION_ACTIVITY_RESUMING,
                     TRANSACTION_APP_CRASHED -> {
                         data.enforceInterface(CONTROLLER_DESCRIPTOR)
-                        reply?.writeNoException()
-                        reply?.writeInt(1)
-                        return true
+                        answer(reply, 1)
                     }
 
                     TRANSACTION_APP_EARLY_NOT_RESPONDING,
                     TRANSACTION_APP_NOT_RESPONDING -> {
                         data.enforceInterface(CONTROLLER_DESCRIPTOR)
-                        reply?.writeNoException()
-                        reply?.writeInt(0)
-                        return true
+                        answer(reply, 0)
                     }
 
                     TRANSACTION_SYSTEM_NOT_RESPONDING -> {
                         data.enforceInterface(CONTROLLER_DESCRIPTOR)
-                        reply?.writeNoException()
-                        reply?.writeInt(-1)
-                        return true
+                        answer(reply, -1)
                     }
 
-                    else -> return super.onTransact(code, data, reply, flags)
+                    else -> super.onTransact(code, data, reply, flags)
                 }
-            }
         }
+
+    internal fun onActivityStarting(data: Parcel) {
+        if (data.readInt() != 0) {
+            Intent.CREATOR.createFromParcel(data)
+        }
+        val pkg = data.readString()
+        if (pkg != null && pkg in packages.get()) {
+            runCatching { callbackRef.get()?.onListedActivityStarting(pkg) }
+        }
+    }
+
+    internal fun answer(reply: Parcel?, value: Int): Boolean {
+        reply?.writeNoException()
+        reply?.writeInt(value)
+        return true
+    }
 
     override fun start(packages: Array<out String>?, callback: IHidingActivityCallback?): Boolean {
         this.packages.set(packages?.toSet().orEmpty())
@@ -104,6 +105,8 @@ class HidingActivityWatcherService() : IHidingActivityWatcher.Stub() {
         exitProcess(0)
     }
 
+    // IActivityController is hidden; this runs as the shell, which may implement it.
+    @SuppressLint("PrivateApi")
     private fun createControllerProxy(): Any {
         val iface = Class.forName(CONTROLLER_DESCRIPTOR)
         return Proxy.newProxyInstance(iface.classLoader, arrayOf(iface)) { _, method, _ ->
@@ -117,11 +120,10 @@ class HidingActivityWatcherService() : IHidingActivityWatcher.Stub() {
         }
     }
 
+    @SuppressLint("PrivateApi") // as above
     private fun setActivityController(controller: Any?): Boolean =
         runCatching {
-                // Hidden API restrictions, and the bypass, start at Android 9.
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P)
-                    HiddenApiBypass.addHiddenApiExemptions("Landroid/app/")
+                HiddenApiBypass.addHiddenApiExemptions("Landroid/app/")
                 val am = ActivityManager::class.java.getMethod("getService").invoke(null) ?: return false
                 val iface = Class.forName(CONTROLLER_DESCRIPTOR)
                 val method = am.javaClass.getMethod("setActivityController", iface, Boolean::class.javaPrimitiveType)

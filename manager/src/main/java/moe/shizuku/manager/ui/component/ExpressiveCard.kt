@@ -28,10 +28,11 @@ import moe.shizuku.manager.ui.theme.LocalAmoledTheme
  * thing in text and leaves the reason to be read out of a sentence; for the choices that decide how the service is
  * started, the icon carries the identity and the body carries the trade, so the screen can be read at a glance.
  *
- * Shape and colour follow the rest of this app rather than the reference this came from: the same large corner as the
- * other cards, the same hairline outline on the pure black theme, where a card would otherwise be the same colour as
- * the page.
+ * Shape and colour follow the rest of this app: the same large corner as the other cards, the same hairline outline on
+ * the pure black theme, where a card would otherwise be the same colour as the page.
  */
+// [trailing] is an optional slot after the text, not the card's content, so it keeps the name that says where it goes.
+@Suppress("ComposableLambdaParameterNaming")
 @Composable
 fun ExpressiveCard(
     icon: ImageVector,
@@ -42,7 +43,7 @@ fun ExpressiveCard(
     onClick: (() -> Unit)? = null,
     /**
      * Something to the right of the text, for a card that has more to say about itself than it says: the chevron on a
-     * card that opens and closes, and nothing else so far.
+     * card that opens and closes.
      */
     trailing: (@Composable () -> Unit)? = null,
 ) {
@@ -57,7 +58,7 @@ fun ExpressiveCard(
                         Modifier
                     }
                 )
-                .alpha(if (enabled) 1f else 0.45f)
+                .alpha(if (enabled) 1f else DISABLED_ALPHA)
                 .then(
                     if (LocalAmoledTheme.current) {
                         Modifier.border(
@@ -118,3 +119,5 @@ fun ExpressiveCard(
         }
     }
 }
+
+private const val DISABLED_ALPHA = 0.45f

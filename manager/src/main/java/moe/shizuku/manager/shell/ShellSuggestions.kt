@@ -25,10 +25,10 @@ data class ShellSuggestion(
 /** Everything suggestions are drawn from, read once. */
 data class SuggestionSource(
     /** Label to package name, for every installed app. */
-    val packages: List<Pair<String, String>> = emptyList(),
+    val packages: List<Pair<String, String>>,
 
     /** The permissions apps on this device actually ask for. */
-    val permissions: List<String> = emptyList(),
+    val permissions: List<String>,
 )
 
 /**
@@ -55,25 +55,23 @@ object ShellSuggestions {
      */
     fun withoutAdbPrefix(input: String): String? {
         val trimmed = input.trim()
-
-        // `shell ps` is the other half of the same habit: the whole thing is `adb shell ps` on
-        // a computer, and either half gets typed on its own often enough to be worth dropping
-        // rather than failing with "shell: not found".
-        if (trimmed == "shell" || trimmed.startsWith("shell ")) {
-            return trimmed.removePrefix("shell").trimStart()
+        return when {
+            // `shell ps` is the other half of the same habit: the whole thing is `adb shell ps`
+            // on a computer, and either half gets typed on its own often enough to be worth
+            // dropping rather than failing with "shell: not found".
+            trimmed == "shell" || trimmed.startsWith("shell ") -> trimmed.removePrefix("shell").trimStart()
+            trimmed.startsWith("adb ") -> withoutAdbSubcommand(trimmed.removePrefix("adb ").trimStart())
+            else -> null
         }
+    }
 
-        if (!trimmed.startsWith("adb ")) return null
-        val rest = trimmed.removePrefix("adb ").trimStart()
+    private fun withoutAdbSubcommand(rest: String): String {
         val sub = rest.substringBefore(' ')
-        if (sub !in SUBCOMMANDS) {
-            // Not one of the subcommands that name the device's shell, so this is a device
-            // command after all, just typed with the computer's prefix: `adb reboot` is
-            // `reboot` here. The computer-only ones (install, push, devices) are answered
-            // before this by ShellHostCommands, so they never reach this line.
-            return rest
-        }
-        return rest.removePrefix(sub).trimStart()
+        // Not one of the subcommands that name the device's shell, so this is a device command
+        // after all, just typed with the computer's prefix: `adb reboot` is `reboot` here. The
+        // computer-only ones (install, push, devices) are answered before this by
+        // ShellHostCommands, so they never reach this line.
+        return if (sub in SUBCOMMANDS) rest.removePrefix(sub).trimStart() else rest
     }
 
     /** The token being typed, and what should be offered for it. */
@@ -192,7 +190,7 @@ object ShellSuggestions {
      * activity manager, `cmd`, `settings`, `dumpsys` and the file tools that are on every device. Names only a
      * suggestion is for the first word, and the rest of the line is the user's.
      */
-    val COMMANDS: List<Pair<String, String>> =
+    private val COMMANDS: List<Pair<String, String>> =
         listOf(
             "pm" to "packages: list, grant, revoke, suspend",
             "am" to "activities: start, force-stop, kill",

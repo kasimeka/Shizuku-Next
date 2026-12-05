@@ -4,9 +4,9 @@ import static rikka.shizuku.server.ServerConstants.PERMISSION;
 
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
-import android.os.Build;
 import android.util.AtomicFile;
 
+import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 
 import com.google.gson.Gson;
@@ -19,6 +19,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -33,7 +34,7 @@ import rikka.shizuku.protocol.PermissionFlags;
 import rikka.shizuku.server.util.UsersCompat;
 import rikka.shizuku.server.ktx.HandlerKt;
 
-public class ShizukuConfigManager {
+public final class ShizukuConfigManager {
 
     private static final Logger LOGGER = new Logger("ShizukuConfigManager");
 
@@ -45,16 +46,11 @@ public class ShizukuConfigManager {
 
     private static final long WRITE_DELAY = 10 * 1000;
 
-    /**
-     * How android.os.UserHandle divides a UID into a user and an app id. Written out because the
-     * server runs in a process where the class is not there to ask.
-     */
-    private static final int PER_USER_RANGE = 100000;
-
     private static final File FILE = new File("/data/user_de/0/com.android.shell/shizuku.json");
     private static final AtomicFile ATOMIC_FILE = new AtomicFile(FILE);
 
-    public static ShizukuConfig load() {
+    @NonNull
+    private static ShizukuConfig load() {
         FileInputStream stream;
         try {
             stream = ATOMIC_FILE.openRead();
@@ -75,11 +71,10 @@ public class ShizukuConfigManager {
                 LOGGER.w("failed to close: " + e);
             }
         }
-        if (config != null) return config;
-        return new ShizukuConfig();
+        return config != null ? config : new ShizukuConfig();
     }
 
-    public static void write(ShizukuConfig config) {
+    private static void write(@NonNull ShizukuConfig config) {
         synchronized (ATOMIC_FILE) {
             FileOutputStream stream;
             try {
@@ -102,20 +97,18 @@ public class ShizukuConfigManager {
         }
     }
 
-    private final Runnable mWriteRunner = new Runnable() {
-
-        @Override
-        public void run() {
-            write(config);
-        }
-    };
+    private final Runnable mWriteRunner = this::writeConfig;
 
     private final ShizukuConfig config;
 
+    private void writeConfig() {
+        write(config);
+    }
+
     /**
      * What this device had installed when the config was read, handed on once to whoever lists the
-     * same packages next ([takeInstalledSnapshot]): the server listed them twice in a row at
-     * start-up, the second time to find the apps to give the binder to.
+     * same packages next ([takeInstalledSnapshot]), so start-up does not list them a second time to
+     * find the apps to give the binder to.
      */
     private Map<Integer, List<PackageInfo>> installedSnapshot;
 
@@ -171,7 +164,7 @@ public class ShizukuConfigManager {
                 entry.packages = new ArrayList<>();
             }
 
-            int entryUser = entry.uid / PER_USER_RANGE;
+            int entryUser = Uids.userId(entry.uid);
             Boolean believed = believable.get(entryUser);
             if (believed == null) {
                 // The state that was true when this user's packages were listed, not the state
@@ -243,21 +236,17 @@ public class ShizukuConfigManager {
                 boolean allowed;
                 try {
                     allowed = Android17Compat.checkPermission(PERMISSION, uid) == PackageManager.PERMISSION_GRANTED;
-                } catch (Throwable e) {
-                    LOGGER.w("checkPermission");
+                } catch (Throwable tr) {
+                    LOGGER.w(tr, "checkPermission");
                     continue;
                 }
-
-                List<String> packages = new ArrayList<>();
-                packages.add(pi.packageName);
 
                 if (!allowed) {
                     // The platform not holding the permission is not the user having taken it
                     // away. This file is the copy that decides whether a client is allowed, and
                     // it is what the manager writes when somebody allows an app; overwriting it
-                    // with the platform's answer here is how an app that the user had granted
-                    // came back without permission after every restart, because the platform's
-                    // grant was missing for it while the record still said allowed (issue #145).
+                    // with the platform's answer here would take the permission from a granted
+                    // app at every restart whose platform grant went missing (issue #145).
                     // A record that is there - allowed or denied - is a decision somebody made,
                     // so it is kept. A grant that the platform lost is put back below, and a
                     // record that has nothing to say about the app stays out of the way.
@@ -273,7 +262,8 @@ public class ShizukuConfigManager {
                     continue;
                 }
 
-                updateLocked(uid, packages, PermissionFlags.MASK_PERMISSION, PermissionFlags.ALLOWED);
+                updateLocked(uid, Collections.singletonList(pi.packageName),
+                        PermissionFlags.MASK_PERMISSION, PermissionFlags.ALLOWED);
                 changed = true;
             }
         }
@@ -303,12 +293,12 @@ public class ShizukuConfigManager {
     /**
      * The packages a UID still has, or null when nothing could be read about it.
      *
-     * The server used to call the compat library's no-throw packages-for-UID here and treat an
-     * empty list as an answer, which is how a lookup that never got through managed to remove a
-     * record - and the record is the grant. The platform is asked in its throwing spelling
-     * instead, so a call that throws is an answer about the reading rather than about the UID, and
-     * the installed list of the UID's own user is read alongside it: the two together are what
-     * [UidPackages] is handed to decide, and it hands back null when neither of them spoke.
+     * The compat library's no-throw packages-for-UID answers a lookup that never got through with an
+     * empty list, which would remove the record - and the record is the grant. The platform is asked
+     * in its throwing spelling instead, so a call that throws is an answer about the reading rather
+     * than about the UID, and the installed list of the UID's own user is read alongside it: the two
+     * together are what [UidPackages] is handed to decide, and it hands back null when neither of
+     * them spoke.
      */
     @Nullable
     private static Set<String> packagesStillThere(int uid, Map<Integer, List<PackageInfo>> installed) {
@@ -319,7 +309,7 @@ public class ShizukuConfigManager {
             LOGGER.w(tr, "getPackagesForUid for uid %d", uid);
         }
 
-        List<PackageInfo> forUser = installed.get(uid / PER_USER_RANGE);
+        List<PackageInfo> forUser = installed.get(Uids.userId(uid));
 
         // Null rather than an empty list when the user's list could not be read: an empty
         // enumeration and a user with nothing installed look the same, and the difference is what
@@ -339,16 +329,13 @@ public class ShizukuConfigManager {
     }
 
     private void scheduleWriteLocked() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            if (HandlerKt.getWorkerHandler().hasCallbacks(mWriteRunner)) {
-                return;
-            }
-        } else {
-            HandlerKt.getWorkerHandler().removeCallbacks(mWriteRunner);
+        if (HandlerKt.getWorkerHandler().hasCallbacks(mWriteRunner)) {
+            return;
         }
         HandlerKt.getWorkerHandler().postDelayed(mWriteRunner, WRITE_DELAY);
     }
 
+    @Nullable
     private ShizukuConfig.PackageEntry findLocked(int uid) {
         for (ShizukuConfig.PackageEntry entry : config.packages) {
             if (uid == entry.uid) {
@@ -365,7 +352,7 @@ public class ShizukuConfigManager {
         }
     }
 
-    private void updateLocked(int uid, List<String> packages, int mask, int values) {
+    private void updateLocked(int uid, @NonNull List<String> packages, int mask, int values) {
         ShizukuConfig.PackageEntry entry = findLocked(uid);
         boolean changed = false;
         if (entry == null) {
@@ -379,11 +366,8 @@ public class ShizukuConfigManager {
                 changed = true;
             }
         }
-        if (packages != null) {
-            for (String packageName : packages) {
-                if (entry.packages.contains(packageName)) {
-                    continue;
-                }
+        for (String packageName : packages) {
+            if (!entry.packages.contains(packageName)) {
                 entry.packages.add(packageName);
                 changed = true;
             }
@@ -393,24 +377,10 @@ public class ShizukuConfigManager {
         }
     }
 
-    public void update(int uid, List<String> packages, int mask, int values) {
+    public void update(int uid, @NonNull List<String> packages, int mask, int values) {
         synchronized (this) {
             updateLocked(uid, packages, mask, values);
         }
     }
 
-    private void removeLocked(int uid) {
-        ShizukuConfig.PackageEntry entry = findLocked(uid);
-        if (entry == null) {
-            return;
-        }
-        config.packages.remove(entry);
-        scheduleWriteLocked();
-    }
-
-    public void remove(int uid) {
-        synchronized (this) {
-            removeLocked(uid);
-        }
-    }
 }

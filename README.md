@@ -34,6 +34,7 @@ shizuku-next is great feature-wise, but shipping 37k+ classes of unused dependen
   - `newProcess` is public api again, so adb modules, the terminal and every shell read stop reporting "shizuku is not running"
 - **kish replaces rish:** real exit codes, `kish CMD` runs a command the way sudo does, plain `kish` opens a coloured shell, and a 3 kb `kish.dex` loader finds kirizuku by itself
 - **adb only:** root and system (uid 1000) start methods removed, along with libsu and every root-only feature; the server is only ever started over adb
+- **android 11 and up:** wireless debugging is how it starts without a computer, and it exists from android 11; every pre-11 code path is gone
 - **loopback start method:** starts and stays up with usb debugging off and no wi-fi; see [loopback](#loopback-vs-start-without-wi-fi)
 - **adb state read live, not remembered:**
   - the home debugging buttons follow the settings as they change, whoever changes them

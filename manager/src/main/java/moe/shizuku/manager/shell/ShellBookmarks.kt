@@ -1,6 +1,7 @@
 package moe.shizuku.manager.shell
 
 import android.content.Context
+import androidx.core.content.edit
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -58,7 +59,7 @@ object ShellBookmarks {
                     .put("addedAt", bookmark.addedAt)
             )
         }
-        prefs(context).edit().putString(KEY, array.toString()).apply()
+        prefs(context).edit { putString(KEY, array.toString()) }
     }
 
     /**

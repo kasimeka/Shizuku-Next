@@ -12,14 +12,14 @@ class ForceDarkTest {
 
     @Test
     fun `every known switch is written, in both directions`() {
-        val on = ForceDark.switches(true)
+        val on = ForceDarkHold.switches(true)
         assertTrue(on.contains("setprop debug.hwui.force_dark true"))
         assertTrue(on.contains("settings put global force_dark_mode_on 1"))
         assertTrue(on.contains("settings put secure hwui_force_dark 1"))
         assertTrue(on.contains("settings put secure aosp_force_dark_mode 1"))
         assertTrue(on.contains("settings put secure op_force_dark_entire_world 1"))
 
-        val off = ForceDark.switches(false)
+        val off = ForceDarkHold.switches(false)
         assertTrue(off.contains("setprop debug.hwui.force_dark false"))
         assertTrue(off.contains("settings put global force_dark_mode_on 0"))
         assertTrue(off.contains("settings put secure hwui_force_dark 0"))
@@ -29,7 +29,7 @@ class ForceDarkTest {
 
     @Test
     fun `the switches go out as one line, because they are one round trip`() {
-        assertTrue(!ForceDark.switches(true).contains("\n"))
+        assertTrue(!ForceDarkHold.switches(true).contains("\n"))
     }
 
     /**
@@ -38,15 +38,15 @@ class ForceDarkTest {
      */
     @Test
     fun `the stored night mode becomes the word the command wants`() {
-        assertEquals("yes", ForceDark.nightModeArgument("2"))
-        assertEquals("no", ForceDark.nightModeArgument("1"))
-        assertEquals("auto", ForceDark.nightModeArgument("0"))
-        assertEquals("yes", ForceDark.nightModeArgument(" 2 "))
+        assertEquals("yes", ForceDarkHold.nightModeArgument("2"))
+        assertEquals("no", ForceDarkHold.nightModeArgument("1"))
+        assertEquals("auto", ForceDarkHold.nightModeArgument("0"))
+        assertEquals("yes", ForceDarkHold.nightModeArgument(" 2 "))
     }
 
     @Test
     fun `a night mode that was never set is left on the schedule rather than guessed`() {
-        assertEquals("auto", ForceDark.nightModeArgument("null"))
-        assertEquals("auto", ForceDark.nightModeArgument(""))
+        assertEquals("auto", ForceDarkHold.nightModeArgument("null"))
+        assertEquals("auto", ForceDarkHold.nightModeArgument(""))
     }
 }

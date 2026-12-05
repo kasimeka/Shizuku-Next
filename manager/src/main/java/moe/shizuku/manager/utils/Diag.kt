@@ -1,5 +1,6 @@
 package moe.shizuku.manager.utils
 
+import android.annotation.SuppressLint
 import android.util.Log
 import java.io.File
 import java.text.SimpleDateFormat
@@ -25,6 +26,8 @@ import moe.shizuku.manager.ktx.isUserUnlockedCompat
  * the phone, which is the watch, the watchdog, the state machine and the permissions they need. Chatty code should keep
  * using [Log] alone.
  */
+// One function per level, plus what the log screen reads back: the whole surface of the app's own log.
+@Suppress("TooManyFunctions")
 object Diag {
 
     /** One line: when, what kind, who said it, and what it said. */
@@ -46,6 +49,9 @@ object Diag {
      * anything at all and only this character cannot appear in it.
      */
     private const val SEP = '\u001F'
+
+    /** When, what kind, who said it, and what it said. */
+    private const val FIELDS = 4
 
     private val lock = Any()
     private var loaded = false
@@ -73,14 +79,8 @@ object Diag {
         if (f.exists()) {
             runCatching {
                 f.forEachLine { line ->
-                    val parts = line.split(SEP)
-                    if (parts.size < 4) return@forEachLine
-                    val at = parts[0].toLongOrNull() ?: return@forEachLine
-                    if (at < cutoff) {
-                        pruned = true
-                        return@forEachLine
-                    }
-                    entries.addLast(Entry(at, parts[1].firstOrNull() ?: 'I', parts[2], parts.drop(3).joinToString("")))
+                    val entry = parseEntry(line) ?: return@forEachLine
+                    if (entry.at < cutoff) pruned = true else entries.addLast(entry)
                 }
             }
         }
@@ -106,6 +106,12 @@ object Diag {
         f.writeText(entries.joinToString("\n") { it.serialise() } + "\n")
     }
 
+    private fun parseEntry(line: String): Entry? {
+        val parts = line.split(SEP, limit = FIELDS)
+        val at = parts.takeIf { it.size == FIELDS }?.first()?.toLongOrNull() ?: return null
+        return Entry(at, parts[1].firstOrNull() ?: 'I', parts[2], parts.last())
+    }
+
     private fun Entry.serialise(): String = "$at$SEP$level$SEP$tag$SEP$message"
 
     /**
@@ -114,7 +120,8 @@ object Diag {
      * Both from one call so that a call site cannot end up in one and not the other: the logcat line is what a
      * developer watching `adb logcat` sees, and the stored line is what the phone can show hours later.
      */
-    fun log(level: Char, tag: String, message: String, throwable: Throwable? = null) {
+    @SuppressLint("LogConditional") // Writing to logcat in release builds too is half of what this is for.
+    private fun log(level: Char, tag: String, message: String, throwable: Throwable?) {
         val at = System.currentTimeMillis()
         // The exception's own name and message rather than its stack: a stack drawn onto one line
         // is unreadable on a phone, and the class and message are what say what went wrong. The
@@ -238,7 +245,7 @@ object Diag {
      *
      * The same shape the export writes and a bug report carries, in one place, so the three cannot drift apart.
      */
-    fun line(entry: Entry): String = "${stamp(entry.at)} ${entry.level} ${entry.tag}: ${entry.message}"
+    private fun line(entry: Entry): String = "${stamp(entry.at)} ${entry.level} ${entry.tag}: ${entry.message}"
 
     /** `HH:mm:ss.SSS`, the shape a log line wants. */
     fun stamp(at: Long): String = SimpleDateFormat("HH:mm:ss.SSS", Locale.US).format(Date(at))

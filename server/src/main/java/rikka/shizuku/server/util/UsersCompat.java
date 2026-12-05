@@ -1,9 +1,12 @@
 package rikka.shizuku.server.util;
 
 import android.content.pm.UserInfo;
-import android.os.IBinder;
+import android.os.IUserManager;
 import android.os.ServiceManager;
 import android.util.Log;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -48,21 +51,19 @@ public final class UsersCompat {
     private static final Object[] THREE_BOOLEANS = {true, true, true};
     private static final Object[] ONE_BOOLEAN = {true};
 
-    private static volatile Object sUserManager;
+    private static volatile IUserManager sUserManager;
     private static volatile boolean sUserManagerFailed;
 
     private UsersCompat() {
     }
 
-    private static Object userManager() {
+    @Nullable
+    private static IUserManager userManager() {
         if (sUserManager == null && !sUserManagerFailed) {
             synchronized (UsersCompat.class) {
                 if (sUserManager == null && !sUserManagerFailed) {
                     try {
-                        IBinder binder = ServiceManager.getService("user");
-                        Class<?> stub = Class.forName("android.os.IUserManager$Stub");
-                        sUserManager = stub.getDeclaredMethod("asInterface", IBinder.class)
-                                .invoke(null, binder);
+                        sUserManager = IUserManager.Stub.asInterface(ServiceManager.getService("user"));
                     } catch (Throwable tr) {
                         sUserManagerFailed = true;
                         Log.w(TAG, "no user manager to ask", tr);
@@ -80,13 +81,14 @@ public final class UsersCompat {
      * written against: this never throws, and it never returns an empty list, because a caller
      * iterating users would then list nothing at all.
      */
+    @NonNull
     public static Collection<Integer> getUserIdsNoThrow() {
-        Object um = userManager();
+        IUserManager um = userManager();
         if (um == null) {
             return Collections.singletonList(0);
         }
 
-        for (Method method : overloads(um, "getUsers")) {
+        for (Method method : overloads(IUserManager.class, "getUsers")) {
             Invocation outcome = invokeFirst(method, um, THREE_BOOLEANS, ONE_BOOLEAN);
             if (!outcome.ran) {
                 continue;
@@ -124,39 +126,29 @@ public final class UsersCompat {
      * before the unlock (the manager does that, to have the server up when the PIN is typed) must
      * know which of the two it is looking at.
      */
+    @Nullable
     public static Boolean isUserUnlocked(int userId) {
-        Object um = userManager();
+        IUserManager um = userManager();
         if (um == null) {
             return null;
         }
         try {
-            // The object `IUserManager$Stub.asInterface` returns is a package-private proxy, and
-            // a public method declared on one is not callable from here: reflection refuses it
-            // with an access error, which the catch below would report as "cannot tell". The
-            // interface the proxy implements is public, so the method is looked up there when
-            // the platform has it, and the proxy class remains the fallback.
-            Class<?> owner = um.getClass();
-            try {
-                Class<?> iface = Class.forName("android.os.IUserManager");
-                if (iface.isInstance(um)) {
-                    owner = iface;
-                }
-            } catch (Throwable ignored) {
-                // No such interface on this platform: nothing to prefer over the proxy class.
-            }
-            Method method = owner.getMethod("isUserUnlocked", int.class);
-            Object result = method.invoke(um, userId);
-            return result instanceof Boolean ? (Boolean) result : null;
+            return um.isUserUnlocked(userId);
         } catch (Throwable tr) {
             Log.w(TAG, "could not ask whether user " + userId + " is unlocked", tr);
             return null;
         }
     }
 
-    /** Every overload of [name], whatever its parameters: the shapes are tried, not guessed. */
-    private static List<Method> overloads(Object target, String name) {
+    /**
+     * Every overload of [name] on the interface [owner], whatever its parameters: the shapes are tried, not guessed.
+     *
+     * Looked up on the public interface rather than on the binder proxy, whose class is package-private: ART refuses
+     * to invoke a method found on the proxy class from here.
+     */
+    private static List<Method> overloads(Class<?> owner, String name) {
         List<Method> found = new ArrayList<>();
-        for (Method method : target.getClass().getMethods()) {
+        for (Method method : owner.getMethods()) {
             if (name.equals(method.getName())) {
                 found.add(method);
             }
@@ -170,7 +162,7 @@ public final class UsersCompat {
      * [ran] rather than a null result, because a call that ran and answered nothing is an answer -
      * a device with no other users - and not the same thing as a call that was never made.
      */
-    private static final class Invocation {
+    static final class Invocation {
         boolean ran;
         Object result;
     }

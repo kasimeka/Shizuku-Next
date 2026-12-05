@@ -63,15 +63,71 @@ import rikka.shizuku.Shizuku
  * question: that state drives the cards, and this is a snapshot of what the app can see right now, taken where it is
  * cheap to take it, off the main thread.
  */
-internal fun buildDiagnostics(
-    context: Context,
-    running: Boolean,
-    uid: Int,
-    @ShizukuSettings.StartMethod method: Int,
-    hidingActive: Boolean,
-    batteryIgnored: Boolean,
-): String {
-    fun onOff(value: Boolean) = context.getString(if (value) R.string.state_on else R.string.state_off)
+internal fun buildDiagnostics(context: Context, input: DiagnosticsInput): String =
+    (appLines(context) + serviceLines(context, input) + deviceLines(context, input)).joinToString("\n") { (label, value)
+        ->
+        "${context.getString(label)}: $value"
+    }
+
+/** What the home screen knows about the service and the app's own settings, for [buildDiagnostics]. */
+internal class DiagnosticsInput(
+    val running: Boolean,
+    val uid: Int,
+    @param:ShizukuSettings.StartMethod val method: Int,
+    val hidingActive: Boolean,
+    val batteryIgnored: Boolean,
+)
+
+private typealias DiagnosticsLine = Pair<Int, String>
+
+private fun Context.onOff(value: Boolean) = getString(if (value) R.string.on else R.string.off)
+
+private fun appLines(context: Context): List<DiagnosticsLine> =
+    listOf(
+        R.string.diagnostics_app to
+            "${context.getString(R.string.app_name)} ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})",
+        R.string.android to "${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})",
+        R.string.device to "${Build.MANUFACTURER} ${Build.MODEL}",
+    )
+
+private fun serviceLines(context: Context, input: DiagnosticsInput): List<DiagnosticsLine> {
+    val none = context.getString(R.string.status_value_none)
+    // Binder calls all of these, and a dead service throws rather than answering.
+    val apiVersion =
+        if (input.running) {
+            runCatching { "${Shizuku.requireServer().version}.${Shizuku.requireServer().patchVersion}" }
+                .getOrDefault("-")
+        } else {
+            "-"
+        }
+    val seContext =
+        if (input.running) runCatching { Shizuku.requireServer().seLinuxContext }.getOrNull() ?: "-" else "-"
+    // How it is running now, what the Start button would use next, and what it is running as:
+    // three different questions, which is why they are three lines. A server can be up over adb
+    // while the method set for the next start is wireless and the user it runs as is none of them.
+    val kind = StartConfigPolicy.serverKind(input.running)
+    val startedWith = kind.labelRes()?.let(context::getString) ?: none
+    val transport = if (kind == StartConfigPolicy.ServerKind.ADB) context.liveAdbTransports() else none
+    val uidText =
+        if (input.running && input.uid >= 0) {
+            input.uid.toString() + (uidName(context, input.uid)?.let { " $it" } ?: "")
+        } else {
+            none
+        }
+    return listOf(
+        R.string.service to context.getString(if (input.running) R.string.running else R.string.status_stopped_short),
+        R.string.diagnostics_server_uid to uidText,
+        R.string.diagnostics_server_api to apiVersion,
+        R.string.diagnostics_server_context to seContext,
+        R.string.diagnostics_started_with to startedWith,
+        R.string.transport to transport,
+        // Not the same line as "started with": this is what the Start button will use next,
+        // and it is the one that answers a report that arrives from a stopped service.
+        R.string.diagnostics_default to context.getString(startMethodLabelRes(input.method)),
+    )
+}
+
+private fun deviceLines(context: Context, input: DiagnosticsInput): List<DiagnosticsLine> {
     fun yesNo(granted: Boolean) =
         context.getString(if (granted) R.string.diagnostics_granted else R.string.diagnostics_missing)
 
@@ -79,109 +135,36 @@ internal fun buildDiagnostics(
     // "not granted" and has to read as one: on those Androids discovery is not gated.
     val networkPermission = localNetworkPermission()
     val localNetwork =
-        when {
-            networkPermission == null -> context.getString(R.string.diagnostics_not_required)
-            context.hasPermission(networkPermission) -> context.getString(R.string.diagnostics_granted)
-            else -> context.getString(R.string.diagnostics_missing)
+        if (networkPermission == null) {
+            context.getString(R.string.diagnostics_not_required)
+        } else {
+            yesNo(context.hasPermission(networkPermission))
         }
-
     val adbPort = EnvironmentUtils.getAdbTcpPort()
-
-    // Binder calls all of these, and a dead service throws rather than answering.
-    val apiVersion =
-        if (running) {
-            runCatching { "${Shizuku.requireServer().version}.${Shizuku.requireServer().patchVersion}" }
-                .getOrDefault("-")
-        } else {
-            "-"
-        }
-    val seContext =
-        if (running) {
-            runCatching { Shizuku.requireServer().seLinuxContext }.getOrDefault("-")
-        } else {
-            "-"
-        }
-    // How it is running now, what the Start button would use next, and what it is running as:
-    // three different questions, which is why they are three lines. A server can be up over adb
-    // while the method set for the next start is wireless and the user it runs as is none of them.
-    val kind = StartConfigPolicy.serverKind(running)
-    val startedWith = kind.labelRes()?.let(context::getString) ?: context.getString(R.string.status_value_none)
-    val transport =
-        if (kind == StartConfigPolicy.ServerKind.ADB) {
-            context.liveAdbTransports()
-        } else {
-            context.getString(R.string.status_value_none)
-        }
-    val uidText =
-        if (running && uid >= 0) {
-            uid.toString() + (uidName(context, uid)?.let { " $it" } ?: "")
-        } else {
-            context.getString(R.string.status_value_none)
-        }
-
-    return buildString {
-            appendLine(
-                "${context.getString(R.string.diagnostics_app)}: ${context.getString(R.string.app_name)} ${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})"
-            )
-            appendLine(
-                "${context.getString(R.string.diagnostics_android)}: ${Build.VERSION.RELEASE} (SDK ${Build.VERSION.SDK_INT})"
-            )
-            appendLine("${context.getString(R.string.diagnostics_device)}: ${Build.MANUFACTURER} ${Build.MODEL}")
-            appendLine(
-                "${context.getString(R.string.diagnostics_service)}: " +
-                    context.getString(if (running) R.string.status_running_short else R.string.status_stopped_short)
-            )
-            appendLine("${context.getString(R.string.diagnostics_server_uid)}: $uidText")
-            appendLine("${context.getString(R.string.diagnostics_server_api)}: $apiVersion")
-            appendLine("${context.getString(R.string.diagnostics_server_context)}: $seContext")
-            appendLine("${context.getString(R.string.diagnostics_started_with)}: $startedWith")
-            appendLine("${context.getString(R.string.home_status_transport_label)}: $transport")
-            // Not the same line as "started with": this is what the Start button will use next,
-            // and it is the one that answers a report that arrives from a stopped service.
-            appendLine(
-                "${context.getString(R.string.diagnostics_default)}: ${context.getString(startMethodLabelRes(method))}"
-            )
-            appendLine(
-                "${context.getString(R.string.diagnostics_write_secure)}: ${yesNo(context.hasWriteSecureSettings())}"
-            )
-            appendLine(
-                "${context.getString(R.string.diagnostics_wireless_debugging)}: " +
-                    onOff(EnvironmentUtils.isWirelessDebuggingEnabled())
-            )
-            appendLine(
-                "${context.getString(R.string.diagnostics_adb_port)}: " +
-                    if (adbPort > 0) adbPort.toString() else context.getString(R.string.diagnostics_closed)
-            )
-            appendLine(
-                "${context.getString(R.string.diagnostics_wifi)}: " +
-                    context.getString(
-                        if (EnvironmentUtils.isWifiConnected()) R.string.diagnostics_connected
-                        else R.string.diagnostics_not_connected
-                    )
-            )
-            appendLine(
-                "${context.getString(R.string.diagnostics_local_ip)}: " +
-                    (currentLocalIp(context) ?: context.getString(R.string.diagnostics_unavailable))
-            )
-            appendLine("${context.getString(R.string.diagnostics_local_network)}: $localNetwork")
-            appendLine(
-                "${context.getString(R.string.diagnostics_battery)}: " +
-                    context.getString(
-                        if (batteryIgnored) R.string.diagnostics_battery_unrestricted
-                        else R.string.diagnostics_battery_optimized
-                    )
-            )
-            appendLine("${context.getString(R.string.diagnostics_hiding)}: ${onOff(hidingActive)}")
-            // Whether the platform is allowed to reap the processes an app started. It belongs in
-            // this block because it is the one setting that decides whether a server started at boot
-            // survives, and a report that arrives without it cannot be read: "the server dies after a
-            // few seconds" is a different problem depending on this line.
-            appendLine(
-                "${context.getString(R.string.diagnostics_phantom)}: " +
-                    onOff(!PhantomProcessKiller.isMonitorDisabled(context))
-            )
-        }
-        .trim()
+    return listOf(
+        R.string.diagnostics_write_secure to yesNo(context.hasWriteSecureSettings()),
+        R.string.wireless_debugging to context.onOff(EnvironmentUtils.isWirelessDebuggingEnabled()),
+        R.string.tcp_port to if (adbPort > 0) adbPort.toString() else context.getString(R.string.diagnostics_closed),
+        R.string.diagnostics_wifi to
+            context.getString(
+                if (EnvironmentUtils.isWifiConnected()) R.string.diagnostics_connected
+                else R.string.diagnostics_not_connected
+            ),
+        R.string.diagnostics_local_ip to
+            (currentLocalIp(context) ?: context.getString(R.string.diagnostics_unavailable)),
+        R.string.diagnostics_local_network to localNetwork,
+        R.string.battery_optimization to
+            context.getString(
+                if (input.batteryIgnored) R.string.diagnostics_battery_unrestricted
+                else R.string.diagnostics_battery_optimized
+            ),
+        R.string.hiding to context.onOff(input.hidingActive),
+        // Whether the platform is allowed to reap the processes an app started. It belongs in
+        // this block because it is the one setting that decides whether a server started at boot
+        // survives, and a report that arrives without it cannot be read: "the server dies after a
+        // few seconds" is a different problem depending on this line.
+        R.string.diagnostics_phantom to context.onOff(!PhantomProcessKiller.isMonitorDisabled(context)),
+    )
 }
 
 /** Returns the device's current non-loopback IPv4 address (preferring the active network). */
@@ -212,8 +195,7 @@ private fun currentLocalIp(context: Context): String? {
 /**
  * What the uid is called, in brackets.
  *
- * Note that 2000 is shell, not adb: it is the shell user whichever wire the server came in on, and naming it after the
- * transport printed the same word twice on the status card that used to show this.
+ * Note that 2000 is shell, not adb: it is the shell user whichever wire the server came in on.
  */
 internal fun uidName(context: Context, uid: Int): String? {
     val name =

@@ -8,9 +8,6 @@ android {
     buildFeatures {
         buildConfig = true
     }
-    defaultConfig {
-        buildConfigField "String", "MANAGER_APPLICATION_ID", "\"${project(':manager').android.defaultConfig.applicationId}\""
-    }
 }
 
 dependencies {

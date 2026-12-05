@@ -11,12 +11,11 @@ import java.util.Set;
  * What the device still has for a UID, read from the two places that can be asked, or nothing at
  * all.
  *
- * The server used to take one call for an answer on its own, and that call has three outcomes
- * wearing one shape: the UID's packages, an empty list for a UID with nothing installed, and an
- * empty list for a call that never got through. The third was read as the first, so a package
- * manager that was not answering - at boot, or after a transaction failed - deleted the UID's
- * record, and the record is where its granted apps are kept. A device whose manager would not
- * answer came back with those apps revoked, and nothing anywhere said so.
+ * One call taken for an answer on its own has three outcomes wearing one shape: the UID's packages,
+ * an empty list for a UID with nothing installed, and an empty list for a call that never got
+ * through. Reading the third as the second would let a package manager that was not answering - at
+ * boot, or after a transaction failed - delete the UID's record, and the record is where its
+ * granted apps are kept: they would come back revoked, and nothing anywhere would say so.
  *
  * The two readings are therefore kept apart here, and the difference between "no packages" and "no
  * answer" is carried by null: a null lookup is a call that threw, and a null list is a list that

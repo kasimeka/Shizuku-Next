@@ -1,29 +1,27 @@
 package moe.shizuku.manager.app;
 
 import android.content.Context;
-import android.content.res.ColorStateList;
 import android.os.Build;
-import android.util.TypedValue;
-import android.view.View;
+import androidx.annotation.NonNull;
 import androidx.annotation.StyleRes;
-import androidx.core.graphics.ColorUtils;
-import com.google.android.material.snackbar.Snackbar;
 import moe.shizuku.manager.R;
 import moe.shizuku.manager.ShizukuSettings;
 import moe.shizuku.manager.utils.EnvironmentUtils;
 import rikka.core.util.ResourceUtils;
 
-public class ThemeHelper {
+public final class ThemeHelper {
 
     private static final String THEME_DEFAULT = "DEFAULT";
     private static final String THEME_BLACK = "BLACK";
     private static final String THEME_BLACK_BACKGROUND = "BLACK_BACKGROUND";
 
-    public static boolean isBlackNightTheme(Context context) {
+    private ThemeHelper() {}
+
+    private static boolean isBlackNightTheme() {
         return ShizukuSettings.getPreferences().getBoolean(ShizukuSettings.Keys.KEY_BLACK_NIGHT_THEME, EnvironmentUtils.isWatch());
     }
 
-    public static boolean isAmoledBackgroundOnly() {
+    private static boolean isAmoledBackgroundOnly() {
         return ShizukuSettings.getPreferences().getBoolean(
                 ShizukuSettings.Keys.KEY_AMOLED_BACKGROUND_ONLY, false);
     }
@@ -33,16 +31,18 @@ public class ThemeHelper {
                 && ShizukuSettings.getPreferences().getBoolean(ShizukuSettings.Keys.KEY_USE_SYSTEM_COLOR, true);
     }
 
-    public static String getTheme(Context context) {
-        if (isBlackNightTheme(context)
+    @NonNull
+    public static String getTheme(@NonNull Context context) {
+        if (isBlackNightTheme()
                 && ResourceUtils.isNightMode(context.getResources().getConfiguration()))
             return isAmoledBackgroundOnly() ? THEME_BLACK_BACKGROUND : THEME_BLACK;
 
-        return ShizukuSettings.getPreferences().getString(ShizukuSettings.Keys.KEY_LIGHT_THEME, THEME_DEFAULT);
+        String theme = ShizukuSettings.getPreferences().getString(ShizukuSettings.Keys.KEY_LIGHT_THEME, THEME_DEFAULT);
+        return theme != null ? theme : THEME_DEFAULT;
     }
 
     @StyleRes
-    public static int getThemeStyleRes(Context context) {
+    public static int getThemeStyleRes(@NonNull Context context) {
         switch (getTheme(context)) {
             case THEME_BLACK:
                 return R.style.ThemeOverlay_Black;
@@ -53,5 +53,4 @@ public class ThemeHelper {
                 return R.style.ThemeOverlay;
         }
     }
-
 }

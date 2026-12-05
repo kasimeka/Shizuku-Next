@@ -7,6 +7,7 @@ import android.util.Log
 import kotlin.concurrent.thread
 import moe.shizuku.manager.AppConstants
 import moe.shizuku.manager.manage.Hiding
+import moe.shizuku.manager.manage.HidingLists
 import moe.shizuku.manager.service.HidingWatchService
 
 /**
@@ -20,6 +21,7 @@ import moe.shizuku.manager.service.HidingWatchService
  */
 class HidingRestoreReceiver : BroadcastReceiver() {
 
+    @Suppress("TooGenericExceptionCaught") // Shell writes can fail any way; the receiver must still finish.
     override fun onReceive(context: Context, intent: Intent) {
         val app = context.applicationContext
         // A receiver is given seconds, and these are shell writes, which are blocking calls on
@@ -30,12 +32,12 @@ class HidingRestoreReceiver : BroadcastReceiver() {
             try {
                 when (intent.action) {
                     Hiding.ACTION_RESTORE_HIDING -> {
-                        Hiding.setPaused(true)
+                        HidingLists.setPaused(true)
                         Hiding.restoreAll()
                     }
 
                     Hiding.ACTION_RESUME_HIDING -> {
-                        Hiding.setPaused(false)
+                        HidingLists.setPaused(false)
                         Hiding.reconcile()
                     }
 
@@ -45,7 +47,7 @@ class HidingRestoreReceiver : BroadcastReceiver() {
                 // Either action leaves the rule in a state worth watching again, and the watch
                 // may have stood itself down while Shizuku was away.
                 HidingWatchService.refresh(app)
-            } catch (e: Throwable) {
+            } catch (e: Exception) {
                 Log.w(AppConstants.TAG, "the hiding notification action failed", e)
             } finally {
                 pending.finish()

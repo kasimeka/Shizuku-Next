@@ -5,7 +5,18 @@ import android.app.NotificationManager
 import android.content.Context
 import android.content.pm.ServiceInfo
 import android.os.Build
-import androidx.work.*
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
+import androidx.work.CoroutineWorker
+import androidx.work.ExistingWorkPolicy
+import androidx.work.ForegroundInfo
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
+import androidx.work.WorkInfo
+import androidx.work.WorkManager
+import androidx.work.WorkerParameters
+import androidx.work.workDataOf
 import java.util.concurrent.TimeUnit
 import moe.shizuku.manager.AppConstants
 import moe.shizuku.manager.ShizukuSettings
@@ -112,8 +123,7 @@ class AdbStartWorker(context: Context, params: WorkerParameters) : CoroutineWork
     /**
      * The type has to be handed over here, not only declared in the manifest: WorkManager passes on what this carries,
      * so the two argument form asks for a foreground service with no type at all, which Android 14 refuses outright and
-     * takes the process down with it. That combination is the locked-device start, and therefore every start a reboot
-     * makes, which is where the crashes came from: the manifest was right and the call was not.
+     * takes the process down with it - on the locked-device start, and therefore every start a reboot makes.
      */
     private fun buildForegroundInfo(): ForegroundInfo {
         val notification: Notification =
@@ -122,7 +132,7 @@ class AdbStartWorker(context: Context, params: WorkerParameters) : CoroutineWork
                 null,
                 requestedMethod,
             )
-        return if (Build.VERSION.SDK_INT >= 34) {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             ForegroundInfo(
                 ShizukuReceiverStarter.NOTIFICATION_ID,
                 notification,
@@ -134,7 +144,7 @@ class AdbStartWorker(context: Context, params: WorkerParameters) : CoroutineWork
     }
 
     companion object {
-        const val KEY_START_METHOD = "start_method"
+        private const val KEY_START_METHOD = "start_method"
 
         /**
          * The unique name the queued start goes under. Named once because three places cancel it: a stop, the
@@ -149,12 +159,7 @@ class AdbStartWorker(context: Context, params: WorkerParameters) : CoroutineWork
          * before the first unlock and never had one set up. The caller has to say the start failed rather than let it
          * look as if it is under way.
          */
-        fun enqueue(
-            context: Context,
-            startMethod: Int = ShizukuSettings.StartMethod.WIRELESS,
-            immediate: Boolean = false,
-        ): Boolean {
-            val usbMethod = startMethod == ShizukuSettings.StartMethod.USB
+        fun enqueue(context: Context, startMethod: Int, immediate: Boolean): Boolean {
             val cb = Constraints.Builder()
             // Waiting for a network is only worth it when the start has no other way to
             // reach the port: a wireless start needs one to find the TLS port over mDNS,
@@ -214,7 +219,6 @@ class AdbStartWorker(context: Context, params: WorkerParameters) : CoroutineWork
                 }
         }
 
-        const val CHANNEL_ID = AdbStartRun.CHANNEL_ID
         const val NOTIFICATION_ID = AdbStartRun.NOTIFICATION_ID
     }
 }

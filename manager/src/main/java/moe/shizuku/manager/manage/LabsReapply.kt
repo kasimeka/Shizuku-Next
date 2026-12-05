@@ -18,9 +18,8 @@ import moe.shizuku.manager.utils.Diag
  *
  * Run when a server comes up rather than at boot, because the commands need the shell and there is none until Shizuku
  * is running. Nothing decides in advance whether this is needed: the platform is asked what it still has, so a reboot,
- * a soft reboot and a state somebody else changed mid-session are all one case. An earlier version of this compared the
- * device's uptime against the last time it had run, which a soft reboot does not change - the check was there and the
- * state was gone.
+ * a soft reboot and a state somebody else changed mid-session are all one case. Uptime is no guide: a soft reboot does
+ * not reset it, and the state is gone all the same.
  *
  * Only the lists that are this app's are here. Autostart is an app op, which the platform keeps across a reboot and
  * reports back, so there is nothing to put back; and the hiding lists are applied while a listed app is in front by
@@ -38,11 +37,11 @@ object LabsReapply {
      */
     fun putBack() {
         val context = ShizukuApplication.appContext
-        if (PackageTools.readFirewallBlocked(context).isEmpty()) return
+        if (FirewallList.readFirewallBlocked().isEmpty()) return
 
         scope.launch {
             val restored =
-                runCatching { PackageTools.reapplyNetworkBlocked(context) }
+                runCatching { AppFirewall.reapplyNetworkBlocked(context) }
                     .onFailure { Diag.warn(AppConstants.TAG, "Could not put the firewall list back", it) }
                     .getOrDefault(0)
             Diag.info(AppConstants.TAG, "Firewall: $restored of the blocked apps had to be put back")

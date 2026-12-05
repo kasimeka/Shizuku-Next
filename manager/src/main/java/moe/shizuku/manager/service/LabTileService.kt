@@ -1,5 +1,6 @@
 package moe.shizuku.manager.service
 
+import android.annotation.SuppressLint
 import android.app.KeyguardManager
 import android.app.PendingIntent
 import android.content.Context
@@ -93,15 +94,10 @@ abstract class LabTileService(private val switch: LabSwitch) : TileService() {
      * for the first moment, and the server hands one over as soon as it sees the process. Saying Unavailable during
      * that window would be true for a second and wrong for the rest of the day.
      */
-    private fun readState(): Boolean? {
-        repeat(3) { attempt ->
-            switch.isOn()?.let {
-                return it
-            }
-            if (attempt < 2) Thread.sleep(500)
+    private fun readState(): Boolean? =
+        (1..READ_ATTEMPTS).firstNotNullOfOrNull { attempt ->
+            switch.isOn().also { if (it == null && attempt < READ_ATTEMPTS) Thread.sleep(READ_RETRY_MS) }
         }
-        return null
-    }
 
     /** Draws the tile for [on], on the main thread, which is the only one allowed to. */
     private suspend fun show(on: Boolean?) {
@@ -119,14 +115,13 @@ abstract class LabTileService(private val switch: LabSwitch) : TileService() {
             // The very icon the Labs screen draws, rasterized at the size a tile wants.
             val size = (24 * resources.displayMetrics.density).toInt().coerceAtLeast(1)
             tile.icon = Icon.createWithBitmap(SwitchIcon.bitmap(switch.image, size))
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                tile.subtitle = getString(look.label)
-            }
+            tile.subtitle = getString(look.label)
             tile.updateTile()
         }
     }
 
     /** Opens the manager, collapsing the shade the way a tile click is allowed to. */
+    @SuppressLint("StartActivityAndCollapseDeprecated") // The Intent form only runs where it is the only one.
     private fun openApp() {
         val intent = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
@@ -142,6 +137,11 @@ abstract class LabTileService(private val switch: LabSwitch) : TileService() {
         } else {
             @Suppress("DEPRECATION") startActivityAndCollapse(intent)
         }
+    }
+
+    private companion object {
+        const val READ_ATTEMPTS = 3
+        const val READ_RETRY_MS = 500L
     }
 }
 

@@ -48,11 +48,6 @@ object WatchdogGuard {
         return at != 0L && SystemClock.elapsedRealtime() <= at
     }
 
-    /** Forgets the mark, used when the server is confirmed running again. */
-    fun clear() {
-        deadline.set(0L)
-    }
-
     /**
      * The device is restarting or turning off. The server goes down with it, which from the watchdog's side looks
      * exactly like a crash; nothing that happens after this point in the process is one.

@@ -79,7 +79,8 @@ fun restoreDeveloperOptions(context: Context): Boolean = context.writeGlobalSett
  */
 fun Context.isDeveloperOptionsEnabled(): Boolean =
     !ShizukuSettings.getAdbWithoutDeveloperOptions() &&
-        (Settings.Global.getInt(contentResolver, DEVELOPMENT_SETTINGS_ENABLED, 1) != 0 || Build.VERSION.SDK_INT >= 37)
+        (Settings.Global.getInt(contentResolver, DEVELOPMENT_SETTINGS_ENABLED, 1) != 0 ||
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN)
 
 /**
  * Re-applies the setting after a reboot, when the system has cleared the ADB toggles but left Developer options off.

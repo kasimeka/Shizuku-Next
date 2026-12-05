@@ -1,14 +1,11 @@
 package moe.shizuku.manager.utils
 
 import android.content.pm.PackageInfo
-import android.content.pm.PackageManager
-import android.os.RemoteException
 import rikka.hidden.compat.PackageManagerApis
 import rikka.hidden.compat.PermissionManagerApis
 import rikka.hidden.compat.UserManagerApis
 import rikka.hidden.compat.util.SystemServiceBinder
 import rikka.shizuku.ShizukuBinderWrapper
-import rikka.shizuku.server.util.InstalledPackagesCompat
 
 object ShizukuSystemApis {
 
@@ -20,28 +17,21 @@ object ShizukuSystemApis {
 
     private val users = arrayListOf<UserInfoCompat>()
 
-    private fun getUsers(): List<UserInfoCompat> {
-        return if (!ShizukuStateMachine.isRunning()) {
-            arrayListOf(UserInfoCompat(UserHandleCompat.myUserId(), "Owner"))
-        } else
-            try {
-                val list = UserManagerApis.getUsers(true, true, true)
-                val users: MutableList<UserInfoCompat> = ArrayList<UserInfoCompat>()
-                for (ui in list) {
-                    users.add(UserInfoCompat(ui.id, ui.name))
-                }
-                return users
-            } catch (tr: Throwable) {
-                arrayListOf(UserInfoCompat(UserHandleCompat.myUserId(), "Owner"))
-            }
+    // A hidden API behind a binder can fail in any way; the current user alone is the answer then.
+    @Suppress("TooGenericExceptionCaught", "SwallowedException")
+    private fun readUsers(): List<UserInfoCompat> {
+        val currentUserOnly = listOf(UserInfoCompat(UserHandleCompat.myUserId(), "Owner"))
+        if (!ShizukuStateMachine.isRunning()) return currentUserOnly
+        return try {
+            UserManagerApis.getUsers(true, true, true).map { UserInfoCompat(it.id, it.name) }
+        } catch (e: Exception) {
+            currentUserOnly
+        }
     }
 
-    fun getUsers(useCache: Boolean = true): List<UserInfoCompat> {
+    fun getUsers(): List<UserInfoCompat> {
         synchronized(users) {
-            if (!useCache || users.isEmpty()) {
-                users.clear()
-                users.addAll(getUsers())
-            }
+            if (users.isEmpty()) users.addAll(readUsers())
             return users
         }
     }
@@ -74,10 +64,9 @@ object ShizukuSystemApis {
     /**
      * Every installed package, as the shell sees it.
      *
-     * Deliberately not [getInstalledPackages] above, which is a different thing wearing a similar name: that one goes
-     * through `InstalledPackagesCompat`, whose first act is to try the *caller's* package manager. Inside the server
-     * that is the system's, and privileged; inside this app it is the app's own, and filtered - which is how a list of
-     * what is installed came back missing 39 user apps while being able to explain none of them.
+     * Not through `InstalledPackagesCompat`, whose first act is to try the *caller's* package manager: inside the
+     * server that is the system's, and privileged; inside this app it is the app's own, and filtered, so the list would
+     * come back missing user apps.
      *
      * `PackageManagerApis` always goes through the service this object wrapped in `init`, so the answer is the shell's
      * whichever process is asking.
@@ -126,24 +115,12 @@ object ShizukuSystemApis {
     }
 
     fun grantRuntimePermission(packageName: String, permissionName: String, userId: Int) {
-        if (!ShizukuStateMachine.isRunning()) {
-            return
-        }
-        try {
-            PermissionManagerApis.grantRuntimePermission(packageName, permissionName, userId)
-        } catch (tr: RemoteException) {
-            throw RuntimeException(tr.message, tr)
-        }
+        if (!ShizukuStateMachine.isRunning()) return
+        PermissionManagerApis.grantRuntimePermission(packageName, permissionName, userId)
     }
 
     fun revokeRuntimePermission(packageName: String, permissionName: String, userId: Int) {
-        if (!ShizukuStateMachine.isRunning()) {
-            return
-        }
-        try {
-            PermissionManagerApis.revokeRuntimePermission(packageName, permissionName, userId)
-        } catch (tr: RemoteException) {
-            throw RuntimeException(tr.message, tr)
-        }
+        if (!ShizukuStateMachine.isRunning()) return
+        PermissionManagerApis.revokeRuntimePermission(packageName, permissionName, userId)
     }
 }

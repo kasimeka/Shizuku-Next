@@ -1,6 +1,6 @@
 package rikka.shizuku.server;
 
-import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 
 import com.google.gson.annotations.SerializedName;
 
@@ -17,6 +17,8 @@ public class ShizukuConfig {
     @SerializedName("version")
     public int version = LATEST_VERSION;
 
+    /** Null only as Gson reads a file without it; [ShizukuConfigManager] fills it in on load. */
+    @Nullable
     @SerializedName("packages")
     public List<PackageEntry> packages = new ArrayList<>();
 
@@ -28,6 +30,8 @@ public class ShizukuConfig {
         @SerializedName("flags")
         public int flags;
 
+        /** Null only as Gson reads an entry without it; [ShizukuConfigManager] fills it in on load. */
+        @Nullable
         @SerializedName("packages")
         public List<String> packages;
 
@@ -40,13 +44,5 @@ public class ShizukuConfig {
         public boolean isAllowed() {
             return PermissionFlags.grantOf(flags) == Grant.Allowed;
         }
-    }
-
-    public ShizukuConfig() {
-    }
-
-    public ShizukuConfig(@NonNull List<PackageEntry> packages) {
-        this.version = LATEST_VERSION;
-        this.packages = packages;
     }
 }

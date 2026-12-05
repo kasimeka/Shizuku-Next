@@ -66,8 +66,12 @@
          Loopback start method is chosen. Normal permission, granted at
          install. -->
     <uses-permission android:name="android.permission.CHANGE_WIFI_STATE" />
-    <!-- Whether the Wi-Fi client is on, which the forced start asks before and after its
+    <!-- Whether the Wi-Fi client is on, which the Loopback start asks before and after its
          hotspot. Normal permission, granted at install. -->
+    <!-- TVs on Ethernet only can install it too. -->
+    <uses-feature
+        android:name="android.hardware.wifi"
+        android:required="false" />
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
@@ -76,6 +80,8 @@
          committed with USER_ACTION_NOT_REQUIRED installs without a dialog. Everything the platform
          still wants confirmed comes back as PENDING_USER_ACTION and is shown. -->
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
+    <!-- Normal permission (Android 14+) that setRequestUpdateOwnership needs to claim an install. -->
+    <uses-permission android:name="android.permission.ENFORCE_UPDATE_OWNERSHIP" />
 
     <uses-permission
         android:name="android.permission.WRITE_SECURE_SETTINGS"
@@ -92,7 +98,7 @@
         android:name="moe.shizuku.manager.permission-group.API"
         android:description="@string/permission_group_description"
         android:icon="@drawable/ic_system_icon"
-        android:label="@string/permission_group_label" />
+        android:label="@string/shizuku" />
 
     <permission
         android:name="moe.shizuku.manager.permission.MANAGER"
@@ -129,6 +135,7 @@
     <permission
         android:name="${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
         android:protectionLevel="signature"
+        tools:ignore="PermissionNamingConvention"
         tools:node="remove" />
     <uses-permission
         android:name="${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"
@@ -158,7 +165,6 @@
     <application
         android:name=".ShizukuApplication"
         android:allowBackup="true"
-        android:autoRevokePermissions="allowed"
         android:banner="@drawable/ic_launcher"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:directBootAware="true"
@@ -398,7 +404,7 @@
             android:name=".service.FirewallTileService"
             android:enabled="true"
             android:exported="true"
-            android:label="@string/firewall_tile_label"
+            android:label="@string/firewall"
             android:icon="@drawable/ic_tile_firewall"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
@@ -422,7 +428,7 @@
             android:name=".service.DeveloperOptionsTileService"
             android:enabled="true"
             android:exported="true"
-            android:label="@string/lab_switch_developer_options"
+            android:label="@string/developer_options"
             android:icon="@drawable/ic_tile_developer_options"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
@@ -434,7 +440,7 @@
             android:name=".service.UsbDebuggingTileService"
             android:enabled="true"
             android:exported="true"
-            android:label="@string/lab_switch_usb_debugging"
+            android:label="@string/usb_debugging"
             android:icon="@drawable/ic_tile_usb_debugging"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
@@ -446,7 +452,7 @@
             android:name=".service.WirelessDebuggingTileService"
             android:enabled="true"
             android:exported="true"
-            android:label="@string/lab_switch_wireless_debugging"
+            android:label="@string/wireless_debugging"
             android:icon="@drawable/ic_tile_wireless_debugging"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
@@ -458,7 +464,7 @@
             android:name=".service.HidingTileService"
             android:enabled="true"
             android:exported="true"
-            android:label="@string/lab_switch_hiding"
+            android:label="@string/hiding"
             android:icon="@drawable/ic_tile_hiding"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
@@ -470,7 +476,7 @@
             android:name=".service.HideDeveloperOptionsTileService"
             android:enabled="true"
             android:exported="true"
-            android:label="@string/lab_switch_hide_developer_options"
+            android:label="@string/hide_developer_options"
             android:icon="@drawable/ic_tile_hide_developer_options"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
@@ -482,7 +488,7 @@
             android:name=".service.HideUsbTileService"
             android:enabled="true"
             android:exported="true"
-            android:label="@string/lab_switch_hide_usb_debugging"
+            android:label="@string/hide_usb_debugging"
             android:icon="@drawable/ic_tile_hide_usb_debugging"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
@@ -494,7 +500,7 @@
             android:name=".service.HideWirelessTileService"
             android:enabled="true"
             android:exported="true"
-            android:label="@string/lab_switch_hide_wireless_debugging"
+            android:label="@string/hide_wireless_debugging"
             android:icon="@drawable/ic_tile_hide_wireless_debugging"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
@@ -506,7 +512,7 @@
             android:name=".service.HideAccessibilityTileService"
             android:enabled="true"
             android:exported="true"
-            android:label="@string/hiding_signal_accessibility"
+            android:label="@string/accessibility_services"
             android:icon="@drawable/ic_tile_hide_accessibility"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
@@ -554,7 +560,7 @@
             android:name=".service.WatchdogTileService"
             android:enabled="true"
             android:exported="true"
-            android:label="@string/lab_switch_watchdog"
+            android:label="@string/watchdog"
             android:icon="@drawable/ic_tile_watchdog"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
@@ -583,7 +589,7 @@
             android:name=".widget.FirewallWidgetProvider"
             android:enabled="true"
             android:exported="false"
-            android:label="@string/firewall_tile_label">
+            android:label="@string/firewall">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="moe.shizuku.manager.action.LAB_SWITCH_CHANGED" />
@@ -613,7 +619,7 @@
             android:name=".widget.DeveloperOptionsWidgetProvider"
             android:enabled="true"
             android:exported="false"
-            android:label="@string/lab_switch_developer_options">
+            android:label="@string/developer_options">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="moe.shizuku.manager.action.LAB_SWITCH_CHANGED" />
@@ -628,7 +634,7 @@
             android:name=".widget.UsbDebuggingWidgetProvider"
             android:enabled="true"
             android:exported="false"
-            android:label="@string/lab_switch_usb_debugging">
+            android:label="@string/usb_debugging">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="moe.shizuku.manager.action.LAB_SWITCH_CHANGED" />
@@ -643,7 +649,7 @@
             android:name=".widget.WirelessDebuggingWidgetProvider"
             android:enabled="true"
             android:exported="false"
-            android:label="@string/lab_switch_wireless_debugging">
+            android:label="@string/wireless_debugging">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="moe.shizuku.manager.action.LAB_SWITCH_CHANGED" />
@@ -658,7 +664,7 @@
             android:name=".widget.HidingWidgetProvider"
             android:enabled="true"
             android:exported="false"
-            android:label="@string/lab_switch_hiding">
+            android:label="@string/hiding">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="moe.shizuku.manager.action.LAB_SWITCH_CHANGED" />
@@ -673,7 +679,7 @@
             android:name=".widget.HideDeveloperOptionsWidgetProvider"
             android:enabled="true"
             android:exported="false"
-            android:label="@string/hiding_signal_developer_options">
+            android:label="@string/developer_options">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="moe.shizuku.manager.action.LAB_SWITCH_CHANGED" />
@@ -688,7 +694,7 @@
             android:name=".widget.HideUsbWidgetProvider"
             android:enabled="true"
             android:exported="false"
-            android:label="@string/hiding_signal_usb_debugging">
+            android:label="@string/usb_debugging">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="moe.shizuku.manager.action.LAB_SWITCH_CHANGED" />
@@ -703,7 +709,7 @@
             android:name=".widget.HideWirelessWidgetProvider"
             android:enabled="true"
             android:exported="false"
-            android:label="@string/hiding_signal_wireless_debugging">
+            android:label="@string/wireless_debugging">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="moe.shizuku.manager.action.LAB_SWITCH_CHANGED" />
@@ -718,7 +724,7 @@
             android:name=".widget.HideAccessibilityWidgetProvider"
             android:enabled="true"
             android:exported="false"
-            android:label="@string/hiding_signal_accessibility">
+            android:label="@string/accessibility_services">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="moe.shizuku.manager.action.LAB_SWITCH_CHANGED" />
@@ -778,7 +784,7 @@
             android:name=".widget.WatchdogWidgetProvider"
             android:enabled="true"
             android:exported="false"
-            android:label="@string/lab_switch_watchdog">
+            android:label="@string/watchdog">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
                 <action android:name="moe.shizuku.manager.action.LAB_SWITCH_CHANGED" />
@@ -818,28 +824,34 @@
             </intent-filter>
         </receiver>
 
+        <!-- Automation apps send this; the receiver checks the auth token extra itself. -->
         <receiver
             android:name=".receiver.ManualStartReceiver"
             android:enabled="true"
-            android:exported="true">
+            android:exported="true"
+            tools:ignore="ExportedReceiver">
             <intent-filter>
                 <action android:name="${applicationId}.START" />
             </intent-filter>
         </receiver>
 
+        <!-- Automation apps send this; the receiver checks the auth token extra itself. -->
         <receiver
             android:name=".receiver.ManualStopReceiver"
             android:enabled="true"
-            android:exported="true">
+            android:exported="true"
+            tools:ignore="ExportedReceiver">
             <intent-filter>
                 <action android:name="${applicationId}.STOP" />
             </intent-filter>
         </receiver>
 
+        <!-- Automation apps send this; the receiver checks the auth token extra itself. -->
         <receiver
             android:name=".receiver.WatchdogToggleReceiver"
             android:enabled="true"
-            android:exported="true">
+            android:exported="true"
+            tools:ignore="ExportedReceiver">
             <intent-filter>
                 <action android:name="${applicationId}.WATCHDOG_TOGGLE" />
                 <action android:name="${applicationId}.WATCHDOG_ON" />
@@ -847,10 +859,12 @@
             </intent-filter>
         </receiver>
 
+        <!-- Automation apps ask this; it only answers whether the watchdog is on. -->
         <receiver
             android:name=".receiver.WatchdogStatusReceiver"
             android:enabled="true"
-            android:exported="true">
+            android:exported="true"
+            tools:ignore="ExportedReceiver">
             <intent-filter>
                 <action android:name="${applicationId}.WATCHDOG_STATUS" />
             </intent-filter>

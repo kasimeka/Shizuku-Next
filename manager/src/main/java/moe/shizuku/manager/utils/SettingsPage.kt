@@ -4,7 +4,6 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.os.Build
 import android.provider.Settings
 import android.service.quicksettings.TileService
 import android.util.Log
@@ -24,10 +23,6 @@ sealed class SettingsPage(
 
         object WirelessDebugging : Developer() {
             override fun buildIntent(context: Context): Intent {
-                if (Build.BRAND in setOf("xiaomi", "redmi", "poco")) {
-                    HighlightWirelessDebugging.buildIntent(context)
-                }
-
                 return Intent(TileService.ACTION_QS_TILE_PREFERENCES).apply {
                     val packageName = "com.android.settings"
                     setPackage(packageName)

@@ -4,8 +4,8 @@ import moe.shizuku.manager.start.StartConfigPolicy.ServerKind
 
 /**
  * The phone's ADB world as one value: the switches and facts the platform decides adbd's life from, and the server that
- * lives in adbd's tree. Whether adbd runs and whether the TCP port listens are derived, so the model cannot disagree with
- * itself.
+ * lives in adbd's tree. Whether adbd runs and whether the TCP port listens are derived, so the model cannot disagree
+ * with itself.
  *
  * The rules are Android's (AdbService and AdbDebuggingManager) as measured on the reference phone:
  * - adbd runs while USB debugging is on or the wireless debugging setting reads 1: on secure builds AdbService starts
@@ -47,7 +47,6 @@ data class AdbEnvironment(
         data class UsbDebugging(val on: Boolean) : Event
 
         data class WirelessDebugging(val on: Boolean) : Event
-
     }
 
     val adbdRuns: Boolean

@@ -1,13 +1,13 @@
 package moe.shizuku.manager.utils
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import android.os.PowerManager
 import android.provider.Settings
 import android.util.Log
 import android.widget.Toast
-import androidx.activity.result.ActivityResultLauncher
+import androidx.core.net.toUri
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -45,27 +45,21 @@ object SettingsHelper {
         return pm.isIgnoringBatteryOptimizations(context.packageName)
     }
 
-    fun requestIgnoreBatteryOptimizations(context: Context, launcher: ActivityResultLauncher<Intent>? = null) {
+    // Distributed outside Google Play, and keeping the watchdog alive in the background is the feature asked for.
+    @SuppressLint("BatteryLife")
+    private fun requestIgnoreBatteryOptimizations(context: Context) {
         val intent =
             Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-                setData(Uri.parse("package:" + context.packageName))
+                data = "package:${context.packageName}".toUri()
             }
-        if (launcher != null) {
-            launcher.launch(intent)
-        } else {
-            context.startActivity(intent)
-        }
+        context.startActivity(intent)
     }
 
     /**
      * Whitelists this app for battery optimization directly through Shizuku rather than only opening the system dialog.
      * Falls back to the dialog when Shizuku is not running or every command fails.
      */
-    fun requestIgnoreBatteryOptimizationsPrivileged(
-        context: Context,
-        launcher: ActivityResultLauncher<Intent>? = null,
-        onComplete: ((Boolean) -> Unit)? = null,
-    ) {
+    fun requestIgnoreBatteryOptimizationsPrivileged(context: Context, onComplete: ((Boolean) -> Unit)? = null) {
         val pkg = context.packageName
         val cmds =
             listOf(
@@ -78,28 +72,22 @@ object SettingsHelper {
             )
 
         CoroutineScope(Dispatchers.IO).launch {
-            var success = false
-
-            if (Shizuku.pingBinder()) {
-                try {
-                    cmds.forEach { Shizuku.newProcess(listOf("sh", "-c", it)).waitFor() }
-                    success = isIgnoringBatteryOptimizations(context)
-                } catch (e: Throwable) {
-                    Log.w(TAG, "Privileged battery whitelist via Shizuku failed", e)
-                }
-            }
+            val success = Shizuku.pingBinder() && whitelistThroughShizuku(context, cmds)
 
             withContext(Dispatchers.Main) {
-                when {
-                    success -> onComplete?.invoke(true)
-                    // Let the provided launcher deliver the dialog result.
-                    launcher != null -> requestIgnoreBatteryOptimizations(context, launcher)
-                    else -> {
-                        requestIgnoreBatteryOptimizations(context)
-                        onComplete?.invoke(false)
-                    }
-                }
+                if (!success) requestIgnoreBatteryOptimizations(context)
+                onComplete?.invoke(success)
             }
         }
     }
+
+    @Suppress("TooGenericExceptionCaught") // A binder call rethrows whatever the server threw.
+    private fun whitelistThroughShizuku(context: Context, cmds: List<String>): Boolean =
+        try {
+            cmds.forEach { Shizuku.newProcess(listOf("sh", "-c", it)).waitFor() }
+            isIgnoringBatteryOptimizations(context)
+        } catch (e: Exception) {
+            Log.w(TAG, "Privileged battery whitelist via Shizuku failed", e)
+            false
+        }
 }

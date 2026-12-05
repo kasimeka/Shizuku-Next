@@ -2,7 +2,6 @@ package moe.shizuku.manager.adb
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Intent
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
@@ -11,6 +10,7 @@ import android.widget.Toast
 import java.net.ConnectException
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
+import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
@@ -86,6 +86,10 @@ class AdbPairingAccessibilityService : AccessibilityService() {
     private val isWatch
         get() = EnvironmentUtils.isWatch()
 
+    /** A pairing is under way or done: the dialog has nothing more to give. */
+    private val dialogHandled
+        get() = pairing || paired
+
     /**
      * Called when Android binds the service.
      *
@@ -140,7 +144,7 @@ class AdbPairingAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
-        if (pairing || paired || event == null) return
+        if (dialogHandled || event == null) return
 
         // The pairing dialog is always hosted by the settings app. Ignore every other
         // window rather than reading content we have no reason to look at.
@@ -162,24 +166,23 @@ class AdbPairingAccessibilityService : AccessibilityService() {
         readAgain.run()
     }
 
-    private val readAgain =
-        object : Runnable {
-            override fun run() {
-                if (pairing || paired) return
+    private val readAgain = Runnable { readStep() }
 
-                val dialog = readPairingDialog()
-                if (dialog != null) {
-                    val signature = listOfNotNull(dialog.code, dialog.host, dialog.port?.toString()).joinToString(":")
-                    if (signature != lastAttempt) {
-                        lastAttempt = signature
-                        pair(dialog)
-                    }
-                    return
-                }
+    private fun readStep() {
+        if (dialogHandled) return
 
-                if (readsLeft-- > 0) handler.postDelayed(this, READ_INTERVAL_MS)
+        val dialog = readPairingDialog()
+        if (dialog != null) {
+            val signature = listOfNotNull(dialog.code, dialog.host, dialog.port?.toString()).joinToString(":")
+            if (signature != lastAttempt) {
+                lastAttempt = signature
+                pair(dialog)
             }
+            return
         }
+
+        if (readsLeft-- > 0) handler.postDelayed(readAgain, READ_INTERVAL_MS)
+    }
 
     /**
      * Walks the two taps between Developer options and the pairing dialog.
@@ -188,65 +191,63 @@ class AdbPairingAccessibilityService : AccessibilityService() {
      * whose text is one of the two it knows, and stops after the pairing row: from there the dialog reader above takes
      * over.
      */
-    private val driveAgain =
-        object : Runnable {
-            override fun run() {
-                if (isTelevision || pairing || paired || driveDone) return
+    private val driveAgain = Runnable { driveStep() }
 
-                // If the dialog is already up, there is nothing to open.
-                if (readPairingDialog() != null) {
-                    driveDone = true
-                    return
-                }
+    private fun driveStep() {
+        if (isTelevision || dialogHandled || driveDone) return
 
-                val root = settingsRoot()
-                if (root != null) {
-                    val pairRow =
-                        if (isWatch) {
-                            findText(root, PAIR_CODE_TEXTS)
-                        } else {
-                            findText(root, PAIR_CODE_TEXT)
-                        }
-                    if (pairRow != null) {
-                        if (clickRow(pairRow, PAIR_CODE_TARGET)) {
-                            driveDone = true
-                            return
-                        }
-                    } else if (
-                        isWatch &&
-                            (wirelessOpened ||
-                                findTextAnywhere(root, PAIR_CODE_TEXTS) != null ||
-                                findTextAnywhere(root, PAIRED_DEVICES_TEXT) != null)
-                    ) {
-                        // The Wireless debugging page, where the pair row sits below the fold on a
-                        // watch. Its own title says "Wireless debugging" too, so it must not be
-                        // clicked again: that is the switch row, not a way into the page.
-                        scrollForward(root)
-                    } else {
-                        // Developer options. The title's clickable parent is the left side of
-                        // the row; the switch beside it is a sibling, so this opens the screen
-                        // rather than toggling wireless debugging.
-                        val wirelessRow = findText(root, WIRELESS_TEXT)
-                        if (wirelessRow != null) {
-                            if (clickRow(wirelessRow, WIRELESS_TARGET)) wirelessOpened = true
-                        } else if (isWatch) {
-                            // Wear OS puts Wireless debugging under the fold of a short watch list.
-                            scrollForward(root)
-                        }
-                    }
-                }
+        // If the dialog is already up, there is nothing to open.
+        if (readPairingDialog() != null || settingsRoot()?.let { tapTowardDialog(it) } == true) {
+            driveDone = true
+            return
+        }
 
-                if (++driveAttempts < DRIVE_ATTEMPTS) {
-                    handler.postDelayed(this, DRIVE_INTERVAL_MS)
-                } else {
-                    // Said once, at the end: the pairing screen was open for long enough to be
-                    // walked, yet neither row was there. Without this line a report of "nothing
-                    // happened" cannot tell a phone whose Settings calls the rows something else
-                    // from one where the service never saw Settings at all.
-                    Diag.warn(TAG, "No pairing row found in Settings after $DRIVE_ATTEMPTS attempts")
-                }
+        if (++driveAttempts < DRIVE_ATTEMPTS) {
+            handler.postDelayed(driveAgain, DRIVE_INTERVAL_MS)
+        } else {
+            // Said once, at the end: the pairing screen was open for long enough to be
+            // walked, yet neither row was there. Without this line a report of "nothing
+            // happened" cannot tell a phone whose Settings calls the rows something else
+            // from one where the service never saw Settings at all.
+            Diag.warn(TAG, "No pairing row found in Settings after $DRIVE_ATTEMPTS attempts")
+        }
+    }
+
+    /** Takes one tap or scroll toward the pairing dialog; true once the pairing row was clicked. */
+    private fun tapTowardDialog(root: AccessibilityNodeInfo): Boolean {
+        val pairRow = findText(root, if (isWatch) PAIR_CODE_TEXTS else setOf(PAIR_CODE_TEXT))
+        return when {
+            pairRow != null -> clickRow(pairRow, PAIR_CODE_TARGET)
+            isWatch && onWirelessDebuggingPage(root) -> {
+                // The Wireless debugging page, where the pair row sits below the fold on a
+                // watch. Its own title says "Wireless debugging" too, so it must not be
+                // clicked again: that is the switch row, not a way into the page.
+                scrollForward(root)
+                false
+            }
+            else -> {
+                openWirelessDebugging(root)
+                false
             }
         }
+    }
+
+    private fun onWirelessDebuggingPage(root: AccessibilityNodeInfo): Boolean =
+        wirelessOpened || findTextAnywhere(root, PAIR_CODE_TEXTS + PAIRED_DEVICES_TEXT) != null
+
+    /**
+     * Developer options. The title's clickable parent is the left side of the row; the switch beside it is a sibling,
+     * so this opens the screen rather than toggling wireless debugging.
+     */
+    private fun openWirelessDebugging(root: AccessibilityNodeInfo) {
+        val wirelessRow = findText(root, setOf(WIRELESS_TEXT))
+        if (wirelessRow != null) {
+            if (clickRow(wirelessRow, WIRELESS_TARGET)) wirelessOpened = true
+        } else if (isWatch) {
+            // Wear OS puts Wireless debugging under the fold of a short watch list.
+            scrollForward(root)
+        }
+    }
 
     private fun settingsRoot(): AccessibilityNodeInfo? {
         val openWindows = runCatching { windows }.getOrNull().orEmpty()
@@ -256,9 +257,6 @@ class AdbPairingAccessibilityService : AccessibilityService() {
         }
         return null
     }
-
-    private fun findText(node: AccessibilityNodeInfo, text: String): AccessibilityNodeInfo? =
-        findText(node, setOf(text))
 
     private fun findText(
         node: AccessibilityNodeInfo,
@@ -275,9 +273,6 @@ class AdbPairingAccessibilityService : AccessibilityService() {
     }
 
     /** The same walk, for deciding which Settings page is open rather than what to tap. */
-    private fun findTextAnywhere(node: AccessibilityNodeInfo, text: String): AccessibilityNodeInfo? =
-        findTextAnywhere(node, setOf(text))
-
     private fun findTextAnywhere(
         node: AccessibilityNodeInfo,
         texts: Set<String>,
@@ -319,23 +314,20 @@ class AdbPairingAccessibilityService : AccessibilityService() {
 
     private fun clickRow(node: AccessibilityNodeInfo, target: String): Boolean {
         val now = System.currentTimeMillis()
-        if (target == lastDriveTarget && now - lastDriveAt < CLICK_DEBOUNCE_MS) return false
-
-        var clickable: AccessibilityNodeInfo? = node
-        while (clickable != null && !clickable.isClickable) {
-            clickable = clickable.parent
-        }
+        val debounced = target == lastDriveTarget && now - lastDriveAt < CLICK_DEBOUNCE_MS
         val clicked =
-            runCatching {
-                    clickable?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
-                }
-                .getOrDefault(false)
+            !debounced &&
+                runCatching {
+                        generateSequence(node) { it.parent }
+                            .firstOrNull { it.isClickable }
+                            ?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+                    }
+                    .getOrDefault(false)
         if (clicked) {
             lastDriveTarget = target
             lastDriveAt = now
-            return true
         }
-        return false
+        return clicked
     }
 
     /**
@@ -354,28 +346,15 @@ class AdbPairingAccessibilityService : AccessibilityService() {
             root.takeIf { hostsPairingDialog(it.packageName?.toString()) }
         }
 
-        // The usual shape: title, code and address are siblings in one window.
-        for (root in roots) {
-            val texts = mutableListOf<String>()
-            collectText(root, texts)
-            parsePairingDialog(texts)?.let {
-                return it
-            }
+        // The usual shape: title, code and address are siblings in one window. After that, a skin
+        // that draws the code in its own popup: neither window has the marker and the code
+        // together, which is how a dialog that is plainly on screen is never read. All windows
+        // together are only tried when a single window did not answer, so the ordinary case stays
+        // as strict about what counts as the dialog.
+        val together = if (roots.size > 1) sequenceOf(roots) else emptySequence()
+        return (roots.asSequence().map { listOf(it) } + together).firstNotNullOfOrNull {
+            parsePairingDialog(collectText(it))
         }
-
-        // A skin that draws the code in its own popup: neither window has the marker and the
-        // code together, which is how a dialog that is plainly on screen is never read. Only
-        // tried when a single window did not answer, so the ordinary case stays as strict as it
-        // was about what counts as the dialog.
-        if (roots.size > 1) {
-            val texts = mutableListOf<String>()
-            roots.forEach { collectText(it, texts) }
-            parsePairingDialog(texts)?.let {
-                return it
-            }
-        }
-
-        return null
     }
 
     private fun parsePairingDialog(texts: List<String>): PairingDialog? {
@@ -407,11 +386,6 @@ class AdbPairingAccessibilityService : AccessibilityService() {
      * be read: the attempt is reported as a failed connection rather than left hanging.
      */
     private suspend fun discoverPairingEndpoint(timeoutMs: Long = PAIRING_DISCOVERY_TIMEOUT_MS): Pair<String, Int>? {
-        // Wireless pairing arrived with Android 11 (API 30), and so did the mDNS class that
-        // locates the pairing port below: on anything older the class does not exist at all,
-        // and there is no pairing service to discover either, so "no endpoint" is the honest
-        // answer rather than a NoClassDefFoundError.
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
         return withTimeoutOrNull(timeoutMs) {
             suspendCancellableCoroutine { continuation ->
                 lateinit var mdns: AdbMdns
@@ -426,6 +400,10 @@ class AdbPairingAccessibilityService : AccessibilityService() {
                 mdns.start()
             }
         }
+    }
+
+    private fun collectText(roots: List<AccessibilityNodeInfo>): List<String> = buildList {
+        roots.forEach { collectText(it, this) }
     }
 
     private fun collectText(node: AccessibilityNodeInfo, out: MutableList<String>) {
@@ -444,25 +422,12 @@ class AdbPairingAccessibilityService : AccessibilityService() {
      * The stock dialog prints `123456`; skins that group it as `123 456` or `123-456` to make it easier to read out
      * were walked past by a bare six-digit match, and the reader then waited on a dialog that was right in front of it.
      */
-    private fun pairingCode(text: String): String? {
-        CODE_REGEX.find(text)?.let {
-            return it.value
-        }
-        SPACED_CODE_REGEX.find(text)?.let {
-            return it.groupValues[1] + it.groupValues[2]
-        }
-        return null
-    }
+    private fun pairingCode(text: String): String? =
+        CODE_REGEX.find(text)?.value ?: SPACED_CODE_REGEX.find(text)?.let { it.groupValues[1] + it.groupValues[2] }
 
+    // The pairing outlives this service by design: it ends by disabling the service itself.
+    @OptIn(DelicateCoroutinesApi::class)
     private fun pair(dialog: PairingDialog) {
-        // Wireless pairing and the client below both arrived with Android 11 (API 30), and the
-        // client's class does not exist before it. A pairing dialog cannot appear on an older
-        // platform, so this is only making that explicit rather than reaching for a class that
-        // is not there.
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-            finish(getString(R.string.cannot_connect_port))
-            return
-        }
         pairing = true
 
         GlobalScope.launch(Dispatchers.IO) {
@@ -489,13 +454,12 @@ class AdbPairingAccessibilityService : AccessibilityService() {
             val (host, port) = endpoint
 
             val key =
-                try {
-                    AdbKey(PreferenceAdbKeyStore(ShizukuSettings.getPreferences()), "shizuku")
-                } catch (e: Throwable) {
-                    Diag.warn(TAG, "Failed to load adb key", e)
-                    finish(getString(R.string.adb_error_key_store))
-                    return@launch
-                }
+                runCatching { AdbKey(PreferenceAdbKeyStore(ShizukuSettings.getPreferences()), "shizuku") }
+                    .getOrElse { e ->
+                        Diag.warn(TAG, "Failed to load adb key", e)
+                        finish(getString(R.string.adb_error_key_store))
+                        return@launch
+                    }
 
             AdbPairingClient(host, port, dialog.code, key)
                 .runCatching { start() }
@@ -554,13 +518,30 @@ class AdbPairingAccessibilityService : AccessibilityService() {
         toast(message)
     }
 
+    // A toast shown as the service disables itself has to outlive it.
+    @OptIn(DelicateCoroutinesApi::class)
     private fun toast(message: String) {
         GlobalScope.launch(Dispatchers.Main) {
             Toast.makeText(this@AdbPairingAccessibilityService, message, Toast.LENGTH_LONG).show()
         }
     }
 
-    override fun onInterrupt() {}
+    /** A fresh run of the drive, even if an earlier one had given up or finished its taps. */
+    internal fun restartDrive() {
+        driveDone = false
+        wirelessOpened = false
+        driveAttempts = 0
+        handler.removeCallbacks(driveAgain)
+        handler.postDelayed(driveAgain, DRIVE_INITIAL_DELAY_MS)
+    }
+
+    /** Whether [packageName] is a settings app, which is the whole of what this service reads: see [SETTINGS]. */
+    private fun hostsPairingDialog(packageName: String?): Boolean =
+        packageName?.contains(SETTINGS, ignoreCase = true) == true
+
+    override fun onInterrupt() {
+        // Nothing to stop: the service gives no spoken or haptic feedback.
+    }
 
     /**
      * Logs why the service is going away: this line means it was switched off, while a crash entry in the same log
@@ -594,13 +575,11 @@ class AdbPairingAccessibilityService : AccessibilityService() {
          * Called just before the app writes the enabled-services setting, so the connection that follows leaves the
          * Developer options screen in front.
          */
-        @JvmStatic
         fun noteAppEnabledService() {
             serviceEnabledByApp.set(true)
         }
 
         /** Clears a mark left behind when enabling the service did not stick. */
-        @JvmStatic
         fun clearAppEnabledService() {
             serviceEnabledByApp.set(false)
         }
@@ -641,15 +620,8 @@ class AdbPairingAccessibilityService : AccessibilityService() {
          * from an earlier attempt, tapping Automatic opened Developer options and nothing followed, because no new
          * connection was made and no event from the watch's settings app was delivered to the service.
          */
-        @JvmStatic
         fun drive() {
-            val service = instance ?: return
-            // A fresh run, even if an earlier one had given up or finished its taps.
-            service.driveDone = false
-            service.wirelessOpened = false
-            service.driveAttempts = 0
-            service.handler.removeCallbacks(service.driveAgain)
-            service.handler.postDelayed(service.driveAgain, DRIVE_INITIAL_DELAY_MS)
+            instance?.restartDrive()
         }
 
         /** Long enough for discovery to answer, short enough to report a failure. */
@@ -664,9 +636,6 @@ class AdbPairingAccessibilityService : AccessibilityService() {
          * step - a package it does not name never reaches this method at all.
          */
         private const val SETTINGS = "settings"
-
-        private fun hostsPairingDialog(packageName: String?): Boolean =
-            packageName?.contains(SETTINGS, ignoreCase = true) == true
 
         private val CODE_REGEX = Regex("""(?<!\d)\d{6}(?!\d)""")
         private val SPACED_CODE_REGEX = Regex("""(?<!\d)(\d{3})[ -]?(\d{3})(?!\d)""")

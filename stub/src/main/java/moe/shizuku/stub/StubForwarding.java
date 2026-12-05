@@ -6,6 +6,9 @@ import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageManager;
 import android.util.Log;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 /**
  * What the stub that holds the original package name does with a request addressed to it.
  *
@@ -34,7 +37,8 @@ public final class StubForwarding {
     }
 
     /** The package to pass a request to, or null when this is the app itself. */
-    public static String target(Context context) {
+    @Nullable
+    public static String target(@NonNull Context context) {
         try {
             ApplicationInfo info = context.getPackageManager()
                     .getApplicationInfo(context.getPackageName(), PackageManager.GET_META_DATA);
@@ -64,7 +68,8 @@ public final class StubForwarding {
      * again. What the caller waits for never leaves the stub, so it timed out while the request
      * went round in a loop - which is what the broadcast history showed on the device.
      */
-    public static Intent forwarded(Intent intent, String target) {
+    @NonNull
+    public static Intent forwarded(@NonNull Intent intent, @NonNull String target) {
         return new Intent(intent)
                 .setComponent(null)
                 .setPackage(target)
@@ -82,7 +87,9 @@ public final class StubForwarding {
      * This is the rule the manifest rewrite applies when a copy is built, applied here to the other
      * end of the same problem - a name written into an action instead of into a package.
      */
-    public static String translatedAction(String action, String ownPackage, String target) {
+    @Nullable
+    public static String translatedAction(@Nullable String action, @NonNull String ownPackage,
+                                          @NonNull String target) {
         if (action == null || !action.startsWith(ownPackage + ".")) return null;
 
         return target + action.substring(ownPackage.length());

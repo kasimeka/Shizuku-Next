@@ -44,7 +44,7 @@ class ModuleOutputTest {
         val kept = StringBuilder()
         val reported = StringBuilder()
 
-        AdbModuleManager.readCapped(DripStream(bytes, perRead), kept) { reported.append(it) }
+        readCapped(DripStream(bytes, perRead), kept) { reported.append(it) }
 
         return kept.toString() to reported.toString()
     }
@@ -112,7 +112,7 @@ class ModuleOutputTest {
         val stream = DripStream(bytes, perRead = 4096)
         val kept = StringBuilder()
 
-        AdbModuleManager.readCapped(stream, kept)
+        readCapped(stream, kept)
 
         assertEquals(ModuleRunLimits.MAX_OUTPUT_BYTES, kept.length)
         assertEquals(bytes.size, stream.handed)

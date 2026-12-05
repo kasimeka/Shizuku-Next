@@ -26,7 +26,6 @@ import moe.shizuku.manager.utils.SettingsHelper
 import moe.shizuku.manager.utils.SettingsPage
 import rikka.compatibility.DeviceCompatibility
 
-@RequiresApi(Build.VERSION_CODES.R)
 class AdbPairingTutorialActivity : AppBarActivity() {
 
     companion object {
@@ -178,19 +177,32 @@ class AdbPairingTutorialActivity : AppBarActivity() {
     private fun doStartPairingService() {
         val intent = AdbPairingService.startIntent(this)
         try {
-            startForegroundService(intent)
-        } catch (e: Throwable) {
-            Log.e(AppConstants.TAG, "startForegroundService", e)
-
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && e is ForegroundServiceStartNotAllowedException) {
-                val mode =
-                    getSystemService(AppOpsManager::class.java)
-                        .noteOpNoThrow("android:start_foreground", android.os.Process.myUid(), packageName, null, null)
-                if (mode == AppOpsManager.MODE_ERRORED) {
-                    Toast.makeText(this, "OP_START_FOREGROUND is denied. What are you doing?", Toast.LENGTH_LONG).show()
-                }
-                startService(intent)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                startOrFallBack(intent)
+            } else {
+                startForegroundService(intent)
             }
+        } catch (e: IllegalStateException) {
+            Log.e(AppConstants.TAG, "startForegroundService", e)
+        } catch (e: SecurityException) {
+            Log.e(AppConstants.TAG, "startForegroundService", e)
+        }
+    }
+
+    /** Starts the service in the foreground, or as a plain service where the platform does not allow that. */
+    @RequiresApi(Build.VERSION_CODES.S)
+    private fun startOrFallBack(intent: Intent) {
+        try {
+            startForegroundService(intent)
+        } catch (e: ForegroundServiceStartNotAllowedException) {
+            Log.e(AppConstants.TAG, "startForegroundService", e)
+            val mode =
+                getSystemService(AppOpsManager::class.java)
+                    .noteOpNoThrow("android:start_foreground", android.os.Process.myUid(), packageName, null, null)
+            if (mode == AppOpsManager.MODE_ERRORED) {
+                Toast.makeText(this, "OP_START_FOREGROUND is denied. What are you doing?", Toast.LENGTH_LONG).show()
+            }
+            startService(intent)
         }
     }
 }

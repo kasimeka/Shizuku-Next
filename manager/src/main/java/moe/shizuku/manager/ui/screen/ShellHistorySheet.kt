@@ -56,13 +56,13 @@ fun ShellHistorySheet(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = stringResource(R.string.shell_history),
+                text = stringResource(R.string.history),
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.weight(1f),
             )
             if (entries.isNotEmpty()) {
                 PillButtonQuiet(onClick = onClear) {
-                    Text(stringResource(R.string.shell_history_clear))
+                    Text(stringResource(R.string.clear))
                 }
             }
         }

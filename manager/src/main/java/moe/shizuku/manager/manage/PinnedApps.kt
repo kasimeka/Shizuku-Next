@@ -1,5 +1,6 @@
 package moe.shizuku.manager.manage
 
+import androidx.core.content.edit
 import moe.shizuku.manager.ShizukuSettings
 
 /**
@@ -29,10 +30,10 @@ object PinnedApps {
     }
 
     fun clear() {
-        ShizukuSettings.getPreferences().edit().remove(KEY).apply()
+        ShizukuSettings.getPreferences().edit { remove(KEY) }
     }
 
     private fun write(packages: Set<String>) {
-        ShizukuSettings.getPreferences().edit().putStringSet(KEY, packages).apply()
+        ShizukuSettings.getPreferences().edit { putStringSet(KEY, packages) }
     }
 }

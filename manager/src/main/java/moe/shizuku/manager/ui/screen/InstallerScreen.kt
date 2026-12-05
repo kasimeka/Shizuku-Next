@@ -9,6 +9,7 @@ import android.provider.OpenableColumns
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -59,6 +60,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -76,7 +78,7 @@ import moe.shizuku.manager.ui.component.televisionTextInput
 /** Where a package may be put, as `pm` numbers it. */
 private val Locations =
     listOf(
-        0 to R.string.install_location_auto,
+        0 to R.string.automatic,
         1 to R.string.install_location_internal,
         2 to R.string.install_location_shared,
     )
@@ -109,10 +111,187 @@ private val InstallSources: List<Pair<Int, String?>> =
     listOf(
         R.string.install_source_none to null,
         R.string.install_source_play_store to "com.android.vending",
-        R.string.install_source_shell to "com.android.shell",
+        R.string.shell to "com.android.shell",
         R.string.install_source_google_package_installer to "com.google.android.packageinstaller",
         R.string.install_source_aosp_package_installer to "com.android.packageinstaller",
     )
+
+/**
+ * One of the install's switches: how it reads and writes [AppInstall.Options], what it is called and why it exists, and
+ * the `pm` flag it becomes.
+ */
+private class OptionSwitch(
+    @param:StringRes val label: Int,
+    @param:StringRes val description: Int,
+    val flag: String,
+    val isOn: (AppInstall.Options) -> Boolean,
+    val set: (AppInstall.Options, Boolean) -> AppInstall.Options,
+    /** The first release `pm` has the flag on, where that is later than this app's minimum. */
+    val sinceSdk: Int? = null,
+)
+
+private val OptionSwitches =
+    listOf(
+        OptionSwitch(
+            label = R.string.install_replace,
+            description = R.string.install_replace_desc,
+            flag = "-r",
+            isOn = { it.replace },
+            set = { options, on -> options.copy(replace = on) },
+        ),
+        OptionSwitch(
+            label = R.string.install_downgrade,
+            description = R.string.install_downgrade_desc,
+            flag = "-d",
+            isOn = { it.downgrade },
+            set = { options, on -> options.copy(downgrade = on) },
+        ),
+        OptionSwitch(
+            label = R.string.install_grant_all,
+            description = R.string.install_grant_all_desc,
+            flag = "-g",
+            isOn = { it.grantAll },
+            set = { options, on -> options.copy(grantAll = on) },
+        ),
+        OptionSwitch(
+            label = R.string.install_allow_test,
+            description = R.string.install_allow_test_desc,
+            flag = "-t",
+            isOn = { it.allowTest },
+            set = { options, on -> options.copy(allowTest = on) },
+        ),
+        OptionSwitch(
+            label = R.string.install_keep_running,
+            description = R.string.install_keep_running_desc,
+            flag = "--dont-kill",
+            isOn = { it.keepRunning },
+            set = { options, on -> options.copy(keepRunning = on) },
+        ),
+        OptionSwitch(
+            label = R.string.install_skip_verification,
+            description = R.string.install_skip_verification_desc,
+            flag = "--skip-verification",
+            isOn = { it.skipVerification },
+            set = { options, on -> options.copy(skipVerification = on) },
+        ),
+        // The one flag with a floor under it: before Android 14 there is no switch to pass, and
+        // the report says so rather than leaving the reader to guess why it is not in the command.
+        OptionSwitch(
+            label = R.string.install_bypass_sdk,
+            description = R.string.install_bypass_sdk_desc,
+            flag = "--bypass-low-target-sdk-block",
+            isOn = { it.bypassLowTargetSdk },
+            set = { options, on -> options.copy(bypassLowTargetSdk = on) },
+            sinceSdk = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
+        ),
+        OptionSwitch(
+            label = R.string.install_instant,
+            description = R.string.install_instant_desc,
+            flag = "--instant",
+            isOn = { it.instant },
+            set = { options, on -> options.copy(instant = on) },
+        ),
+        OptionSwitch(
+            label = R.string.install_rollback,
+            description = R.string.install_rollback_desc,
+            flag = "--enable-rollback",
+            isOn = { it.rollback },
+            set = { options, on -> options.copy(rollback = on) },
+        ),
+        OptionSwitch(
+            label = R.string.install_ignore_dexopt,
+            description = R.string.install_ignore_dexopt_desc,
+            flag = "--ignore-dexopt-profile",
+            isOn = { it.ignoreDexoptProfile },
+            set = { options, on -> options.copy(ignoreDexoptProfile = on) },
+        ),
+    )
+
+/** What the installer screen holds. Coroutines run in the screen's [scope]. */
+private class InstallerState(path: String?, private val context: Context, private val scope: CoroutineScope) {
+    var target by mutableStateOf(path)
+    // A picked file has no path of its own, so a copy of it is made here and it is this screen's
+    // to remove. The copy outlives the install - installing it again with different flags is a
+    // thing somebody does - and goes when the screen does.
+    var staged by mutableStateOf<String?>(null)
+    var options by mutableStateOf(AppInstall.Options())
+    var sourceMenu by mutableStateOf(false)
+    // The options as they were when the install was started, not as they are now: a switch moved
+    // while the result is on screen must not rewrite what that install was told to do.
+    var lastOptions by mutableStateOf<AppInstall.Options?>(null)
+    var running by mutableStateOf(false)
+    var output by mutableStateOf("")
+    var result by mutableStateOf<AppInstall.Outcome?>(null)
+
+    // What the package says about itself, read as soon as one is chosen: this is the screen's
+    // only chance to be told before it is installed rather than after.
+    var details by mutableStateOf<PackageInspect.Details?>(null)
+    var installed by mutableStateOf<PackageInspect.Installed?>(null)
+    var reading by mutableStateOf(false)
+    var unreadable by mutableStateOf(false)
+
+    suspend fun inspect(file: String?) {
+        details = null
+        installed = null
+        unreadable = false
+        if (file == null) return
+        reading = true
+        val read = withContext(Dispatchers.IO) { PackageInspect.read(context, file) }
+        // Only once the package has a name is there anything to look up, and a package that cannot
+        // be read at all has nothing to look up.
+        val there = read?.let { withContext(Dispatchers.IO) { PackageInspect.installed(it.packageName) } }
+        reading = false
+        details = read
+        installed = there
+        unreadable = read == null
+    }
+
+    fun install(file: String) {
+        scope.launch {
+            running = true
+            output = ""
+            result = null
+            lastOptions = options
+            val (outcome, text) =
+                withContext(Dispatchers.IO) {
+                    var collected = ""
+                    AppInstall.install(file, options) { collected += it } to collected
+                }
+            output = text
+            result = outcome
+            running = false
+        }
+    }
+
+    fun choose(uri: Uri) {
+        scope.launch {
+            running = true
+            output = ""
+            result = null
+
+            // A picked file has a uri and no path, and the shell needs a path. The copy is what
+            // turns one into the other, into the one directory both processes can reach.
+            val copied = withContext(Dispatchers.IO) { stage(context, uri) }
+            running = false
+            if (copied == null) {
+                result = AppInstall.Outcome.Failed(context.getString(R.string.install_could_not_read))
+                return@launch
+            }
+
+            // Choosing a second package replaces the first: the old copy is nobody's now.
+            val previous = staged
+            if (previous != null && previous != copied) {
+                withContext(Dispatchers.IO) { runCatching { PrivilegedFiles.delete(previous) } }
+            }
+
+            // Chosen, not installed. Picking a file and pressing Install are two decisions, and
+            // running the install from the picker's callback is what made a second press fail on
+            // a copy that had already been cleaned up.
+            staged = copied
+            target = copied
+        }
+    }
+}
 
 /**
  * Installing a package with the flags a terminal would need a cable for.
@@ -133,105 +312,19 @@ private val InstallSources: List<Pair<Int, String?>> =
 fun InstallerScreen(path: String?, bottomPadding: Dp, onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val state = remember(path) { InstallerState(path, context, scope) }
 
-    var target by remember(path) { mutableStateOf(path) }
-    // A picked file has no path of its own, so a copy of it is made here and it is this screen's
-    // to remove. The copy outlives the install - installing it again with different flags is a
-    // thing somebody does - and goes when the screen does.
-    var staged by remember { mutableStateOf<String?>(null) }
-    var options by remember { mutableStateOf(AppInstall.Options()) }
-    var sourceMenu by remember { mutableStateOf(false) }
-    // The options as they were when the install was started, not as they are now: a switch moved
-    // while the result is on screen must not rewrite what that install was told to do.
-    var lastOptions by remember { mutableStateOf<AppInstall.Options?>(null) }
-    var running by remember { mutableStateOf(false) }
-    var output by remember { mutableStateOf("") }
-    var result by remember { mutableStateOf<AppInstall.Outcome?>(null) }
-
-    // What the package says about itself, read as soon as one is chosen: this is the screen's
-    // only chance to be told before it is installed rather than after.
-    var details by remember { mutableStateOf<PackageInspect.Details?>(null) }
-    var installed by remember { mutableStateOf<PackageInspect.Installed?>(null) }
-    var reading by remember { mutableStateOf(false) }
-    var unreadable by remember { mutableStateOf(false) }
-
-    // Only a finished install has something to open, and only a package with a launcher can be
-    // opened. Resolved again once the details arrive, since a successful install and the package
-    // name the screen read from the file are not guaranteed to become state in the same order.
-    val openIntent =
-        remember(result, details) {
-            (result as? AppInstall.Outcome.Done)?.let {
-                details?.packageName?.let { packageName -> launcherIntent(context, packageName) }
-            }
-        }
-
-    LaunchedEffect(target) {
-        val file = target
-        details = null
-        installed = null
-        unreadable = false
-        if (file == null) return@LaunchedEffect
-        reading = true
-        val read = withContext(Dispatchers.IO) { PackageInspect.read(context, file) }
-        // Only once the package has a name is there anything to look up, and a package that cannot
-        // be read at all has nothing to look up.
-        val there = read?.let { withContext(Dispatchers.IO) { PackageInspect.installed(it.packageName) } }
-        reading = false
-        details = read
-        installed = there
-        unreadable = read == null
-    }
-
-    suspend fun perform(file: String) {
-        running = true
-        output = ""
-        result = null
-        lastOptions = options
-        val (outcome, text) =
-            withContext(Dispatchers.IO) {
-                var collected = ""
-                AppInstall.install(file, options) { collected += it } to collected
-            }
-        output = text
-        result = outcome
-        running = false
-    }
+    LaunchedEffect(state.target) { state.inspect(state.target) }
 
     val picker =
         rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-            val chosen = uri ?: return@rememberLauncherForActivityResult
-            scope.launch {
-                running = true
-                output = ""
-                result = null
-
-                // A picked file has a uri and no path, and the shell needs a path. The copy is what
-                // turns one into the other, into the one directory both processes can reach.
-                val copied = withContext(Dispatchers.IO) { stage(context, chosen) }
-                running = false
-                if (copied == null) {
-                    result = AppInstall.Outcome.Failed(context.getString(R.string.install_could_not_read))
-                    return@launch
-                }
-
-                // Choosing a second package replaces the first: the old copy is nobody's now.
-                val previous = staged
-                if (previous != null && previous != copied) {
-                    withContext(Dispatchers.IO) { runCatching { PrivilegedFiles.delete(previous) } }
-                }
-
-                // Chosen, not installed. Picking a file and pressing Install are two decisions, and
-                // running the install from the picker's callback is what made a second press fail on
-                // a copy that had already been cleaned up.
-                staged = copied
-                target = copied
-            }
+            uri?.let(state::choose)
         }
 
     // The staged copy is left until the screen is, which is what keeps a second press working.
     DisposableEffect(Unit) {
         onDispose {
-            val leftover = staged
+            val leftover = state.staged
             if (leftover != null) {
                 // A plain thread rather than the screen's scope: that scope is cancelled on the
                 // way out, which is exactly when this has to run.
@@ -265,219 +358,27 @@ fun InstallerScreen(path: String?, bottomPadding: Dp, onBack: () -> Unit) {
                     ),
                 verticalArrangement = Arrangement.spacedBy(13.dp),
             ) {
-                item {
-                    SegmentedCard {
-                        SegmentedListItem(
-                            headlineContent = {
-                                Text(
-                                    target?.substringAfterLast('/') ?: stringResource(R.string.install_no_file),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                            supportingContent = {
-                                Text(
-                                    target ?: stringResource(R.string.install_choose_hint),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            },
-                            trailingContent = {
-                                PillButton(
-                                    enabled = !running,
-                                    onClick = { picker.launch(arrayOf("*/*")) },
-                                ) {
-                                    Text(stringResource(R.string.install_choose))
-                                }
-                            },
-                            centerSlots = true,
-                        )
-                    }
+                item { FileCard(state.target, state.running, onChoose = { picker.launch(arrayOf("*/*")) }) }
+
+                if (state.target != null) {
+                    item { PackageDetailsCard(state.details, state.installed, state.reading, state.unreadable) }
                 }
 
-                if (target != null) {
-                    item { PackageDetailsCard(details, installed, reading, unreadable) }
-                }
-
-                item {
-                    SegmentedCard {
-                        SegmentedColumn {
-                            Toggle(
-                                R.string.install_replace,
-                                R.string.install_replace_desc,
-                                options.replace,
-                            ) {
-                                options = options.copy(replace = it)
-                            }
-                            Toggle(
-                                R.string.install_downgrade,
-                                R.string.install_downgrade_desc,
-                                options.downgrade,
-                            ) {
-                                options = options.copy(downgrade = it)
-                            }
-                            Toggle(
-                                R.string.install_grant_all,
-                                R.string.install_grant_all_desc,
-                                options.grantAll,
-                            ) {
-                                options = options.copy(grantAll = it)
-                            }
-                            Toggle(
-                                R.string.install_allow_test,
-                                R.string.install_allow_test_desc,
-                                options.allowTest,
-                            ) {
-                                options = options.copy(allowTest = it)
-                            }
-                            Toggle(
-                                R.string.install_keep_running,
-                                R.string.install_keep_running_desc,
-                                options.keepRunning,
-                            ) {
-                                options = options.copy(keepRunning = it)
-                            }
-                            Toggle(
-                                R.string.install_skip_verification,
-                                R.string.install_skip_verification_desc,
-                                options.skipVerification,
-                            ) {
-                                options = options.copy(skipVerification = it)
-                            }
-                            Toggle(
-                                R.string.install_bypass_sdk,
-                                R.string.install_bypass_sdk_desc,
-                                options.bypassLowTargetSdk,
-                            ) {
-                                options = options.copy(bypassLowTargetSdk = it)
-                            }
-                            Toggle(
-                                R.string.install_instant,
-                                R.string.install_instant_desc,
-                                options.instant,
-                            ) {
-                                options = options.copy(instant = it)
-                            }
-                            Toggle(
-                                R.string.install_rollback,
-                                R.string.install_rollback_desc,
-                                options.rollback,
-                            ) {
-                                options = options.copy(rollback = it)
-                            }
-                            Toggle(
-                                R.string.install_ignore_dexopt,
-                                R.string.install_ignore_dexopt_desc,
-                                options.ignoreDexoptProfile,
-                            ) {
-                                options = options.copy(ignoreDexoptProfile = it)
-                            }
-                        }
-                    }
-                }
-
-                item {
-                    SegmentedCard {
-                        SegmentedColumn {
-                            Choice(
-                                R.string.install_user,
-                                stringResource(Users.first { it.first == options.user }.second),
-                                Users.map { (value, label) -> stringResource(label) to value },
-                            ) {
-                                options = options.copy(user = it)
-                            }
-                            Choice(
-                                R.string.install_location,
-                                stringResource(Locations.first { it.first == options.location }.second),
-                                Locations.map { (value, label) ->
-                                    stringResource(label) to value.toString()
-                                },
-                            ) {
-                                options = options.copy(location = it.toIntOrNull() ?: 0)
-                            }
-                            Choice(
-                                R.string.install_dexopt,
-                                options.dexoptFilter ?: stringResource(R.string.install_dexopt_default),
-                                DexoptFilters.map { (label, value) -> stringResource(label) to value },
-                            ) {
-                                options = options.copy(dexoptFilter = it.ifBlank { null })
-                            }
-                        }
-                    }
-                }
-
-                item {
-                    SegmentedCard {
-                        Column(modifier = Modifier.padding(16.dp)) {
-                            Box(modifier = Modifier.fillMaxWidth()) {
-                                OutlinedTextField(
-                                    value = options.installerPackage.orEmpty(),
-                                    onValueChange = { entered ->
-                                        options = options.copy(installerPackage = entered.ifBlank { null })
-                                    },
-                                    label = { Text(stringResource(R.string.install_spoof_source)) },
-                                    supportingText = {
-                                        Text(stringResource(R.string.install_spoof_source_desc))
-                                    },
-                                    trailingIcon = {
-                                        IconButton(onClick = { sourceMenu = true }) {
-                                            Icon(
-                                                Icons.Outlined.KeyboardArrowDown,
-                                                contentDescription = stringResource(R.string.install_source_presets),
-                                            )
-                                        }
-                                    },
-                                    singleLine = true,
-                                    modifier =
-                                        Modifier.fillMaxWidth().televisionTextInput(OutlinedTextFieldDefaults.shape),
-                                )
-                                DropdownMenu(
-                                    expanded = sourceMenu,
-                                    onDismissRequest = { sourceMenu = false },
-                                ) {
-                                    InstallSources.forEach { (label, packageName) ->
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(label)) },
-                                            onClick = {
-                                                options = options.copy(installerPackage = packageName)
-                                                sourceMenu = false
-                                            },
-                                        )
-                                    }
-                                }
-                            }
-
-                            // Sits under the spoofed source because it is the same claim from the other
-                            // end: which package the app is told installed it, and which URI it is
-                            // told sent it there.
-                            OutlinedTextField(
-                                value = options.referrer.orEmpty(),
-                                onValueChange = { entered ->
-                                    options = options.copy(referrer = entered.ifBlank { null })
-                                },
-                                label = { Text(stringResource(R.string.install_referrer)) },
-                                supportingText = { Text(stringResource(R.string.install_referrer_desc)) },
-                                singleLine = true,
-                                modifier =
-                                    Modifier.fillMaxWidth()
-                                        .padding(top = 12.dp)
-                                        .televisionTextInput(OutlinedTextFieldDefaults.shape),
-                            )
-                        }
-                    }
-                }
+                item { SwitchesCard(state) }
+                item { ChoicesCard(state) }
+                item { SourceCard(state) }
 
                 item {
                     PillButton(
                         modifier = Modifier.fillMaxWidth(),
-                        enabled = target != null && !running,
-                        onClick = { target?.let { file -> scope.launch { perform(file) } } },
+                        enabled = state.target != null && !state.running,
+                        onClick = { state.target?.let(state::install) },
                     ) {
-                        Text(stringResource(R.string.install_action))
+                        Text(stringResource(R.string.install))
                     }
                 }
 
-                if (running) {
+                if (state.running) {
                     item {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             LoadingIndicator()
@@ -487,111 +388,10 @@ fun InstallerScreen(path: String?, bottomPadding: Dp, onBack: () -> Unit) {
                     }
                 }
 
-                // One card for the whole answer. The verdict used to be printed above the card as
-                // well, which said the same thing twice; and what the card is for is not only whether
-                // it worked but what it ran with, since the options are the reason this screen exists.
-                if (result != null || output.isNotEmpty()) {
-                    item {
-                        SegmentedCard {
-                            Column(modifier = Modifier.padding(16.dp)) {
-                                result?.let { outcome ->
-                                    Text(
-                                        text =
-                                            when (outcome) {
-                                                is AppInstall.Outcome.Done -> stringResource(R.string.install_done)
-                                                is AppInstall.Outcome.Failed ->
-                                                    stringResource(R.string.install_failed, outcome.message)
-                                            },
-                                        style = MaterialTheme.typography.titleSmall,
-                                        color =
-                                            when (outcome) {
-                                                is AppInstall.Outcome.Done -> MaterialTheme.colorScheme.primary
-                                                is AppInstall.Outcome.Failed -> MaterialTheme.colorScheme.error
-                                            },
-                                    )
-
-                                    if (openIntent != null) {
-                                        PillButton(
-                                            modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
-                                            onClick = {
-                                                runCatching { context.startActivity(openIntent) }
-                                                    .onFailure {
-                                                        Toast.makeText(
-                                                                context,
-                                                                R.string.install_open_failed,
-                                                                Toast.LENGTH_SHORT,
-                                                            )
-                                                            .show()
-                                                    }
-                                            },
-                                        ) {
-                                            Text(stringResource(R.string.install_open))
-                                        }
-                                    }
-
-                                    // The options the install was given, as rows: what each one
-                                    // became, and - where it became nothing - that it is not on this
-                                    // platform, which is the only way a switch that did nothing is
-                                    // told apart from one that did.
-                                    val rows = appliedRows(lastOptions, outcome.flags)
-                                    if (rows.isNotEmpty()) {
-                                        Text(
-                                            text = stringResource(R.string.install_options_heading),
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.padding(top = 10.dp),
-                                        )
-                                        rows.forEach { row ->
-                                            Row(
-                                                modifier = Modifier.padding(top = 6.dp),
-                                                verticalAlignment = Alignment.CenterVertically,
-                                            ) {
-                                                Icon(
-                                                    if (row.applied) Icons.Outlined.CheckCircle
-                                                    else Icons.Outlined.RemoveCircleOutline,
-                                                    contentDescription = null,
-                                                    tint =
-                                                        if (row.applied) {
-                                                            MaterialTheme.colorScheme.primary
-                                                        } else {
-                                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                                        },
-                                                    modifier = Modifier.size(18.dp),
-                                                )
-                                                Spacer(modifier = Modifier.width(10.dp))
-                                                Column {
-                                                    Text(
-                                                        text = row.label,
-                                                        style = MaterialTheme.typography.bodySmall,
-                                                    )
-                                                    row.note?.let { note ->
-                                                        Text(
-                                                            text = note,
-                                                            style = MaterialTheme.typography.labelSmall,
-                                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                                        )
-                                                    }
-                                                }
-                                            }
-                                        }
-                                    }
-                                }
-
-                                val rest = detail(output)
-                                if (rest.isNotEmpty()) {
-                                    Text(
-                                        text = rest,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        fontFamily = FontFamily.Monospace,
-                                        modifier =
-                                            Modifier.padding(top = 10.dp)
-                                                .heightIn(max = 320.dp)
-                                                .verticalScroll(rememberScrollState()),
-                                    )
-                                }
-                            }
-                        }
-                    }
+                // One card for the whole answer, and what the card is for is not only whether it
+                // worked but what it ran with, since the options are the reason this screen exists.
+                if (state.result != null || state.output.isNotEmpty()) {
+                    item { ResultCard(state) }
                 }
             }
 
@@ -600,6 +400,233 @@ fun InstallerScreen(path: String?, bottomPadding: Dp, onBack: () -> Unit) {
                 bottomPadding = bottomPadding,
                 modifier = Modifier.align(Alignment.BottomEnd),
             )
+        }
+    }
+}
+
+@Composable
+private fun FileCard(target: String?, running: Boolean, onChoose: () -> Unit) {
+    SegmentedCard {
+        SegmentedListItem(
+            headlineContent = {
+                Text(
+                    target?.substringAfterLast('/') ?: stringResource(R.string.install_no_file),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            supportingContent = {
+                Text(
+                    target ?: stringResource(R.string.install_choose_hint),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
+            trailingContent = {
+                PillButton(enabled = !running, onClick = onChoose) { Text(stringResource(R.string.install_choose)) }
+            },
+            centerSlots = true,
+        )
+    }
+}
+
+@Composable
+private fun SwitchesCard(state: InstallerState) {
+    SegmentedCard {
+        SegmentedColumn {
+            OptionSwitches.forEach { switch ->
+                Toggle(switch.label, switch.description, switch.isOn(state.options)) {
+                    state.options = switch.set(state.options, it)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChoicesCard(state: InstallerState) {
+    val options = state.options
+    SegmentedCard {
+        SegmentedColumn {
+            Choice(
+                R.string.install_user,
+                stringResource(Users.first { it.first == options.user }.second),
+                Users.map { (value, label) -> stringResource(label) to value },
+            ) {
+                state.options = state.options.copy(user = it)
+            }
+            Choice(
+                R.string.install_location,
+                stringResource(Locations.first { it.first == options.location }.second),
+                Locations.map { (value, label) -> stringResource(label) to value.toString() },
+            ) {
+                state.options = state.options.copy(location = it.toIntOrNull() ?: 0)
+            }
+            Choice(
+                R.string.install_dexopt,
+                options.dexoptFilter ?: stringResource(R.string.install_dexopt_default),
+                DexoptFilters.map { (label, value) -> stringResource(label) to value },
+            ) {
+                state.options = state.options.copy(dexoptFilter = it.ifBlank { null })
+            }
+        }
+    }
+}
+
+@Composable
+private fun SourceCard(state: InstallerState) {
+    SegmentedCard {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Box(modifier = Modifier.fillMaxWidth()) {
+                OutlinedTextField(
+                    value = state.options.installerPackage.orEmpty(),
+                    onValueChange = { entered ->
+                        state.options = state.options.copy(installerPackage = entered.ifBlank { null })
+                    },
+                    label = { Text(stringResource(R.string.install_spoof_source)) },
+                    supportingText = { Text(stringResource(R.string.install_spoof_source_desc)) },
+                    trailingIcon = {
+                        IconButton(onClick = { state.sourceMenu = true }) {
+                            Icon(
+                                Icons.Outlined.KeyboardArrowDown,
+                                contentDescription = stringResource(R.string.install_source_presets),
+                            )
+                        }
+                    },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth().televisionTextInput(OutlinedTextFieldDefaults.shape),
+                )
+                DropdownMenu(
+                    expanded = state.sourceMenu,
+                    onDismissRequest = { state.sourceMenu = false },
+                ) {
+                    InstallSources.forEach { (label, packageName) ->
+                        DropdownMenuItem(
+                            text = { Text(stringResource(label)) },
+                            onClick = {
+                                state.options = state.options.copy(installerPackage = packageName)
+                                state.sourceMenu = false
+                            },
+                        )
+                    }
+                }
+            }
+
+            // Sits under the spoofed source because it is the same claim from the other
+            // end: which package the app is told installed it, and which URI it is
+            // told sent it there.
+            OutlinedTextField(
+                value = state.options.referrer.orEmpty(),
+                onValueChange = { entered -> state.options = state.options.copy(referrer = entered.ifBlank { null }) },
+                label = { Text(stringResource(R.string.install_referrer)) },
+                supportingText = { Text(stringResource(R.string.install_referrer_desc)) },
+                singleLine = true,
+                modifier =
+                    Modifier.fillMaxWidth().padding(top = 12.dp).televisionTextInput(OutlinedTextFieldDefaults.shape),
+            )
+        }
+    }
+}
+
+@Composable
+private fun ResultCard(state: InstallerState) {
+    val context = LocalContext.current
+    // Only a finished install has something to open, and only a package with a launcher can be
+    // opened. Resolved again once the details arrive, since a successful install and the package
+    // name the screen read from the file are not guaranteed to become state in the same order.
+    val openIntent =
+        remember(state.result, state.details) {
+            (state.result as? AppInstall.Outcome.Done)?.let {
+                state.details?.packageName?.let { packageName -> launcherIntent(context, packageName) }
+            }
+        }
+    SegmentedCard {
+        Column(modifier = Modifier.padding(16.dp)) {
+            state.result?.let { outcome ->
+                Text(
+                    text =
+                        when (outcome) {
+                            is AppInstall.Outcome.Done -> stringResource(R.string.install_done)
+                            is AppInstall.Outcome.Failed -> stringResource(R.string.install_failed, outcome.message)
+                        },
+                    style = MaterialTheme.typography.titleSmall,
+                    color =
+                        when (outcome) {
+                            is AppInstall.Outcome.Done -> MaterialTheme.colorScheme.primary
+                            is AppInstall.Outcome.Failed -> MaterialTheme.colorScheme.error
+                        },
+                )
+
+                if (openIntent != null) {
+                    PillButton(
+                        modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
+                        onClick = {
+                            runCatching { context.startActivity(openIntent) }
+                                .onFailure {
+                                    Toast.makeText(context, R.string.install_open_failed, Toast.LENGTH_SHORT).show()
+                                }
+                        },
+                    ) {
+                        Text(stringResource(R.string.install_open))
+                    }
+                }
+
+                // The options the install was given, as rows: what each one
+                // became, and - where it became nothing - that it is not on this
+                // platform, which is the only way a switch that did nothing is
+                // told apart from one that did.
+                AppliedRows(appliedRows(state.lastOptions, outcome.flags))
+            }
+
+            val rest = detail(state.output)
+            if (rest.isNotEmpty()) {
+                Text(
+                    text = rest,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                    modifier =
+                        Modifier.padding(top = 10.dp).heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AppliedRows(rows: List<AppliedRow>) {
+    if (rows.isEmpty()) return
+    Text(
+        text = stringResource(R.string.install_options_heading),
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 10.dp),
+    )
+    rows.forEach { row ->
+        Row(
+            modifier = Modifier.padding(top = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                if (row.applied) Icons.Outlined.CheckCircle else Icons.Outlined.RemoveCircleOutline,
+                contentDescription = null,
+                tint =
+                    if (row.applied) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Column {
+                Text(
+                    text = row.label,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                row.note?.let { note ->
+                    Text(
+                        text = note,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
         }
     }
 }
@@ -658,14 +685,14 @@ private fun PackageDetailsCard(
                     }
                     item {
                         Detail(
-                            stringResource(R.string.install_details_version),
+                            stringResource(R.string.version),
                             "${details.versionName ?: "-"}  (${details.versionCode})",
                         )
                     }
                     item {
                         val android = PackageInspect.androidName(details.targetSdk)
                         Detail(
-                            stringResource(R.string.install_details_target),
+                            stringResource(R.string.target_sdk),
                             if (android.isEmpty()) {
                                 details.targetSdk.toString()
                             } else {
@@ -673,46 +700,7 @@ private fun PackageDetailsCard(
                             },
                         )
                     }
-                    item {
-                        // The one row that cannot come from the file: whether the phone already
-                        // has it, and how this file compares with what is there. It is what makes
-                        // the switches above a decision rather than a guess - replacing is on by
-                        // default because installing over an app that is already there is refused
-                        // without it, and this is the row that says whether that is the case.
-                        val installedVersion = installed?.versionName ?: installed?.versionCode?.toString()
-                        val comparison =
-                            when {
-                                installed == null -> stringResource(R.string.install_details_not_installed_note)
-
-                                details.versionCode > 0 &&
-                                    installed.versionCode != null &&
-                                    details.versionCode > installed.versionCode ->
-                                    stringResource(R.string.install_details_update)
-
-                                details.versionCode > 0 &&
-                                    installed.versionCode != null &&
-                                    details.versionCode < installed.versionCode ->
-                                    stringResource(
-                                        R.string.install_details_downgrade,
-                                        installedVersion.orEmpty(),
-                                    )
-
-                                else -> stringResource(R.string.install_details_same)
-                            }
-
-                        SegmentedListItem(
-                            headlineContent = { Text(stringResource(R.string.install_details_installed)) },
-                            supportingContent = { Text(comparison) },
-                            trailingContent = {
-                                Text(
-                                    installedVersion ?: stringResource(R.string.install_details_not_installed),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            },
-                            centerSlots = true,
-                        )
-                    }
+                    item { InstalledRow(details, installed) }
                     item {
                         SegmentedListItem(
                             headlineContent = {
@@ -758,11 +746,52 @@ private fun PackageDetailsCard(
     }
 }
 
+@Composable
+private fun InstalledRow(details: PackageInspect.Details, installed: PackageInspect.Installed?) {
+    // The one row that cannot come from the file: whether the phone already
+    // has it, and how this file compares with what is there. It is what makes
+    // the switches above a decision rather than a guess - replacing is on by
+    // default because installing over an app that is already there is refused
+    // without it, and this is the row that says whether that is the case.
+    val installedVersion = installed?.versionName ?: installed?.versionCode?.toString()
+    val comparison =
+        when {
+            installed == null -> stringResource(R.string.install_details_not_installed_note)
+
+            details.versionCode > 0 && installed.versionCode != null && details.versionCode > installed.versionCode ->
+                stringResource(R.string.install_details_update)
+
+            details.versionCode > 0 && installed.versionCode != null && details.versionCode < installed.versionCode ->
+                stringResource(
+                    R.string.install_details_downgrade,
+                    installedVersion.orEmpty(),
+                )
+
+            else -> stringResource(R.string.install_details_same)
+        }
+
+    SegmentedListItem(
+        headlineContent = { Text(stringResource(R.string.installed)) },
+        supportingContent = { Text(comparison) },
+        trailingContent = {
+            Text(
+                installedVersion ?: stringResource(R.string.install_details_not_installed),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        },
+        centerSlots = true,
+    )
+}
+
+/** How many permissions the shut row names. */
+private const val PREVIEW_PERMISSIONS = 3
+
 /** The first few permissions by their last name, so the row says something with the list shut. */
 private fun permissionPreview(permissions: List<String>): String {
     if (permissions.isEmpty()) return ""
-    val named = permissions.take(3).joinToString("\n") { it.substringAfterLast('.') }
-    return if (permissions.size > 3) "$named\n\u2026" else named
+    val named = permissions.take(PREVIEW_PERMISSIONS).joinToString("\n") { it.substringAfterLast('.') }
+    return if (permissions.size > PREVIEW_PERMISSIONS) "$named\n\u2026" else named
 }
 
 /** One line of a package's details: what it is called on the left, what it says on the right. */
@@ -783,7 +812,7 @@ private fun Detail(label: String, value: String) {
 
 /** One flag, as a switch with the reason it exists underneath it. */
 @Composable
-private fun Toggle(label: Int, description: Int, checked: Boolean, onChecked: (Boolean) -> Unit) {
+private fun Toggle(@StringRes label: Int, @StringRes description: Int, checked: Boolean, onChecked: (Boolean) -> Unit) {
     SegmentedListItem(
         headlineContent = { Text(stringResource(label)) },
         supportingContent = { Text(stringResource(description)) },
@@ -795,7 +824,7 @@ private fun Toggle(label: Int, description: Int, checked: Boolean, onChecked: (B
 /** One of a few answers, as a row that opens into them. */
 @Composable
 private fun Choice(
-    label: Int,
+    @StringRes label: Int,
     current: String,
     choices: List<Pair<String, String>>,
     onPick: (String) -> Unit,
@@ -840,73 +869,15 @@ private data class AppliedRow(val label: String, val applied: Boolean, val note:
 private fun appliedRows(options: AppInstall.Options?, flags: List<String>): List<AppliedRow> {
     if (options == null) return emptyList()
 
-    val rows = ArrayList<AppliedRow>()
     val unsupported = stringResource(R.string.install_option_unsupported)
+    val rows =
+        OptionSwitches.filter { it.isOn(options) }
+            .map { switch ->
+                val exists = switch.sinceSdk == null || Build.VERSION.SDK_INT >= switch.sinceSdk
+                AppliedRow(stringResource(switch.label), switch.flag in flags, if (exists) null else unsupported)
+            }
+            .toMutableList()
 
-    if (options.replace) {
-        rows += AppliedRow(stringResource(R.string.install_replace), flags.contains("-r"), null)
-    }
-    if (options.downgrade) {
-        rows += AppliedRow(stringResource(R.string.install_downgrade), flags.contains("-d"), null)
-    }
-    if (options.grantAll) {
-        rows += AppliedRow(stringResource(R.string.install_grant_all), flags.contains("-g"), null)
-    }
-    if (options.allowTest) {
-        rows += AppliedRow(stringResource(R.string.install_allow_test), flags.contains("-t"), null)
-    }
-    if (options.keepRunning) {
-        rows +=
-            AppliedRow(
-                stringResource(R.string.install_keep_running),
-                flags.contains("--dont-kill"),
-                null,
-            )
-    }
-    if (options.skipVerification) {
-        rows +=
-            AppliedRow(
-                stringResource(R.string.install_skip_verification),
-                flags.contains("--skip-verification"),
-                null,
-            )
-    }
-    if (options.bypassLowTargetSdk) {
-        // The one flag with a floor under it: before Android 14 there is no switch to pass, and
-        // the row says so rather than leaving the reader to guess why it is not in the command.
-        val exists = Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE
-        rows +=
-            AppliedRow(
-                stringResource(R.string.install_bypass_sdk),
-                flags.contains("--bypass-low-target-sdk-block"),
-                if (exists) null else unsupported,
-            )
-    }
-
-    if (options.instant) {
-        rows +=
-            AppliedRow(
-                stringResource(R.string.install_instant),
-                flags.contains("--instant"),
-                null,
-            )
-    }
-    if (options.rollback) {
-        rows +=
-            AppliedRow(
-                stringResource(R.string.install_rollback),
-                flags.contains("--enable-rollback"),
-                null,
-            )
-    }
-    if (options.ignoreDexoptProfile) {
-        rows +=
-            AppliedRow(
-                stringResource(R.string.install_ignore_dexopt),
-                flags.contains("--ignore-dexopt-profile"),
-                null,
-            )
-    }
     options.dexoptFilter?.let { filter ->
         rows +=
             AppliedRow(
@@ -941,7 +912,7 @@ private fun appliedRows(options: AppInstall.Options?, flags: List<String>): List
                 stringResource(R.string.install_location) +
                     ": " +
                     stringResource(
-                        Locations.firstOrNull { it.first == options.location }?.second ?: R.string.install_location_auto
+                        Locations.firstOrNull { it.first == options.location }?.second ?: R.string.automatic
                     ),
                 flags.contains("--install-location"),
                 null,
@@ -1015,7 +986,7 @@ private fun launcherIntent(context: Context, packageName: String): Intent? =
  *
  * Returns the path, or null when the file could not be read at all.
  */
-private suspend fun stage(context: Context, uri: Uri): String? =
+internal suspend fun stage(context: Context, uri: Uri): String? =
     runCatching {
             val name = displayName(context, uri) ?: "package.apk"
 

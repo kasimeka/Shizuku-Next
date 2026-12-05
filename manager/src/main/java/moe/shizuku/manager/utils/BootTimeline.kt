@@ -19,6 +19,8 @@ object BootTimeline {
     /** Past this the phone is no longer "just booted", whatever this process has or has not seen. */
     private const val WINDOW_MS = 10 * 60 * 1000L
 
+    private const val MILLIS_PER_SECOND = 1000.0
+
     @Volatile private var sawRunning = false
 
     /** `+12.3s since boot`, for lines that always carry it. */
@@ -45,5 +47,6 @@ object BootTimeline {
     /** Whether a line at [elapsedMs] since boot is still part of the first start. */
     internal fun stamp(elapsedMs: Long, sawRunning: Boolean): Boolean = !sawRunning && elapsedMs < WINDOW_MS
 
-    internal fun format(elapsedMs: Long): String = String.format(Locale.US, "+%.1fs since boot", elapsedMs / 1000.0)
+    internal fun format(elapsedMs: Long): String =
+        String.format(Locale.US, "+%.1fs since boot", elapsedMs / MILLIS_PER_SECOND)
 }

@@ -9,16 +9,22 @@ import java.nio.ByteBuffer
 import java.nio.CharBuffer
 import java.nio.charset.CodingErrorAction
 import java.util.concurrent.ConcurrentHashMap
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import moe.shizuku.manager.utils.Diag
 import moe.shizuku.manager.utils.newShellProcess
+
+/** How much of a script's stream is read at a time, in bytes. */
+private const val READ_BUFFER_BYTES = 8 * 1024
+
+/** How often a running script is checked for having exited. */
+private const val EXIT_POLL_MS = 100L
+
+/** Kills [process], when there is one; true when there was one to kill. */
+internal fun destroyProcess(process: Process?): Boolean = process != null && runCatching { process.destroy() }.isSuccess
 
 /**
  * Everything the app does to a module: put one there, switch it on, run it, take it away.
@@ -29,23 +35,13 @@ import moe.shizuku.manager.utils.newShellProcess
  */
 object AdbModuleManager {
 
-    private const val TAG = "AdbModuleManager"
     private const val ROOT_DIR = "adb_modules"
 
     /** The file in a module whose contents are the URL of its update manifest. */
     private const val UPDATE_MANIFEST = "update.json"
 
-    /** How much of a script's stream is read at a time, in bytes. */
-    private const val READ_BUFFER_BYTES = 8 * 1024
-
-    /** The services started and not yet stopped, so a user cannot start the same one twice. */
-    private val services = ConcurrentHashMap<String, Process>()
-
     /** The actions running right now, so a person can stop one instead of waiting it out. */
     private val actions = ConcurrentHashMap<String, Process>()
-
-    /** Where a service's output is read to, for as long as it runs. */
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /**
      * Where modules live.
@@ -58,7 +54,8 @@ object AdbModuleManager {
      * The fallback is the private directory for a device that has no external storage at all, where a module can be
      * installed and read but its scripts cannot run.
      */
-    fun modulesRoot(context: Context): File = File(context.getExternalFilesDir(null) ?: context.filesDir, ROOT_DIR)
+    private fun modulesRoot(context: Context): File =
+        File(context.getExternalFilesDir(null) ?: context.filesDir, ROOT_DIR)
 
     suspend fun list(context: Context): List<AdbModule> =
         withContext(Dispatchers.IO) { installedModules(modulesRoot(context)) }
@@ -100,7 +97,7 @@ object AdbModuleManager {
      * itself: the manifest can then say anything it likes - a changelog, a zip on another host - without the module
      * being reinstalled to change it.
      */
-    fun updateUrl(module: AdbModule): String? =
+    private fun updateUrl(module: AdbModule): String? =
         File(module.directory, UPDATE_MANIFEST)
             .takeIf { it.isFile }
             .let { file -> file?.let { runCatching { it.readText().trim() }.getOrNull() } }
@@ -130,14 +127,6 @@ object AdbModuleManager {
             }
             .getOrDefault(false)
 
-    fun delete(module: AdbModule): Boolean = module.directory.deleteRecursively()
-
-    fun isServiceRunning(module: AdbModule): Boolean =
-        services[module.id]?.let { process ->
-            // A process that has exited throws here, and a service that has exited is not running.
-            runCatching { process.exitValue() }.isFailure
-        } ?: false
-
     /**
      * Runs the module's action, asking [approve] about the command first.
      *
@@ -152,77 +141,35 @@ object AdbModuleManager {
     suspend fun runAction(
         module: AdbModule,
         approve: suspend (ModuleCommandRequest) -> Boolean,
-        onOutput: (String) -> Unit = {},
-    ): ModuleActionResult =
-        runScript(
-            module = module,
-            script = module.actionScript,
-            missing = "This module has no action script.",
-            background = false,
-            approve = approve,
-            log = module.lastActionLog,
-            onOutput = onOutput,
-        )
-
-    /**
-     * Starts the module's service, and leaves it running.
-     *
-     * What it prints goes to the module's service log rather than to a dialog: a service is the part of a module that
-     * runs with nobody watching, and it is read afterwards.
-     */
-    suspend fun startService(
-        module: AdbModule,
-        approve: suspend (ModuleCommandRequest) -> Boolean,
+        onOutput: (String) -> Unit,
     ): ModuleActionResult {
-        if (isServiceRunning(module)) {
-            return ModuleActionResult(0, "Already running.", "")
+        val script = module.actionScript ?: return failure("This module has no action script.")
+        if (!module.enabled) return failure("The module is switched off.")
+
+        val command =
+            moduleScriptCommand(
+                module = module,
+                script = script,
+                mode = ModuleSettings.accessMode,
+                trusted = ModuleSettings.isTrusted(module.id),
+                background = false,
+            )
+        if (!approve(ModuleCommandRequest(module, command))) {
+            return failure("The command was not approved.")
         }
 
-        val mode = ModuleSettings.getAccessMode()
-        if (!ModuleWebUi.canRunService(module, mode, ModuleSettings.allowsBackground())) {
-            return ModuleActionResult(-1, "", "Services need Full access and background actions allowed.")
+        val result = runCommand(command, onOutput, moduleId = module.id)
+        runCatching {
+            module.lastActionLog.parentFile?.mkdirs()
+            module.lastActionLog.writeText(result.combinedOutput)
         }
-        val script = module.serviceScript ?: return ModuleActionResult(-1, "", "This module has no service script.")
-        if (!module.enabled) {
-            return ModuleActionResult(-1, "", "The module is switched off.")
-        }
-
-        val command = moduleScriptCommand(module, script, mode, ModuleSettings.isTrusted(module.id), true)
-        if (!approve(ModuleCommandRequest(module, ModuleCommandSource.SERVICE, command))) {
-            return ModuleActionResult(-1, "", "The command was not approved.")
-        }
-
-        val process = newShellProcess(command) ?: return ModuleActionResult(-1, "", "Shizuku is not running.")
-
-        services[module.id] = process
-        Diag.info(TAG, "service started for ${module.id}")
-
-        scope.launch {
-            val output = StringBuilder()
-            readCapped(process.inputStream, output)
-            runCatching {
-                module.lastServiceLog.parentFile?.mkdirs()
-                module.lastServiceLog.writeText(output.toString())
-            }
-            services.remove(module.id)
-            Diag.info(TAG, "service for ${module.id} exited")
-        }
-
-        return ModuleActionResult(0, "Started.", "")
+        return result
     }
 
-    fun stopService(module: AdbModule): Boolean {
-        val process = services.remove(module.id) ?: return false
-
-        return runCatching {
-                process.destroy()
-                true
-            }
-            .getOrDefault(false)
-    }
+    private fun failure(message: String) = ModuleActionResult(-1, "", message)
 
     /**
-     * Stops a module's running action, by killing the process the same way [stopService] does.
+     * Stops a module's running action, by killing the process the same way [ModuleServices.stopService] does.
      *
      * The readers end when their streams do, so the run comes back with what the script had printed by then and with
      * the exit code the kill gave it - the console shows the output so far rather than nothing, and the module's log
@@ -231,15 +178,7 @@ object AdbModuleManager {
      *
      * False when the module has no action running.
      */
-    fun stopAction(module: AdbModule): Boolean {
-        val process = actions.remove(module.id) ?: return false
-
-        return runCatching {
-                process.destroy()
-                true
-            }
-            .getOrDefault(false)
-    }
+    fun stopAction(module: AdbModule): Boolean = destroyProcess(actions.remove(module.id))
 
     /**
      * A command a module's own WebUI asked for.
@@ -253,62 +192,23 @@ object AdbModuleManager {
         module: AdbModule,
         command: String,
         approve: suspend (ModuleCommandRequest) -> Boolean,
-        timeoutSeconds: Int = ModuleRunLimits.SCRIPT_TIMEOUT_SECONDS,
+        timeoutSeconds: Int,
     ): ModuleActionResult {
         if (
             !ModuleWebUi.canUseShellBridge(
                 module,
-                ModuleSettings.getAccessMode(),
+                ModuleSettings.accessMode,
                 ModuleSettings.isTrusted(module.id),
             )
         ) {
-            return ModuleActionResult(-1, "", "This module has no shell bridge.")
+            return failure("This module has no shell bridge.")
         }
 
-        if (
-            !ModuleSettings.isTrusted(module.id) &&
-                !approve(ModuleCommandRequest(module, ModuleCommandSource.WEB_UI, command))
-        ) {
-            return ModuleActionResult(-1, "", "The command was not approved.")
+        if (!ModuleSettings.isTrusted(module.id) && !approve(ModuleCommandRequest(module, command))) {
+            return failure("The command was not approved.")
         }
 
         return runCommand(command, timeoutSeconds = timeoutSeconds)
-    }
-
-    private suspend fun runScript(
-        module: AdbModule,
-        script: File?,
-        missing: String,
-        background: Boolean,
-        approve: suspend (ModuleCommandRequest) -> Boolean,
-        log: File,
-        onOutput: (String) -> Unit = {},
-    ): ModuleActionResult {
-        if (script == null) return ModuleActionResult(-1, "", missing)
-        if (!module.enabled) return ModuleActionResult(-1, "", "The module is switched off.")
-
-        val mode = ModuleSettings.getAccessMode()
-        val command =
-            moduleScriptCommand(
-                module = module,
-                script = script,
-                mode = mode,
-                trusted = ModuleSettings.isTrusted(module.id),
-                background = background,
-            )
-
-        if (!approve(ModuleCommandRequest(module, ModuleCommandSource.ACTION, command))) {
-            return ModuleActionResult(-1, "", "The command was not approved.")
-        }
-
-        val result = runCommand(command, onOutput, moduleId = module.id)
-
-        runCatching {
-            log.parentFile?.mkdirs()
-            log.writeText(result.combinedOutput)
-        }
-
-        return result
     }
 
     /**
@@ -325,8 +225,7 @@ object AdbModuleManager {
         timeoutSeconds: Int = ModuleRunLimits.SCRIPT_TIMEOUT_SECONDS,
     ): ModuleActionResult =
         withContext(Dispatchers.IO) {
-            val process =
-                newShellProcess(command) ?: return@withContext ModuleActionResult(-1, "", "Shizuku is not running.")
+            val process = newShellProcess(command) ?: return@withContext failure("Shizuku is not running.")
 
             val stdout = StringBuilder()
             val stderr = StringBuilder()
@@ -376,92 +275,85 @@ object AdbModuleManager {
             val exit = runCatching { process.exitValue() }.getOrNull()
             if (exit != null) return exit
 
-            delay(100)
+            delay(EXIT_POLL_MS)
         }
 
         return null
     }
+}
 
-    /**
-     * Reads a process's stream into [sink], keeping only what fits, and hands each piece to [onChunk].
-     *
-     * A module that prints in a loop would otherwise fill the manager's heap with its log: the format gives a stream a
-     * cap, and this is where it is applied - counted in bytes, because that is the unit the format gives it. What is
-     * reported is exactly what is kept, so a console and the log cannot come to hold different things.
-     *
-     * Past the cap the stream is still read, and thrown away. That is not tidiness: a process writing into a pipe
-     * nobody reads from blocks the moment the pipe fills, so a script that printed more than the cap would sit there
-     * until the clock stopped it instead of finishing - which is a script written for another implementation of this
-     * format, where the streams are drained, breaking here. The first [ModuleRunLimits.MAX_OUTPUT_BYTES] are what is
-     * kept.
-     *
-     * The bytes are decoded through a [Charsets.UTF_8] decoder instead of `String(bytes, UTF_8)`, and that is the whole
-     * reason for the shape of this: one read can end in the middle of a character, and decoding each read on its own
-     * would turn both halves into replacement characters and show a script's perfectly good text as mojibake. The
-     * decoder is what holds the half over until the rest of it arrives. Bytes that never become a character - a script
-     * printing junk - are replaced rather than refused, which is what a stream of somebody else's output has always
-     * been read as here.
-     */
-    internal fun readCapped(
-        stream: InputStream,
-        sink: StringBuilder,
-        onChunk: (String) -> Unit = {},
-    ) {
-        runCatching {
-            val bytes = ByteBuffer.allocate(READ_BUFFER_BYTES)
-            val chars = CharBuffer.allocate(READ_BUFFER_BYTES)
-            val decoder =
-                Charsets.UTF_8.newDecoder()
-                    .onMalformedInput(CodingErrorAction.REPLACE)
-                    .onUnmappableCharacter(CodingErrorAction.REPLACE)
+/**
+ * Reads a process's stream into [sink], keeping only what fits, and hands each piece to [onChunk].
+ *
+ * A module that prints in a loop would otherwise fill the manager's heap with its log: the format gives a stream a cap,
+ * and this is where it is applied - counted in bytes, because that is the unit the format gives it. What is reported is
+ * exactly what is kept, so a console and the log cannot come to hold different things.
+ *
+ * Past the cap the stream is still read, and thrown away. That is not tidiness: a process writing into a pipe nobody
+ * reads from blocks the moment the pipe fills, so a script that printed more than the cap would sit there until the
+ * clock stopped it instead of finishing - which is a script written for another implementation of this format, where
+ * the streams are drained, breaking here. The first [ModuleRunLimits.MAX_OUTPUT_BYTES] are what is kept.
+ *
+ * The bytes are decoded through a [Charsets.UTF_8] decoder instead of `String(bytes, UTF_8)`, and that is the whole
+ * reason for the shape of this: one read can end in the middle of a character, and decoding each read on its own would
+ * turn both halves into replacement characters and show a script's perfectly good text as mojibake. The decoder is what
+ * holds the half over until the rest of it arrives. Bytes that never become a character - a script printing junk - are
+ * replaced rather than refused.
+ */
+internal fun readCapped(
+    stream: InputStream,
+    sink: StringBuilder,
+    onChunk: (String) -> Unit = {},
+) {
+    val bytes = ByteBuffer.allocate(READ_BUFFER_BYTES)
+    val chars = CharBuffer.allocate(READ_BUFFER_BYTES)
+    val decoder =
+        Charsets.UTF_8.newDecoder()
+            .onMalformedInput(CodingErrorAction.REPLACE)
+            .onUnmappableCharacter(CodingErrorAction.REPLACE)
 
-            var total = 0
-            val drained = ByteArray(READ_BUFFER_BYTES)
+    // Decode everything that is whole and keep the tail: the bytes the decoder did not consume are a character that
+    // is not finished, and compact() moves them to the front of the buffer for the next read to complete. At the end
+    // of the stream that tail is reported as the replacement character it is rather than dropped silently.
+    fun emit(endOfInput: Boolean) {
+        bytes.flip()
+        chars.clear()
+        decoder.decode(bytes, chars, endOfInput)
+        if (endOfInput) decoder.flush(chars)
+        bytes.compact()
 
-            while (true) {
-                // At the cap the bytes are read and dropped, so the process never blocks on a full
-                // pipe. Under it, only what is left of the cap is read: the cap is the cap, and no
-                // byte that is kept is read past it.
-                if (total >= ModuleRunLimits.MAX_OUTPUT_BYTES) {
-                    if (stream.read(drained) <= 0) break
-                    continue
+        chars.flip()
+        if (chars.hasRemaining()) {
+            val text = chars.toString()
+            sink.append(text)
+            onChunk(text)
+        }
+    }
+
+    runCatching {
+        var total = 0
+        val drained = ByteArray(READ_BUFFER_BYTES)
+
+        while (true) {
+            // At the cap the bytes are read and dropped, so the process never blocks on a full pipe. Under it, only
+            // what is left of the cap is read: the cap is the cap, and no byte that is kept is read past it.
+            val keeping = total < ModuleRunLimits.MAX_OUTPUT_BYTES
+            val read =
+                if (keeping) {
+                    val room = minOf(bytes.remaining(), ModuleRunLimits.MAX_OUTPUT_BYTES - total)
+                    stream.read(bytes.array(), bytes.position(), room)
+                } else {
+                    stream.read(drained)
                 }
+            if (read <= 0) break
 
-                val room = minOf(bytes.remaining(), ModuleRunLimits.MAX_OUTPUT_BYTES - total)
-                val read = stream.read(bytes.array(), bytes.position(), room)
-                if (read <= 0) break
-
+            if (keeping) {
                 total += read
                 bytes.position(bytes.position() + read)
-
-                // Decode everything that is whole and keep the tail: the bytes the decoder did not
-                // consume are a character that is not finished, and compact() moves them to the
-                // front of the buffer for the next read to complete.
-                bytes.flip()
-                chars.clear()
-                decoder.decode(bytes, chars, false)
-                bytes.compact()
-
-                chars.flip()
-                if (chars.hasRemaining()) {
-                    val text = chars.toString()
-                    sink.append(text)
-                    onChunk(text)
-                }
-            }
-
-            // What the decoder is still holding is a character the stream stopped in the middle of.
-            // It is reported as the replacement character it is rather than dropped silently.
-            bytes.flip()
-            chars.clear()
-            decoder.decode(bytes, chars, true)
-            decoder.flush(chars)
-            chars.flip()
-            if (chars.hasRemaining()) {
-                val text = chars.toString()
-                sink.append(text)
-                onChunk(text)
+                emit(endOfInput = false)
             }
         }
+
+        emit(endOfInput = true)
     }
 }

@@ -1,4 +1,4 @@
-package moe.shizuku.manager.utils.ApkUtils
+package moe.shizuku.manager.utils
 
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
@@ -8,19 +8,20 @@ import android.content.IntentFilter
 import android.content.pm.PackageInstaller
 import android.os.Build
 import android.util.Log
+import androidx.core.content.IntentCompat
 import com.reandroid.apk.ApkModule
 import com.reandroid.archive.FileInputSource
 import java.io.File
+import moe.shizuku.manager.BuildConfig
 import moe.shizuku.manager.R
 import moe.shizuku.manager.ShizukuApplication
 import moe.shizuku.manager.ktx.registerNotExportedReceiver
-import moe.shizuku.manager.utils.ApkSigner
-import moe.shizuku.manager.utils.STUB_DEX_ASSET
-import moe.shizuku.manager.utils.renameHiddenCopy
-import moe.shizuku.manager.utils.renamePackage
-import moe.shizuku.manager.utils.stubApkModule
 
 private const val TAG = "ApkUtils"
+
+private inline fun logProgress(message: () -> String) {
+    if (BuildConfig.DEBUG) Log.i(TAG, message())
+}
 
 const val ORIGINAL_PACKAGE_NAME = "moe.shizuku.privileged.api"
 
@@ -49,37 +50,37 @@ fun File.changePackageName(
     maybeCreateSigningKey: Boolean = false,
     displayName: String? = null,
 ): File {
-    Log.i(TAG, "Loading APK")
+    logProgress { "Loading APK" }
     val module = ApkModule.loadApkFile(this)
     // A module whose manifest could not be parsed comes back with none, and passing that on ends
     // in an NPE from somewhere inside the library rather than in a sentence the screen can show.
-    val manifest = module.androidManifest ?: throw IllegalStateException("The APK's manifest could not be read")
+    val manifest = checkNotNull(module.androidManifest) { "The APK's manifest could not be read" }
 
-    Log.i(TAG, "Changing package name")
-    val oldPkgName = manifest.packageName ?: throw IllegalStateException("The APK's manifest has no package name")
+    logProgress { "Changing package name" }
+    val oldPkgName = checkNotNull(manifest.packageName) { "The APK's manifest has no package name" }
 
     // Renaming the package renames the app but not everything it is called by. Intent filter
     // actions (`<pkg>.START`, `.STOP`, the watchdog actions, the two request actions), the
     // non-exported-receiver permission and provider authorities are all strings in this same
     // manifest that carry the old name, and leaving them is what makes a hidden copy unreachable:
     // its own actions match no filter, and the actions that do match are rejected by code that
-    // compares against the runtime package name (issue #86). Authorities used to be the only one
-    // handled here; the walk below does all of them, and is what makes the copy whole. The new
-    // name goes on in [renamePackage], after that walk, and not here before it: see there for what
-    // writing it first did to every hidden copy (issue #94).
-    Log.i(TAG, "Rewriting what the package name is written into")
+    // compares against the runtime package name (issue #86). The walk below does all of them, and
+    // is what makes the copy whole. The new name goes on in [renamePackage], after that walk, and
+    // not here before it (issue #94).
+    logProgress { "Rewriting what the package name is written into" }
     val rewritten = manifest.renamePackage(oldPkgName, newPkgName)
-    Log.i(TAG, "Rewrote $rewritten manifest values that carried $oldPkgName")
+    logProgress { "Rewrote $rewritten manifest values that carried $oldPkgName" }
 
     // The name the copy is listed under, when the user asked for one - and after the rewrite, not
     // before it: whatever they typed is theirs, and a name that happens to begin with the old
     // package name is not something to rewrite a second time.
     if (manifest.renameHiddenCopy(displayName)) {
-        Log.i(TAG, "The copy is called $displayName in the launcher")
+        logProgress { "The copy is called $displayName in the launcher" }
     }
 
-    Log.i(TAG, "Inserting signing key")
-    val key = ApkSigner.getSigningKey(maybeCreateSigningKey)
+    logProgress { "Inserting signing key" }
+    // Made here when missing, because the keystore file has to exist before it is added below.
+    ApkSigner.getSigningKey(maybeCreateSigningKey)
     val keystore = ApkSigner.keystoreFile
     val keyInputSource = FileInputSource(keystore, "assets/${keystore.name}")
     module.add(keyInputSource)
@@ -99,7 +100,7 @@ fun File.changePackageName(
  * the device and the manifest does not: see that function for what the stub declares and why it declares so little.
  */
 fun createStubApk(pkgName: String, targetPackage: String): File {
-    Log.i(TAG, "Assembling the stub APK for $targetPackage")
+    logProgress { "Assembling the stub APK for $targetPackage" }
     val outFile = File(appContext.filesDir, "stub.apk")
 
     val dex = appContext.assets.open(STUB_DEX_ASSET).use { it.readBytes() }
@@ -132,11 +133,11 @@ private fun ApkModule.buildAndSign(
     outFile: File,
     maybeCreateSigningKey: Boolean = false,
 ): File {
-    Log.i(TAG, "Building new APK")
+    logProgress { "Building new APK" }
     val unsignedApk = File(workDir, "unsigned.apk")
     writeApk(unsignedApk)
 
-    Log.i(TAG, "Signing APK")
+    logProgress { "Signing APK" }
     val key = ApkSigner.getSigningKey(maybeCreateSigningKey)
     ApkSigner.sign(unsignedApk, outFile, key)
 
@@ -155,7 +156,7 @@ fun buildApkFilename(): String {
 
 fun Context.installPackage(
     apk: File,
-    cb: ((Boolean, String?) -> Unit)? = null,
+    cb: (Boolean, String?) -> Unit,
 ) {
     val installer = appContext.packageManager.packageInstaller
 
@@ -228,7 +229,7 @@ fun wakeStub(context: Context, stubPackage: String) {
 
 fun Context.uninstallPackage(
     pkgName: String,
-    cb: ((Boolean, String?) -> Unit)? = null,
+    cb: (Boolean, String?) -> Unit,
 ) {
     val installer = appContext.packageManager.packageInstaller
     val pendingIntent = createInstallerPendingIntent(0, cb)
@@ -237,7 +238,7 @@ fun Context.uninstallPackage(
 
 private var callback: ((Boolean, String?) -> Unit)? = null
 
-val installerReceiver =
+private val installerReceiver =
     object : BroadcastReceiver() {
         override fun onReceive(
             context: Context,
@@ -248,7 +249,8 @@ val installerReceiver =
 
             when (status) {
                 PackageInstaller.STATUS_PENDING_USER_ACTION -> {
-                    val confirmationIntent = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
+                    val confirmationIntent =
+                        IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java)
                     if (confirmationIntent != null) {
                         context.startActivity(confirmationIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                     }
@@ -265,7 +267,7 @@ val installerReceiver =
 
 private fun Context.createInstallerPendingIntent(
     sessionId: Int,
-    cb: ((Boolean, String?) -> Unit)? = null,
+    cb: (Boolean, String?) -> Unit,
 ): PendingIntent {
     callback = cb
 

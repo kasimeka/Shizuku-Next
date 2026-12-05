@@ -24,9 +24,7 @@ import androidx.compose.ui.unit.dp
  * container that says so.
  *
  * All three parts are on purpose. A radio on its own is a small mark to find on a long list, and it says the state to a
- * screen reader without saying it at a glance; the tint is what the eye finds first. A tick used to stand in for the
- * radio on some of these lists, which shifted every label along by its own width and read as a set rather than as a
- * choice.
+ * screen reader without saying it at a glance; the tint is what the eye finds first.
  *
  * Every dialog in the app that offers a set of mutually exclusive options draws them with this row, so picking a
  * default start method, a theme, an app op or the app hiding is run as all look like the same question being asked.
@@ -36,16 +34,18 @@ import androidx.compose.ui.unit.dp
  *
  * [enabled] false keeps a stored choice visible without offering it again, so the dialog still shows what is in force.
  */
+// [leading] is an optional icon before the label, not the row's content, so it keeps the name that says where it goes.
+@Suppress("ComposableLambdaParameterNaming")
 @Composable
 fun ChoiceRow(
     selected: Boolean,
     label: String,
     onClick: () -> Unit,
     supporting: String? = null,
-    leading: (@Composable () -> Unit)? = null,
     enabled: Boolean = true,
+    leading: (@Composable () -> Unit)? = null,
 ) {
-    val alpha = if (enabled) 1f else 0.38f
+    val alpha = if (enabled) 1f else DISABLED_ALPHA
     val content =
         (if (selected) {
                 MaterialTheme.colorScheme.onSecondaryContainer
@@ -98,3 +98,6 @@ fun ChoiceRow(
         }
     }
 }
+
+/** The content alpha Material uses for a disabled control. */
+private const val DISABLED_ALPHA = 0.38f

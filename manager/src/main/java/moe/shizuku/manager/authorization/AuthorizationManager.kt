@@ -3,7 +3,6 @@ package moe.shizuku.manager.authorization
 import android.content.pm.PackageInfo
 import android.os.Bundle
 import android.os.Parcel
-import java.util.*
 import moe.shizuku.manager.utils.Logger.LOGGER
 import rikka.parcelablelist.ParcelableListSlice
 import rikka.shizuku.Shizuku
@@ -16,34 +15,34 @@ data class ClientProcessInfo(
     val uid: Int,
     val pid: Int,
     val packageName: String,
-    val apiVersion: Int,
     val allowed: Boolean,
 )
 
 object AuthorizationManager {
 
-    private fun getApplications(userId: Int): List<PackageInfo> {
+    /** One call to the server's own transactions, with the reply's exception rethrown here. */
+    private fun <T> transact(code: Int, write: Parcel.() -> Unit, read: (Parcel) -> T): T {
         val data = Parcel.obtain()
         val reply = Parcel.obtain()
         return try {
             data.writeInterfaceToken("moe.shizuku.server.IShizukuService")
-            data.writeInt(userId)
-            try {
-                checkNotNull(Shizuku.binder)
-                    .transact(ServerConstants.BINDER_TRANSACTION_getApplications, data, reply, 0)
-            } catch (e: Throwable) {
-                throw RuntimeException(e)
-            }
+            data.write()
+            checkNotNull(Shizuku.binder).transact(code, data, reply, 0)
             reply.readException()
-            @Suppress("UNCHECKED_CAST")
-            (ParcelableListSlice.CREATOR.createFromParcel(reply) as ParcelableListSlice<PackageInfo>).list!!
+            read(reply)
         } finally {
             reply.recycle()
             data.recycle()
         }
     }
 
-    fun getPackages(exclude: List<String> = emptyList<String>()): List<PackageInfo> =
+    private fun getApplications(userId: Int): List<PackageInfo> =
+        transact(ServerConstants.BINDER_TRANSACTION_getApplications, { writeInt(userId) }) { reply ->
+            @Suppress("UNCHECKED_CAST")
+            (ParcelableListSlice.CREATOR.createFromParcel(reply) as ParcelableListSlice<PackageInfo>).list!!
+        }
+
+    fun getPackages(exclude: List<String>): List<PackageInfo> =
         getApplications(-1).filter { it.packageName !in exclude }
 
     /**
@@ -52,76 +51,65 @@ object AuthorizationManager {
      * This is the list behind the expandable rows in the Apps screen. It is not a list of every process the app has
      * running, and it does not persist anything.
      */
+    // A binder call rethrows whatever the server threw; an empty list is the answer to any failure.
+    @Suppress("TooGenericExceptionCaught")
     fun getClientProcesses(uids: IntArray): List<ClientProcessInfo> {
         if (uids.isEmpty() || Shizuku.binder == null) return emptyList()
 
-        val data = Parcel.obtain()
-        val reply = Parcel.obtain()
         return try {
-            data.writeInterfaceToken("moe.shizuku.server.IShizukuService")
-            data.writeInt(uids.size)
-            data.writeIntArray(uids)
-            checkNotNull(Shizuku.binder)
-                .transact(
-                    ServerConstants.BINDER_TRANSACTION_getClientProcesses,
-                    data,
-                    reply,
-                    0,
-                )
-            reply.readException()
-            @Suppress("UNCHECKED_CAST")
-            val slice = ParcelableListSlice.CREATOR.createFromParcel(reply) as ParcelableListSlice<Bundle>
-            slice.list.orEmpty().mapNotNull { bundle ->
-                val pid = bundle.getInt(ServerConstants.KEY_CLIENT_PROCESS_PID, 0)
-                if (pid <= 0) return@mapNotNull null
-                ClientProcessInfo(
-                    uid = bundle.getInt(ServerConstants.KEY_CLIENT_PROCESS_UID, 0),
-                    pid = pid,
-                    packageName = bundle.getString(ServerConstants.KEY_CLIENT_PROCESS_PACKAGE) ?: "",
-                    apiVersion = bundle.getInt(ServerConstants.KEY_CLIENT_PROCESS_API_VERSION, 0),
-                    allowed = bundle.getBoolean(ServerConstants.KEY_CLIENT_PROCESS_ALLOWED, false),
-                )
+            transact(
+                ServerConstants.BINDER_TRANSACTION_getClientProcesses,
+                {
+                    writeInt(uids.size)
+                    writeIntArray(uids)
+                },
+            ) { reply ->
+                @Suppress("UNCHECKED_CAST")
+                val slice = ParcelableListSlice.CREATOR.createFromParcel(reply) as ParcelableListSlice<Bundle>
+                slice.list.orEmpty().mapNotNull(::clientProcess)
             }
-        } catch (e: Throwable) {
+        } catch (e: Exception) {
             LOGGER.w(e, "getClientProcesses")
             emptyList()
-        } finally {
-            reply.recycle()
-            data.recycle()
         }
+    }
+
+    private fun clientProcess(bundle: Bundle): ClientProcessInfo? {
+        val pid = bundle.getInt(ServerConstants.KEY_CLIENT_PROCESS_PID, 0)
+        if (pid <= 0) return null
+        return ClientProcessInfo(
+            uid = bundle.getInt(ServerConstants.KEY_CLIENT_PROCESS_UID, 0),
+            pid = pid,
+            packageName = bundle.getString(ServerConstants.KEY_CLIENT_PROCESS_PACKAGE) ?: "",
+            allowed = bundle.getBoolean(ServerConstants.KEY_CLIENT_PROCESS_ALLOWED, false),
+        )
     }
 
     /** Stops one attached client process. The app itself is not force-stopped. */
+    // A binder call rethrows whatever the server threw; false is the answer to any failure.
+    @Suppress("TooGenericExceptionCaught")
     fun stopClientProcess(uid: Int, pid: Int): Boolean {
         if (pid <= 0 || Shizuku.binder == null) return false
 
-        val data = Parcel.obtain()
-        val reply = Parcel.obtain()
         return try {
-            data.writeInterfaceToken("moe.shizuku.server.IShizukuService")
-            data.writeInt(uid)
-            data.writeInt(pid)
-            checkNotNull(Shizuku.binder)
-                .transact(
-                    ServerConstants.BINDER_TRANSACTION_stopClientProcess,
-                    data,
-                    reply,
-                    0,
-                )
-            reply.readException()
-            reply.readInt() == 1
-        } catch (e: Throwable) {
+            transact(
+                ServerConstants.BINDER_TRANSACTION_stopClientProcess,
+                {
+                    writeInt(uid)
+                    writeInt(pid)
+                },
+            ) { reply ->
+                reply.readInt() == 1
+            }
+        } catch (e: Exception) {
             LOGGER.w(e, "stopClientProcess")
             false
-        } finally {
-            reply.recycle()
-            data.recycle()
         }
     }
 
-    fun granted(packageName: String, uid: Int): Boolean = ShizukuManager.storedGrant(uid) == Grant.Allowed
+    fun granted(uid: Int): Boolean = ShizukuManager.storedGrant(uid) == Grant.Allowed
 
-    fun grant(packageName: String, uid: Int) = ShizukuManager.setStoredGrant(uid, Grant.Allowed)
+    fun grant(uid: Int) = ShizukuManager.setStoredGrant(uid, Grant.Allowed)
 
-    fun revoke(packageName: String, uid: Int) = ShizukuManager.setStoredGrant(uid, null)
+    fun revoke(uid: Int) = ShizukuManager.setStoredGrant(uid, null)
 }

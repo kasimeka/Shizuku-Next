@@ -1,8 +1,11 @@
 package rikka.shizuku.server.util;
 
+import android.content.pm.IPackageManager;
 import android.content.pm.PackageInfo;
 import android.os.Build;
 import android.util.Log;
+
+import androidx.annotation.NonNull;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -12,24 +15,23 @@ import java.util.List;
 public final class InstalledPackagesCompat {
 
     private static final String TAG = "InstalledPackagesCompat";
-    private static final int ANDROID_13 = 33;
     private static final String PARCELED_LIST_SLICE = "android.content.pm.ParceledListSlice";
 
     private InstalledPackagesCompat() {
     }
 
+    @NonNull
     public static List<PackageInfo> getInstalledPackagesNoThrow(long flags, int userId) {
         try {
-            List<PackageInfo> packages = getInstalledPackages(flags, userId);
-            return packages == null ? Collections.emptyList() : packages;
+            return getInstalledPackages(flags, userId);
         } catch (Throwable e) {
             Log.w(TAG, "getInstalledPackages failed", e);
             return Collections.emptyList();
         }
     }
 
-    @SuppressWarnings("unchecked")
-    public static List<PackageInfo> getInstalledPackages(long flags, int userId) throws ReflectiveOperationException {
+    @NonNull
+    private static List<PackageInfo> getInstalledPackages(long flags, int userId) throws ReflectiveOperationException {
         // A process with an Application has a context and so a package manager of its own, and that
         // is the cheap way to the answer. A process without one - this server, a bare app_process -
         // has to build a system context first, which means ActivityThread.systemMain(): a
@@ -43,6 +45,7 @@ public final class InstalledPackagesCompat {
             try {
                 return viaPackageManagerObject(applicationPackageManager, flags, userId);
             } catch (NoSuchMethodException ignored) {
+                // No such method on this package manager: the service is asked instead.
             } catch (Exception e) {
                 Log.d(TAG, "getInstalledPackagesAsUser failed, falling back to hidden API", e);
             }
@@ -72,7 +75,7 @@ public final class InstalledPackagesCompat {
         Method method;
         Object result;
 
-        if (Build.VERSION.SDK_INT >= ANDROID_13) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             method = owner.getMethod("getInstalledPackages", long.class, int.class);
             result = invoke(method, packageManager, flags, userId);
         } else {
@@ -99,14 +102,7 @@ public final class InstalledPackagesCompat {
      * cannot be invoked from here, where the interface's is a public one the proxy answers to.
      */
     private static Class<?> packageManagerInterface(Object packageManager) {
-        try {
-            Class<?> iface = Class.forName("android.content.pm.IPackageManager");
-            if (iface.isInstance(packageManager)) {
-                return iface;
-            }
-        } catch (ClassNotFoundException ignored) {
-        }
-        return packageManager.getClass();
+        return packageManager instanceof IPackageManager ? IPackageManager.class : packageManager.getClass();
     }
 
     private static Object getPackageManager() throws ReflectiveOperationException {

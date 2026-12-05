@@ -28,7 +28,7 @@ class WifiControlTest {
 
     @Test
     fun `a list is one row per id, not one per printed line`() {
-        val entries = WifiControl.entries(listNetworks)
+        val entries = WifiCli.entries(listNetworks)
 
         // Six lines printed, four networks: the two transition rows are not networks of their own,
         // and the ids are the printed ones rather than positions in the list.
@@ -41,7 +41,7 @@ class WifiControlTest {
 
     @Test
     fun `the second security type of a transition network is not a second network`() {
-        val zero = WifiControl.entries(listNetworks).first { it.id == 0 }
+        val zero = WifiCli.entries(listNetworks).first { it.id == 0 }
 
         assertEquals("221 - IoT", zero.ssid)
         assertEquals("wpa2-psk", zero.security)
@@ -49,12 +49,12 @@ class WifiControlTest {
 
     @Test
     fun `a name with spaces in it stays one name`() {
-        assertEquals("221 - IoT", WifiControl.entries(listNetworks).first { it.id == 0 }.ssid)
+        assertEquals("221 - IoT", WifiCli.entries(listNetworks).first { it.id == 0 }.ssid)
     }
 
     @Test
     fun `rows are ordered by name, the way the screen shows them`() {
-        val names = WifiControl.entries(listNetworks).map { it.ssid }
+        val names = WifiCli.entries(listNetworks).map { it.ssid }
 
         assertEquals(listOf("221", "221 - IoT", "3D-Zc-ycxRt", "ABFSS_Conc"), names)
     }
@@ -63,7 +63,7 @@ class WifiControlTest {
     fun `a header and blank lines are not networks`() {
         assertEquals(
             0,
-            WifiControl.entries("Network Id      SSID                         Security type\n\n").size,
+            WifiCli.entries("Network Id      SSID                         Security type\n\n").size,
         )
     }
 
@@ -71,27 +71,27 @@ class WifiControlTest {
     fun `a phone with the radio off is told so, whatever the command answered`() {
         // `cmd wifi connect-network` exits 0 on a phone with wifi off and joins nothing, which is
         // why the radio is asked about on its own rather than inferred from the command.
-        assertEquals(WifiControl.Join.RADIO_OFF, WifiControl.joinVerdict(false, 0, null, "Home"))
-        assertEquals(WifiControl.Join.RADIO_OFF, WifiControl.joinVerdict(false, 0, "Other", "Home"))
+        assertEquals(WifiControl.Join.RADIO_OFF, WifiCli.joinVerdict(false, 0, null, "Home"))
+        assertEquals(WifiControl.Join.RADIO_OFF, WifiCli.joinVerdict(false, 0, "Other", "Home"))
     }
 
     @Test
     fun `joining is the name the status reports, not the exit code`() {
-        assertEquals(WifiControl.Join.CONNECTED, WifiControl.joinVerdict(true, 0, "Home", "Home"))
+        assertEquals(WifiControl.Join.CONNECTED, WifiCli.joinVerdict(true, 0, "Home", "Home"))
         // The same name in another case is the same network.
-        assertEquals(WifiControl.Join.CONNECTED, WifiControl.joinVerdict(true, 0, "HOME", "home"))
+        assertEquals(WifiControl.Join.CONNECTED, WifiCli.joinVerdict(true, 0, "HOME", "home"))
         // Being joined to something else is not having joined this one.
-        assertEquals(WifiControl.Join.FAILED, WifiControl.joinVerdict(true, 0, "Other", "Home"))
-        assertEquals(WifiControl.Join.FAILED, WifiControl.joinVerdict(true, 0, null, "Home"))
-        assertEquals(WifiControl.Join.FAILED, WifiControl.joinVerdict(true, 1, "Home", "Home"))
+        assertEquals(WifiControl.Join.FAILED, WifiCli.joinVerdict(true, 0, "Other", "Home"))
+        assertEquals(WifiControl.Join.FAILED, WifiCli.joinVerdict(true, 0, null, "Home"))
+        assertEquals(WifiControl.Join.FAILED, WifiCli.joinVerdict(true, 1, "Home", "Home"))
     }
 
     @Test
     fun `an unreadable radio does not stop the attempt`() {
         // Null is "the phone did not say", which is not the same as off: the attempt goes ahead
         // and the command's own answer decides.
-        assertEquals(WifiControl.Join.CONNECTED, WifiControl.joinVerdict(null, 0, "Home", "Home"))
-        assertEquals(WifiControl.Join.FAILED, WifiControl.joinVerdict(null, 0, null, "Home"))
+        assertEquals(WifiControl.Join.CONNECTED, WifiCli.joinVerdict(null, 0, "Home", "Home"))
+        assertEquals(WifiControl.Join.FAILED, WifiCli.joinVerdict(null, 0, null, "Home"))
     }
 
     @Test
@@ -108,7 +108,7 @@ class WifiControlTest {
                 "WifiInfo: SSID: \"221 - IoT\", BSSID: <none>, MAC: 02:00:00:00:00:00, " +
                 "Supplicant state: COMPLETED, RSSI: -50"
 
-        assertEquals("221 - IoT", WifiControl.connected(printed))
+        assertEquals("221 - IoT", WifiCli.connected(printed))
     }
 
     @Test
@@ -118,42 +118,42 @@ class WifiControlTest {
                 "WifiInfo: SSID: <unknown ssid>, BSSID: <none>, MAC: 02:00:00:00:00:00, " +
                 "Supplicant state: DISCONNECTED, RSSI: -127"
 
-        assertNull(WifiControl.connected(printed))
+        assertNull(WifiCli.connected(printed))
     }
 
     @Test
     fun `nothing at all is not a name either`() {
-        assertNull(WifiControl.connected("Wifi is enabled"))
+        assertNull(WifiCli.connected("Wifi is enabled"))
     }
 
     @Test
     fun `the security labels this app shows are what connect-network wants`() {
-        assertEquals("wpa2", WifiControl.type("WPA2"))
-        assertEquals("wpa3", WifiControl.type("WPA3"))
-        assertEquals("wep", WifiControl.type("WEP"))
-        assertEquals("owe", WifiControl.type("OWE"))
-        assertEquals("open", WifiControl.type("Open"))
+        assertEquals("wpa2", WifiCli.type("WPA2"))
+        assertEquals("wpa3", WifiCli.type("WPA3"))
+        assertEquals("wep", WifiCli.type("WEP"))
+        assertEquals("owe", WifiCli.type("OWE"))
+        assertEquals("open", WifiCli.type("Open"))
     }
 
     @Test
     fun `an ssid or a key with a quote in it survives the shell`() {
-        assertEquals("'plain'", WifiControl.quote("plain"))
-        assertEquals("'two words'", WifiControl.quote("two words"))
-        assertEquals("'it'\\''s'", WifiControl.quote("it's"))
+        assertEquals("'plain'", WifiCli.quote("plain"))
+        assertEquals("'two words'", WifiCli.quote("two words"))
+        assertEquals("'it'\\''s'", WifiCli.quote("it's"))
     }
 
     /** The name `state()` would read, without a shell to run it through. */
-    private fun statusOf(printed: String): Boolean = WifiControl.stateOf(printed)?.enabled == true
+    private fun statusOf(printed: String): Boolean = WifiCli.stateOf(printed)?.enabled == true
 
     @Test
     fun `a status that says neither thing is not a phone with wifi on`() {
         // What a read taken while the radio is being switched actually looked like on the device
         // that found this: one line, and not either of the two the command prints.
-        assertNull(WifiControl.stateOf("Wifi is unavailable"))
-        assertNull(WifiControl.stateOf(""))
+        assertNull(WifiCli.stateOf("Wifi is unavailable"))
+        assertNull(WifiCli.stateOf(""))
 
-        assertEquals(false, WifiControl.stateOf("Wifi is disabled")?.enabled)
-        assertEquals(true, WifiControl.stateOf("Wifi is enabled")?.enabled)
+        assertEquals(false, WifiCli.stateOf("Wifi is disabled")?.enabled)
+        assertEquals(true, WifiCli.stateOf("Wifi is enabled")?.enabled)
     }
 
     @Test
@@ -161,21 +161,21 @@ class WifiControlTest {
         val previous = mapOf("221 - iot" to 0)
 
         // The moment after a forget: the store is being rewritten and the listing has no rows.
-        assertEquals(previous, WifiControl.idsBySsid(emptyList(), networks = 5, previous = previous))
+        assertEquals(previous, WifiCli.idsBySsid(emptyList(), networks = 5, previous = previous))
     }
 
     @Test
     fun `an empty listing is the truth when there is nothing to list`() {
         val previous = mapOf("221 - iot" to 0)
 
-        assertEquals(emptyMap<String, Int>(), WifiControl.idsBySsid(emptyList(), networks = 0, previous = previous))
+        assertEquals(emptyMap<String, Int>(), WifiCli.idsBySsid(emptyList(), networks = 0, previous = previous))
     }
 
     @Test
     fun `names are matched whatever their case is`() {
         val saved = listOf(WifiControl.Entry(id = 7, ssid = "Home_5G", security = "wpa2-psk"))
 
-        val ids = WifiControl.idsBySsid(saved, networks = 1, previous = emptyMap())
+        val ids = WifiCli.idsBySsid(saved, networks = 1, previous = emptyMap())
 
         assertEquals(7, ids["home_5g"])
     }

@@ -9,14 +9,14 @@ import android.app.ActivityManagerHidden;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
 import android.os.Binder;
-import android.os.Build;
 import android.os.RemoteException;
 import android.text.TextUtils;
 
-import androidx.annotation.RequiresApi;
+import androidx.annotation.NonNull;
 
-import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 import kotlin.collections.ArraysKt;
 import rikka.hidden.compat.ActivityManagerApis;
@@ -25,28 +25,35 @@ import rikka.shizuku.server.util.Android17Compat;
 import rikka.hidden.compat.adapter.ProcessObserverAdapter;
 import rikka.hidden.compat.adapter.UidObserverAdapter;
 
-public class BinderSender {
+public final class BinderSender {
 
-    private static final Logger LOGGER = new Logger("BinderSender");
+    static final Logger LOGGER = new Logger("BinderSender");
 
     private static final String PERMISSION_MANAGER = "moe.shizuku.manager.permission.MANAGER";
-    private static final String PERMISSION = "moe.shizuku.manager.permission.API_V23";
+
+    /** The pid [sendBinder] is given when only the uid is known. */
+    private static final int NO_PID = -1;
 
     private static Binder sServer;
 
-    private static class ProcessObserver extends ProcessObserverAdapter {
+    private BinderSender() {
+    }
 
-        private static final List<Integer> PID_LIST = new ArrayList<>();
+    static final class ProcessObserver extends ProcessObserverAdapter {
+
+        private static final Set<Integer> PIDS = new HashSet<>();
 
         @Override
         public void onForegroundActivitiesChanged(int pid, int uid, boolean foregroundActivities) throws RemoteException {
             LOGGER.d("onForegroundActivitiesChanged: pid=%d, uid=%d, foregroundActivities=%s", pid, uid, foregroundActivities ? "true" : "false");
 
-            synchronized (PID_LIST) {
-                if (PID_LIST.contains(pid) || !foregroundActivities) {
+            if (!foregroundActivities) {
+                return;
+            }
+            synchronized (PIDS) {
+                if (!PIDS.add(pid)) {
                     return;
                 }
-                PID_LIST.add(pid);
             }
 
             sendBinder(uid, pid);
@@ -56,11 +63,8 @@ public class BinderSender {
         public void onProcessDied(int pid, int uid) {
             LOGGER.d("onProcessDied: pid=%d, uid=%d", pid, uid);
 
-            synchronized (PID_LIST) {
-                int index = PID_LIST.indexOf(pid);
-                if (index != -1) {
-                    PID_LIST.remove(index);
-                }
+            synchronized (PIDS) {
+                PIDS.remove(pid);
             }
         }
 
@@ -68,21 +72,19 @@ public class BinderSender {
         public void onProcessStateChanged(int pid, int uid, int procState) throws RemoteException {
             LOGGER.d("onProcessStateChanged: pid=%d, uid=%d, procState=%d", pid, uid, procState);
 
-            synchronized (PID_LIST) {
-                if (PID_LIST.contains(pid)) {
+            synchronized (PIDS) {
+                if (!PIDS.add(pid)) {
                     return;
                 }
-                PID_LIST.add(pid);
             }
 
             sendBinder(uid, pid);
         }
     }
 
-    @RequiresApi(api = Build.VERSION_CODES.N)
-    private static class UidObserver extends UidObserverAdapter {
+    static final class UidObserver extends UidObserverAdapter {
 
-        private static final List<Integer> UID_LIST = new ArrayList<>();
+        private static final Set<Integer> UIDS = new HashSet<>();
 
         @Override
         public void onUidActive(int uid) throws RemoteException {
@@ -108,37 +110,30 @@ public class BinderSender {
         }
 
         @Override
-        public void onUidGone(int uid, boolean disabled) throws RemoteException {
+        public void onUidGone(int uid, boolean disabled) {
             LOGGER.d("onUidGone: uid=%d, disabled=%s", uid, Boolean.toString(disabled));
 
-            uidGone(uid);
-        }
-
-        private void uidStarts(int uid) throws RemoteException {
-            synchronized (UID_LIST) {
-                if (UID_LIST.contains(uid)) {
-                    LOGGER.v("Uid %d already starts", uid);
-                    return;
-                }
-                UID_LIST.add(uid);
-                LOGGER.v("Uid %d starts", uid);
-            }
-
-            sendBinder(uid, -1);
-        }
-
-        private void uidGone(int uid) {
-            synchronized (UID_LIST) {
-                int index = UID_LIST.indexOf(uid);
-                if (index != -1) {
-                    UID_LIST.remove(index);
+            synchronized (UIDS) {
+                if (UIDS.remove(uid)) {
                     LOGGER.v("Uid %d dead", uid);
                 }
             }
         }
+
+        private static void uidStarts(int uid) throws RemoteException {
+            synchronized (UIDS) {
+                if (!UIDS.add(uid)) {
+                    LOGGER.v("Uid %d already starts", uid);
+                    return;
+                }
+                LOGGER.v("Uid %d starts", uid);
+            }
+
+            sendBinder(uid, NO_PID);
+        }
     }
 
-    private static void sendBinder(int uid, int pid) throws RemoteException {
+    static void sendBinder(int uid, int pid) throws RemoteException {
         List<String> packages = PackageManagerApis.getPackagesForUidNoThrow(uid);
         if (packages.isEmpty())
             return;
@@ -146,31 +141,32 @@ public class BinderSender {
         LOGGER.d("sendBinder to uid %d: packages=%s", uid, TextUtils.join(", ", packages));
         ServerLog.mark("sendBinder to uid " + uid + ", pid " + pid);
 
-        int userId = uid / 100000;
+        int userId = Uids.userId(uid);
         for (String packageName : packages) {
             PackageInfo pi = Android17Compat.getPackageInfo(packageName, PackageManager.GET_PERMISSIONS, userId);
             if (pi == null || pi.requestedPermissions == null)
                 continue;
 
             if (ArraysKt.contains(pi.requestedPermissions, PERMISSION_MANAGER)) {
-                boolean granted;
-                if (pid == -1)
-                    granted = Android17Compat.checkPermission(PERMISSION_MANAGER, uid) == PackageManager.PERMISSION_GRANTED;
-                else
-                    granted = ActivityManagerApis.checkPermission(PERMISSION_MANAGER, pid, uid) == PackageManager.PERMISSION_GRANTED;
-
-                if (granted) {
+                if (holdsManagerPermission(uid, pid)) {
                     ShizukuService.sendBinderToManager(sServer, userId);
                     return;
                 }
-            } else if (ArraysKt.contains(pi.requestedPermissions, PERMISSION)) {
+            } else if (ArraysKt.contains(pi.requestedPermissions, ServerConstants.PERMISSION)) {
                 ShizukuService.sendBinderToUserApp(sServer, packageName, userId);
                 return;
             }
         }
     }
 
-    public static void register(Binder server) {
+    private static boolean holdsManagerPermission(int uid, int pid) throws RemoteException {
+        int result = pid == NO_PID
+                ? Android17Compat.checkPermission(PERMISSION_MANAGER, uid)
+                : ActivityManagerApis.checkPermission(PERMISSION_MANAGER, pid, uid);
+        return result == PackageManager.PERMISSION_GRANTED;
+    }
+
+    public static void register(@NonNull Binder server) {
         sServer = server;
 
         try {
@@ -179,18 +175,13 @@ public class BinderSender {
             LOGGER.e(tr, "registerProcessObserver");
         }
 
-        if (Build.VERSION.SDK_INT >= 26) {
-            int flags = UID_OBSERVER_GONE | UID_OBSERVER_IDLE | UID_OBSERVER_ACTIVE;
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-                flags |= UID_OBSERVER_CACHED;
-            }
-            try {
-                ActivityManagerApis.registerUidObserver(new UidObserver(), flags,
-                        ActivityManagerHidden.PROCESS_STATE_UNKNOWN,
-                        null);
-            } catch (Throwable tr) {
-                LOGGER.e(tr, "registerUidObserver");
-            }
+        try {
+            ActivityManagerApis.registerUidObserver(new UidObserver(),
+                    UID_OBSERVER_GONE | UID_OBSERVER_IDLE | UID_OBSERVER_ACTIVE | UID_OBSERVER_CACHED,
+                    ActivityManagerHidden.PROCESS_STATE_UNKNOWN,
+                    null);
+        } catch (Throwable tr) {
+            LOGGER.e(tr, "registerUidObserver");
         }
     }
 }

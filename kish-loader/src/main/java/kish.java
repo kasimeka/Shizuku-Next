@@ -1,5 +1,9 @@
+import android.annotation.SuppressLint;
 import android.content.pm.ApplicationInfo;
 import android.os.IBinder;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 
 import java.io.File;
 import java.lang.reflect.Method;
@@ -19,7 +23,7 @@ public final class kish {
     private kish() {
     }
 
-    public static void main(String[] args) throws Throwable {
+    public static void main(@NonNull String[] args) throws Throwable {
         String manager = System.getenv("KISH_MANAGER_ID");
         if (manager == null || manager.isEmpty()) {
             manager = moe.shizuku.kish.loader.BuildConfig.MANAGER_APPLICATION_ID;
@@ -40,6 +44,8 @@ public final class kish {
     }
 
     /** IPackageManager.getApplicationInfo, whose flags are an int before Android 13 and a long since. */
+    @SuppressLint("PrivateApi") // app_process runs outside an app's hidden API policy; the dex has no stubs to link.
+    @Nullable
     private static ApplicationInfo applicationInfo(String packageName, int userId) throws Throwable {
         Class<?> serviceManager = Class.forName("android.os.ServiceManager");
         IBinder binder = (IBinder) serviceManager.getMethod("getService", String.class).invoke(null, "package");

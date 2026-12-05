@@ -67,7 +67,7 @@ public class EmptySharedPreferencesImpl implements SharedPreferences {
 
     }
 
-    private static class EditorImpl implements Editor {
+    static final class EditorImpl implements Editor {
 
         @Override
         public Editor putString(String key, @Nullable String value) {

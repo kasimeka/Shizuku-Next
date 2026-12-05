@@ -7,6 +7,8 @@ import android.os.ServiceManager;
 import android.os.SystemClock;
 import android.util.Log;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 
 /**
  * Watches this process from the inside, and ends it when it has stopped being able to work.
@@ -67,18 +69,10 @@ public final class ServerWatchdog {
 
     private static volatile long lastBeat;
     private static volatile boolean stopped;
-    private static Handler handler;
+    private static volatile Handler handler;
     private static Thread thread;
 
-    private static final Runnable BEAT = new Runnable() {
-        @Override
-        public void run() {
-            lastBeat = SystemClock.uptimeMillis();
-            if (!stopped && handler != null) {
-                handler.postDelayed(this, BEAT_INTERVAL_MS);
-            }
-        }
-    };
+    private static final Runnable BEAT = ServerWatchdog::beat;
 
     private ServerWatchdog() {
     }
@@ -89,7 +83,7 @@ public final class ServerWatchdog {
      * Called once, from the constructor that has the looper to watch and the system services
      * already waited for.
      */
-    public static synchronized void start(Handler mainHandler) {
+    public static synchronized void start(@NonNull Handler mainHandler) {
         if (thread != null) {
             return;
         }
@@ -99,40 +93,49 @@ public final class ServerWatchdog {
         lastBeat = SystemClock.uptimeMillis();
         mainHandler.post(BEAT);
 
-        final long startedAt = SystemClock.uptimeMillis();
-        thread = new Thread(new Runnable() {
-            @Override
-            public void run() {
-                while (!stopped) {
-                    try {
-                        Thread.sleep(CHECK_INTERVAL_MS);
-                    } catch (InterruptedException e) {
-                        return;
-                    }
-
-                    if (stopped || SystemClock.uptimeMillis() - startedAt < STARTUP_GRACE_MS) {
-                        continue;
-                    }
-
-                    long silentFor = SystemClock.uptimeMillis() - lastBeat;
-                    if (silentFor > HANG_TIMEOUT_MS) {
-                        logHang(silentFor);
-                        die();
-                        return;
-                    }
-
-                    String dead = deadSystemService();
-                    if (dead != null) {
-                        ServerLog.mark("system service " + dead + " is gone; this process cannot go on");
-                        LOGGER.e("system service %s is gone, exiting", dead);
-                        die();
-                        return;
-                    }
-                }
-            }
-        }, "server-watchdog");
+        long startedAt = SystemClock.uptimeMillis();
+        thread = new Thread(() -> watch(startedAt), "server-watchdog");
         thread.setDaemon(true);
         thread.start();
+    }
+
+    /** Says the main thread is still there, and asks to be run again in [BEAT_INTERVAL_MS]. */
+    private static void beat() {
+        lastBeat = SystemClock.uptimeMillis();
+        Handler current = handler;
+        if (!stopped && current != null) {
+            current.postDelayed(BEAT, BEAT_INTERVAL_MS);
+        }
+    }
+
+    /** The watchdog thread: checks every [CHECK_INTERVAL_MS] until stopped, or until this process has to die. */
+    private static void watch(long startedAt) {
+        while (!stopped) {
+            try {
+                Thread.sleep(CHECK_INTERVAL_MS);
+            } catch (InterruptedException e) {
+                return;
+            }
+
+            if (stopped || SystemClock.uptimeMillis() - startedAt < STARTUP_GRACE_MS) {
+                continue;
+            }
+
+            long silentFor = SystemClock.uptimeMillis() - lastBeat;
+            if (silentFor > HANG_TIMEOUT_MS) {
+                logHang(silentFor);
+                die();
+                return;
+            }
+
+            String dead = deadSystemService();
+            if (dead != null) {
+                ServerLog.mark("system service " + dead + " is gone; this process cannot go on");
+                LOGGER.e("system service %s is gone, exiting", dead);
+                die();
+                return;
+            }
+        }
     }
 
     /** Stops watching, for the exits that are meant to happen. */
@@ -153,6 +156,7 @@ public final class ServerWatchdog {
      * whether the platform still has the service, and a cached proxy is exactly what cannot be
      * trusted here.
      */
+    @Nullable
     private static String deadSystemService() {
         for (String name : REQUIRED_SERVICES) {
             try {

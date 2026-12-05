@@ -166,12 +166,12 @@ private fun extension(name: String): String {
  */
 fun mimeOf(name: String): String {
     val extension = extension(name)
-    if (extension.isEmpty()) return Wildcard
-    return KnownTypes[extension] ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: Wildcard
+    if (extension.isEmpty()) return WILDCARD
+    return KNOWN_TYPES[extension] ?: MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: WILDCARD
 }
 
 /** What a file is offered as when nothing can say. */
-const val Wildcard = "*/*"
+private const val WILDCARD = "*/*"
 
 /**
  * The types worth being sure about, in the order the platform gets them wrong or not at all.
@@ -180,7 +180,7 @@ const val Wildcard = "*/*"
  * one whose wildcard fallback is most visible, since the package installer is then only one of a screenful of apps with
  * an opinion about it.
  */
-private val KnownTypes =
+private val KNOWN_TYPES =
     mapOf(
         // Installing is the only thing that can be done with these, and the installer is what claims
         // the archive type. The split-bundle extensions are the same package in a wrapper.

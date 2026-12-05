@@ -17,7 +17,7 @@ class ReapplyTest {
     @Test
     fun `a recorded block the platform has lost is put back`() {
         val gone =
-            PackageTools.toReapply(
+            AppFirewall.toReapply(
                 recorded = setOf("com.example.blocked"),
                 installed = setOf("com.example.blocked", "com.example.other"),
                 blockedNow = { false },
@@ -29,7 +29,7 @@ class ReapplyTest {
     @Test
     fun `a block that is still in place is left alone`() {
         val gone =
-            PackageTools.toReapply(
+            AppFirewall.toReapply(
                 recorded = setOf("com.example.blocked"),
                 installed = setOf("com.example.blocked"),
                 blockedNow = { true },
@@ -41,7 +41,7 @@ class ReapplyTest {
     @Test
     fun `an app that is no longer installed is not asked about`() {
         val gone =
-            PackageTools.toReapply(
+            AppFirewall.toReapply(
                 recorded = setOf("com.example.gone"),
                 installed = setOf("com.example.other"),
                 blockedNow = { false },
@@ -53,7 +53,7 @@ class ReapplyTest {
     @Test
     fun `only the ones that are missing are put back`() {
         val gone =
-            PackageTools.toReapply(
+            AppFirewall.toReapply(
                 recorded = setOf("com.example.gone", "com.example.kept", "com.example.lost"),
                 installed = setOf("com.example.kept", "com.example.lost", "com.example.unrelated"),
                 blockedNow = { it == "com.example.kept" },
@@ -65,7 +65,7 @@ class ReapplyTest {
     @Test
     fun `nothing recorded is nothing to do`() {
         val gone =
-            PackageTools.toReapply(
+            AppFirewall.toReapply(
                 recorded = emptySet(),
                 installed = setOf("com.example.app"),
                 blockedNow = { false },

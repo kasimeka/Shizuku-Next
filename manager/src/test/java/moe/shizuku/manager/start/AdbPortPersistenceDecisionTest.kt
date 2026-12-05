@@ -14,15 +14,18 @@ import org.junit.Test
  */
 class AdbPortPersistenceDecisionTest {
 
-    private fun persist(
-        overLoopback: Boolean = true,
-        tcpMode: Boolean = true,
-        fallbackDevice: Boolean = true,
-        declined: Boolean = false,
-        refusedOnThisBuild: Boolean = false,
-        current: Int? = null,
-        wanted: Int = 5555,
-    ) = shouldAutoPersistPort(overLoopback, tcpMode, fallbackDevice, declined, refusedOnThisBuild, current, wanted)
+    private val headUnit =
+        PortFallbackFacts(
+            overLoopback = true,
+            tcpMode = true,
+            fallbackDevice = true,
+            declined = false,
+            refusedOnThisBuild = false,
+            wanted = 5555,
+        )
+
+    private fun persist(facts: PortFallbackFacts = headUnit, current: Int? = null) =
+        shouldAutoPersistPort(facts, current)
 
     @Test
     fun `a head unit starting without wifi gets the port`() {
@@ -32,7 +35,7 @@ class AdbPortPersistenceDecisionTest {
 
     @Test
     fun `a device the fallback is not for never gets it`() {
-        assertFalse(persist(fallbackDevice = false))
+        assertFalse(persist(headUnit.copy(fallbackDevice = false)))
     }
 
     @Test
@@ -55,22 +58,22 @@ class AdbPortPersistenceDecisionTest {
 
     @Test
     fun `only the start without a network asks for it`() {
-        assertFalse(persist(overLoopback = false))
+        assertFalse(persist(headUnit.copy(overLoopback = false)))
     }
 
     @Test
     fun `without tcp mode every start would close it again`() {
-        assertFalse(persist(tcpMode = false))
+        assertFalse(persist(headUnit.copy(tcpMode = false)))
     }
 
     @Test
     fun `a port the user switched off stays off`() {
-        assertFalse(persist(declined = true))
+        assertFalse(persist(headUnit.copy(declined = true)))
     }
 
     @Test
     fun `a build that refused it is not asked again`() {
-        assertFalse(persist(refusedOnThisBuild = true))
+        assertFalse(persist(headUnit.copy(refusedOnThisBuild = true)))
     }
 
     @Test
@@ -80,7 +83,7 @@ class AdbPortPersistenceDecisionTest {
 
     @Test
     fun `no port to keep is nothing to write`() {
-        assertFalse(persist(wanted = 0))
+        assertFalse(persist(headUnit.copy(wanted = 0)))
     }
 
     @Test

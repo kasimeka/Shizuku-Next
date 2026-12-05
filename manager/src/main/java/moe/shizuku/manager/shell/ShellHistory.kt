@@ -1,6 +1,7 @@
 package moe.shizuku.manager.shell
 
 import android.content.Context
+import androidx.core.content.edit
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -59,7 +60,7 @@ object ShellHistory {
     }
 
     fun clear(context: Context): List<Entry> {
-        prefs(context).edit().remove(KEY).apply()
+        prefs(context).edit { remove(KEY) }
         return emptyList()
     }
 
@@ -73,6 +74,6 @@ object ShellHistory {
                 }
             )
         }
-        prefs(context).edit().putString(KEY, array.toString()).apply()
+        prefs(context).edit { putString(KEY, array.toString()) }
     }
 }

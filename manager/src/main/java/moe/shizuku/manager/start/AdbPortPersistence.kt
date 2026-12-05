@@ -67,8 +67,6 @@ object AdbPortPersistence {
     /** The port the setting asks for, or 0 to leave adbd not listening. */
     private fun wantedPort(enable: Boolean): Int = if (enable) ShizukuSettings.getTcpPort() else 0
 
-    suspend fun apply(enable: Boolean): Outcome = operations.withLock { applyLocked(enable) }
-
     private suspend fun applyLocked(enable: Boolean): Outcome =
         withContext(Dispatchers.IO) {
             val port = wantedPort(enable)
@@ -125,7 +123,7 @@ object AdbPortPersistence {
     }
 
     /** What the property currently says, or null when nothing can read it. */
-    suspend fun read(): Int? =
+    private suspend fun read(): Int? =
         withContext(Dispatchers.IO) {
             if (!ShizukuStateMachine.isRunning()) return@withContext null
 
@@ -139,15 +137,6 @@ object AdbPortPersistence {
 
             printed.toString().trim().toIntOrNull()
         }
-
-    /**
-     * Whether the setting and the property agree, for the switch's own state: a switch that says on while the platform
-     * refused the write would be a lie.
-     */
-    suspend fun isApplied(): Boolean {
-        if (!ShizukuSettings.getPersistAdbPort()) return false
-        return read() == ShizukuSettings.getTcpPort()
-    }
 
     /** Read once per process: the policy does not change while the system runs. */
     @Volatile private var selinuxNotEnforcedCache: Boolean? = null
@@ -194,47 +183,55 @@ object AdbPortPersistence {
         val tcpMode = ShizukuSettings.getTcpMode()
 
         if (shouldClearAutoPort(ShizukuSettings.getPersistAdbPortAuto(), overLoopback, tcpMode)) {
-            when (applyLocked(false)) {
-                Outcome.APPLIED -> {
-                    ShizukuSettings.setPersistAdbPort(false)
-                    ShizukuSettings.setPersistAdbPortAuto(false)
-                    Diag.info(
-                        AppConstants.TAG,
-                        "The start no longer needs the ADB port after a reboot; $KEY is cleared",
-                    )
-                }
-
-                else -> Diag.warn(AppConstants.TAG, "Could not clear $KEY the fallback wrote")
-            }
-            return
+            clearAutoPort()
+        } else {
+            persistIfNeeded(
+                PortFallbackFacts(
+                    overLoopback = overLoopback,
+                    tcpMode = tcpMode,
+                    fallbackDevice = needsTcpPortFallback(context),
+                    declined = ShizukuSettings.getPersistAdbPortDeclined(),
+                    refusedOnThisBuild = ShizukuSettings.getPersistAdbPortRefusedBuild() == Build.FINGERPRINT,
+                    wanted = ShizukuSettings.getTcpPort(),
+                )
+            )
         }
+    }
 
-        val wanted = ShizukuSettings.getTcpPort()
-        val fallbackDevice = needsTcpPortFallback(context)
+    private suspend fun clearAutoPort() {
+        when (applyLocked(false)) {
+            Outcome.APPLIED -> {
+                ShizukuSettings.setPersistAdbPort(false)
+                ShizukuSettings.setPersistAdbPortAuto(false)
+                Diag.info(AppConstants.TAG, "The start no longer needs the ADB port after a reboot; $KEY is cleared")
+            }
+
+            else -> Diag.warn(AppConstants.TAG, "Could not clear $KEY the fallback wrote")
+        }
+    }
+
+    private suspend fun persistIfNeeded(facts: PortFallbackFacts) {
+        // Everything that needs no shell first: on a device the fallback is not for, this is
+        // where it ends, without a single command sent.
+        if (!shouldAutoPersistPort(facts, current = null)) return
+
+        val current = read()
+        when {
+            current == facts.wanted -> {
+                // Already there - written by an earlier start, or by the user. Make the switch say so.
+                if (!ShizukuSettings.getPersistAdbPort()) {
+                    ShizukuSettings.setPersistAdbPort(true)
+                    ShizukuSettings.setPersistAdbPortAuto(true)
+                }
+            }
+            shouldAutoPersistPort(facts, current) -> writeAutoPort(facts.wanted)
+        }
+    }
+
+    private suspend fun writeAutoPort(wanted: Int) {
         // A port the user switched on is theirs even when this write brings it to a new port:
         // only the fallback's own port may be taken back when the start no longer needs it.
         val userOwned = ShizukuSettings.getPersistAdbPort() && !ShizukuSettings.getPersistAdbPortAuto()
-        val declined = ShizukuSettings.getPersistAdbPortDeclined()
-        val refusedHere = ShizukuSettings.getPersistAdbPortRefusedBuild() == Build.FINGERPRINT
-        // Everything that needs no shell first: on a device the fallback is not for, this is
-        // where it ends, without a single command sent.
-        if (!shouldAutoPersistPort(overLoopback, tcpMode, fallbackDevice, declined, refusedHere, null, wanted)) {
-            return
-        }
-
-        val current = read()
-        if (current == wanted) {
-            // Already there - written by an earlier start, or by the user. Make the switch say so.
-            if (!ShizukuSettings.getPersistAdbPort()) {
-                ShizukuSettings.setPersistAdbPort(true)
-                ShizukuSettings.setPersistAdbPortAuto(true)
-            }
-            return
-        }
-        if (!shouldAutoPersistPort(overLoopback, tcpMode, fallbackDevice, declined, refusedHere, current, wanted)) {
-            return
-        }
-
         when (applyLocked(true)) {
             Outcome.APPLIED -> {
                 ShizukuSettings.setPersistAdbPort(true)
@@ -258,10 +255,7 @@ object AdbPortPersistence {
             // A command that did not run, or a read-back that failed, says nothing about the
             // platform: not remembering it here lets a later start try again.
             Outcome.UNKNOWN ->
-                Diag.warn(
-                    AppConstants.TAG,
-                    "Start without Wi-Fi: could not confirm $KEY; a later start will try again",
-                )
+                Diag.warn(AppConstants.TAG, "Start without Wi-Fi: could not confirm $KEY; a later start will try again")
 
             Outcome.UNAVAILABLE -> Unit
         }
@@ -293,23 +287,30 @@ internal fun writeOutcome(exitCode: Int, readBack: Int?, port: Int): AdbPortPers
 internal fun tcpPortFallback(hotspotDisplacesClient: Boolean?, selinuxNotEnforced: Boolean): Boolean =
     hotspotDisplacesClient == true || selinuxNotEnforced
 
+/** What the no-network fallback knows about a device before it asks the shell anything. */
+internal data class PortFallbackFacts(
+    val overLoopback: Boolean,
+    val tcpMode: Boolean,
+    /** The device needs the TCP port ([tcpPortFallback]). */
+    val fallbackDevice: Boolean,
+    /** The user switched the port off. */
+    val declined: Boolean,
+    val refusedOnThisBuild: Boolean,
+    /** The port the setting asks for. */
+    val wanted: Int,
+)
+
 /**
  * Whether the no-network fallback should write the persistent ADB port: the start is the one without a network, TCP
- * mode keeps the TCP port (without it every start closes the port again), the device needs the TCP port
- * ([tcpPortFallback]), the user has not switched the port off, this build has not refused it, and the property does not
- * already say [wanted]. [current] is null when it is not known yet, which is the cheap first pass before anything asks
- * the shell. On a phone whose radio holds a hotspot next to Wi-Fi and whose SELinux is enforced this is always false.
+ * mode keeps the TCP port (without it every start closes the port again), the device needs the TCP port, the user has
+ * not switched the port off, this build has not refused it, and the property does not already say the wanted port.
+ * [current] is null when it is not known yet, which is the cheap first pass before anything asks the shell. On a phone
+ * whose radio holds a hotspot next to Wi-Fi and whose SELinux is enforced this is always false.
  */
-internal fun shouldAutoPersistPort(
-    overLoopback: Boolean,
-    tcpMode: Boolean,
-    fallbackDevice: Boolean,
-    declined: Boolean,
-    refusedOnThisBuild: Boolean,
-    current: Int?,
-    wanted: Int,
-): Boolean =
-    overLoopback && tcpMode && fallbackDevice && !declined && !refusedOnThisBuild && wanted > 0 && current != wanted
+internal fun shouldAutoPersistPort(facts: PortFallbackFacts, current: Int?): Boolean =
+    with(facts) {
+        overLoopback && tcpMode && fallbackDevice && !declined && !refusedOnThisBuild && wanted > 0 && current != wanted
+    }
 
 /**
  * Whether a persistent port the fallback wrote should go: the start is no longer the one without a network, or TCP mode

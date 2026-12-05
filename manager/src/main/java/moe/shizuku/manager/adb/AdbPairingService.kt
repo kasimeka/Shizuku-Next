@@ -1,7 +1,12 @@
 package moe.shizuku.manager.adb
 
-import android.annotation.TargetApi
-import android.app.*
+import android.app.ForegroundServiceStartNotAllowedException
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.RemoteInput
+import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
@@ -9,18 +14,23 @@ import android.os.Build
 import android.os.IBinder
 import android.util.Log
 import android.widget.Toast
+import androidx.annotation.RequiresApi
 import androidx.lifecycle.Observer
 import java.net.ConnectException
+import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
 import moe.shizuku.manager.AppConstants
+import moe.shizuku.manager.BuildConfig
 import moe.shizuku.manager.MainActivity
 import moe.shizuku.manager.R
 import moe.shizuku.manager.ShizukuSettings
 import rikka.core.ktx.unsafeLazy
 
-@TargetApi(Build.VERSION_CODES.R)
+/**
+ * The notification flow of pairing: searches for the pairing service and takes the code as a reply to its notification.
+ */
 class AdbPairingService : Service() {
 
     companion object {
@@ -28,41 +38,38 @@ class AdbPairingService : Service() {
         const val NOTIFICATION_CHANNEL = "adb_pairing"
         const val NOTIFICATION_ID = 1
 
-        private const val tag = "AdbPairingService"
+        private const val TAG = "AdbPairingService"
 
-        private const val replyRequestId = 1
-        private const val stopRequestId = 2
-        private const val retryRequestId = 3
-        private const val launchRequestId = 4
-        private const val startRequestId = 5
-        private const val startAction = "start"
-        private const val stopAction = "stop"
-        private const val replyAction = "reply"
-        private const val remoteInputResultKey = "paring_code"
-        private const val portKey = "paring_code"
-        private const val hostKey = "pairing_host"
+        private const val REPLY_REQUEST_ID = 1
+        private const val STOP_REQUEST_ID = 2
+        private const val RETRY_REQUEST_ID = 3
+        private const val LAUNCH_REQUEST_ID = 4
+        private const val START_REQUEST_ID = 5
+        private const val START_ACTION = "start"
+        private const val STOP_ACTION = "stop"
+        private const val REPLY_ACTION = "reply"
+        private const val REMOTE_INPUT_RESULT_KEY = "paring_code"
+        private const val PORT_KEY = "paring_code"
+        private const val HOST_KEY = "pairing_host"
 
-        fun startIntent(context: Context): Intent {
-            return Intent(context, AdbPairingService::class.java).setAction(startAction)
-        }
+        fun startIntent(context: Context): Intent =
+            Intent(context, AdbPairingService::class.java).setAction(START_ACTION)
 
-        fun stopIntent(context: Context): Intent {
-            return Intent(context, AdbPairingService::class.java).setAction(stopAction)
-        }
+        fun stopIntent(context: Context): Intent = Intent(context, AdbPairingService::class.java).setAction(STOP_ACTION)
 
-        private fun replyIntent(context: Context, host: String, port: Int): Intent {
-            return Intent(context, AdbPairingService::class.java)
-                .setAction(replyAction)
-                .putExtra(hostKey, host)
-                .putExtra(portKey, port)
-        }
+        internal fun replyIntent(context: Context, host: String, port: Int): Intent =
+            Intent(context, AdbPairingService::class.java)
+                .setAction(REPLY_ACTION)
+                .putExtra(HOST_KEY, host)
+                .putExtra(PORT_KEY, port)
     }
 
+    /** The running search; null while none is running. */
     private var adbMdns: AdbMdns? = null
 
     private val observer =
         Observer<Pair<String, Int>> { (host, port) ->
-            Log.i(tag, "Pairing service host: $host, port: $port")
+            if (BuildConfig.DEBUG) Log.i(TAG, "Pairing service host: $host, port: $port")
             if (port <= 0) return@Observer
 
             // Since the service could be killed before user finishing input,
@@ -71,8 +78,6 @@ class AdbPairingService : Service() {
 
             getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification)
         }
-
-    private var started = false
 
     override fun onCreate() {
         super.onCreate()
@@ -87,11 +92,7 @@ class AdbPairingService : Service() {
                     .apply {
                         setSound(null, null)
                         setShowBadge(false)
-                        // Added in API 29; the service is annotated for R but can be created on older
-                        // platforms through the pairing fallback.
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                            setAllowBubbles(false)
-                        }
+                        setAllowBubbles(false)
                     }
             )
     }
@@ -99,50 +100,51 @@ class AdbPairingService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val notification =
             when (intent?.action) {
-                startAction -> {
-                    onStart()
-                }
-                replyAction -> {
-                    val code = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(remoteInputResultKey) ?: ""
-                    val host = intent.getStringExtra(hostKey) ?: "127.0.0.1"
-                    val port = intent.getIntExtra(portKey, -1)
+                START_ACTION -> onStart()
+                REPLY_ACTION -> {
+                    val code = RemoteInput.getResultsFromIntent(intent)?.getCharSequence(REMOTE_INPUT_RESULT_KEY) ?: ""
+                    val host = intent.getStringExtra(HOST_KEY) ?: "127.0.0.1"
+                    val port = intent.getIntExtra(PORT_KEY, -1)
                     if (port != -1) {
                         onInput(code.toString(), host, port)
                     } else {
                         onStart()
                     }
                 }
-                stopAction -> {
+                STOP_ACTION -> {
                     stopForeground(STOP_FOREGROUND_REMOVE)
                     stopSelf()
                     null
                 }
-                else -> {
-                    return START_NOT_STICKY
-                }
+                else -> return START_NOT_STICKY
             }
-        if (notification != null) {
-            try {
-                // The three-argument overload is API 29; below it the service still has to be
-                // promoted, or the platform stops it after the startForegroundService window.
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    startForeground(
-                        NOTIFICATION_ID,
-                        notification,
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_MANIFEST,
-                    )
-                } else {
-                    startForeground(NOTIFICATION_ID, notification)
-                }
-            } catch (e: Throwable) {
-                Log.e(tag, "startForeground failed", e)
-
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && e is ForegroundServiceStartNotAllowedException) {
-                    getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification)
-                }
-            }
-        }
+        if (notification != null) promote(notification)
         return START_REDELIVER_INTENT
+    }
+
+    /** Makes this a foreground service, and posts the notification anyway where the platform refuses. */
+    private fun promote(notification: Notification) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                promoteOrPost(notification)
+            } else {
+                startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MANIFEST)
+            }
+        } catch (e: IllegalStateException) {
+            Log.e(TAG, "startForeground failed", e)
+        } catch (e: SecurityException) {
+            Log.e(TAG, "startForeground failed", e)
+        }
+    }
+
+    @RequiresApi(Build.VERSION_CODES.S)
+    private fun promoteOrPost(notification: Notification) {
+        try {
+            startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MANIFEST)
+        } catch (e: ForegroundServiceStartNotAllowedException) {
+            Log.e(TAG, "startForeground failed", e)
+            getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, notification)
+        }
     }
 
     override fun onTimeout(startId: Int) {
@@ -152,15 +154,13 @@ class AdbPairingService : Service() {
     }
 
     private fun startSearch() {
-        if (started) return
-        started = true
+        if (adbMdns != null) return
         adbMdns = AdbMdns(this, AdbMdns.TLS_PAIRING, observer).apply { start() }
     }
 
     private fun stopSearch() {
-        if (!started) return
-        started = false
         adbMdns?.stop()
+        adbMdns = null
     }
 
     override fun onDestroy() {
@@ -173,68 +173,45 @@ class AdbPairingService : Service() {
         return searchingNotification
     }
 
+    // The pairing outlives the reply that started it, and stops this service when it is done.
+    @OptIn(DelicateCoroutinesApi::class)
     private fun onInput(code: String, host: String, port: Int): Notification {
         GlobalScope.launch(Dispatchers.IO) {
             val key =
-                try {
-                    AdbKey(PreferenceAdbKeyStore(ShizukuSettings.getPreferences()), "shizuku")
-                } catch (e: Throwable) {
-                    e.printStackTrace()
-                    return@launch
-                }
+                runCatching { AdbKey(PreferenceAdbKeyStore(ShizukuSettings.getPreferences()), "shizuku") }
+                    .getOrElse {
+                        Log.w(TAG, "Failed to load adb key", it)
+                        return@launch
+                    }
 
-            AdbPairingClient(host, port, code, key)
-                .runCatching {
-                    start()
-                }
-                .onFailure {
-                    handleResult(false, it)
-                }
-                .onSuccess {
-                    handleResult(it, null)
-                }
+            handleResult(AdbPairingClient(host, port, code, key).runCatching { start() })
         }
 
         return workingNotification
     }
 
-    private fun handleResult(success: Boolean, exception: Throwable?) {
+    private fun handleResult(result: Result<Boolean>) {
         stopForeground(STOP_FOREGROUND_DETACH)
 
+        val success = result.getOrDefault(false)
         val title: String
         val text: String?
-
         if (success) {
-            Log.i(tag, "Pair succeed")
-
+            Log.i(TAG, "Pair succeed")
             title = getString(R.string.notification_adb_pairing_succeed_title)
             text = getString(R.string.notification_adb_pairing_succeed_text)
-
             stopSearch()
         } else {
+            val exception = result.exceptionOrNull()
+            Log.w(TAG, "Pair failed", exception)
             title = getString(R.string.notification_adb_pairing_failed_title)
-
             text =
                 when (exception) {
-                    is ConnectException -> {
-                        getString(R.string.cannot_connect_port)
-                    }
-                    is AdbInvalidPairingCodeException -> {
-                        getString(R.string.paring_code_is_wrong)
-                    }
-                    is AdbKeyException -> {
-                        getString(R.string.adb_error_key_store)
-                    }
-                    else -> {
-                        exception?.let { Log.getStackTraceString(it) }
-                    }
+                    is ConnectException -> getString(R.string.cannot_connect_port)
+                    is AdbInvalidPairingCodeException -> getString(R.string.paring_code_is_wrong)
+                    is AdbKeyException -> getString(R.string.adb_error_key_store)
+                    else -> exception?.let { Log.getStackTraceString(it) }
                 }
-
-            if (exception != null) {
-                Log.w(tag, "Pair failed", exception)
-            } else {
-                Log.w(tag, "Pair failed")
-            }
         }
 
         getSystemService(NotificationManager::class.java)
@@ -246,12 +223,12 @@ class AdbPairingService : Service() {
                     .setContentTitle(title)
                     .setContentText(text)
                     .apply {
-                        if (!success) {
-                            addAction(retryNotificationAction)
-                        } else {
+                        if (success) {
                             setContentIntent(launchPendingIntent)
                             addAction(startNotificationAction)
                             setAutoCancel(true)
+                        } else {
+                            addAction(retryNotificationAction)
                         }
                     }
                     .build(),
@@ -268,7 +245,7 @@ class AdbPairingService : Service() {
     private val launchPendingIntent by unsafeLazy {
         PendingIntent.getActivity(
             this,
-            launchRequestId,
+            LAUNCH_REQUEST_ID,
             launchIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
@@ -280,14 +257,14 @@ class AdbPairingService : Service() {
         val pendingIntent =
             PendingIntent.getActivity(
                 this,
-                startRequestId,
+                START_REQUEST_ID,
                 startIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
 
         Notification.Action.Builder(
                 null,
-                getString(R.string.home_button_start),
+                getString(R.string.start),
                 pendingIntent,
             )
             .build()
@@ -297,7 +274,7 @@ class AdbPairingService : Service() {
         val pendingIntent =
             PendingIntent.getService(
                 this,
-                stopRequestId,
+                STOP_REQUEST_ID,
                 stopIntent(this),
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_IMMUTABLE else 0,
             )
@@ -314,14 +291,14 @@ class AdbPairingService : Service() {
         val pendingIntent =
             PendingIntent.getService(
                 this,
-                retryRequestId,
+                RETRY_REQUEST_ID,
                 startIntent(this),
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_IMMUTABLE else 0,
             )
 
         Notification.Action.Builder(
                 null,
-                getString(R.string.notification_adb_pairing_retry),
+                getString(R.string.retry),
                 pendingIntent,
             )
             .build()
@@ -329,7 +306,7 @@ class AdbPairingService : Service() {
 
     private val replyNotificationAction by unsafeLazy {
         val remoteInput =
-            RemoteInput.Builder(remoteInputResultKey).run {
+            RemoteInput.Builder(REMOTE_INPUT_RESULT_KEY).run {
                 setLabel(getString(R.string.dialog_adb_pairing_paring_code))
                 build()
             }
@@ -337,7 +314,7 @@ class AdbPairingService : Service() {
         val pendingIntent =
             PendingIntent.getForegroundService(
                 this,
-                replyRequestId,
+                REPLY_REQUEST_ID,
                 replyIntent(this, "127.0.0.1", -1),
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
                     PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
@@ -359,7 +336,7 @@ class AdbPairingService : Service() {
 
         PendingIntent.getForegroundService(
             this,
-            replyRequestId,
+            REPLY_REQUEST_ID,
             replyIntent(this, host, port),
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
                 PendingIntent.FLAG_MUTABLE or PendingIntent.FLAG_UPDATE_CURRENT

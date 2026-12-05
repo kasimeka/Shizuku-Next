@@ -68,7 +68,7 @@ class DisplayNameTest {
         assertNull("  ${"a".repeat(MAX_DISPLAY_NAME_LENGTH)}  ".validateDisplayName())
 
         assertEquals(
-            R.string.stealth_error_display_name_too_long,
+            R.plurals.stealth_error_display_name_too_long,
             "a".repeat(MAX_DISPLAY_NAME_LENGTH + 1).validateDisplayName(),
         )
     }

@@ -3,12 +3,21 @@ package rikka.shizuku.server
 import android.os.FileObserver
 import android.util.Log
 import java.io.File
-import java.util.*
+import java.util.Collections
 import java.util.concurrent.CopyOnWriteArraySet
+import moe.shizuku.server.BuildConfig
 
 interface ApkChangedListener {
     fun onApkChanged()
 }
+
+private const val TAG = "ShizukuServer"
+
+/** inotify's IN_IGNORED: the watch was removed, by the observer being stopped or the folder going away. */
+private const val IN_IGNORED = 0x00008000
+
+/** inotify's IN_ISDIR: the event is about a directory. */
+private const val IN_ISDIR = 0x40000000
 
 private val observers = Collections.synchronizedMap(HashMap<String, ApkChangedObserver>())
 
@@ -22,26 +31,26 @@ object ApkChangedObservers {
      */
     @JvmStatic
     fun start(apkPath: String, listener: ApkChangedListener): Boolean {
-        // inotify watchs inode, if the there are still processes holds the file, DELTE_SELF will not be triggered
-        // so we need to watch the parent folder
-
+        // inotify watches the inode, and while a process still holds the file DELETE_SELF is not triggered, so the
+        // parent folder is watched instead.
         val path = File(apkPath).parent ?: return false
-        synchronized(observers) {
-            val existing = observers[path]
-            if (existing != null) {
-                existing.addListener(listener)
-                return true
-            }
-            if (!File(path).isDirectory) {
-                return false
-            }
-            val observer = ApkChangedObserver(path)
-            observers[path] = observer
-            observer.startWatching()
-            observer.addListener(listener)
-            return true
+        return synchronized(observers) {
+            val observer = observers[path] ?: watch(path)
+            observer?.addListener(listener)
+            observer != null
         }
     }
+
+    /** A new observer on [path], registered and watching, or null when the folder is not there. */
+    private fun watch(path: String): ApkChangedObserver? =
+        if (File(path).isDirectory) {
+            ApkChangedObserver(path).also {
+                observers[path] = it
+                it.startWatching()
+            }
+        } else {
+            null
+        }
 
     /**
      * Removes [listener] from every observer and stops any observer left without listeners.
@@ -66,6 +75,7 @@ object ApkChangedObservers {
 }
 
 /** Watches one APK folder for a `base.apk` deletion. */
+@Suppress("DEPRECATION") // FileObserver(File, Int) is API 29, and minSdk is 24.
 class ApkChangedObserver(private val path: String) : FileObserver(path, DELETE) {
 
     private val listeners = CopyOnWriteArraySet<ApkChangedListener>()
@@ -89,9 +99,11 @@ class ApkChangedObserver(private val path: String) : FileObserver(path, DELETE) 
      * Stops the watch on a `base.apk` deletion, removes this observer from the shared map, and tells every listener.
      */
     override fun onEvent(event: Int, path: String?) {
-        Log.d("ShizukuServer", "onEvent: ${eventToString(event)} $path")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "onEvent: ${eventToString(event)} $path")
+        }
 
-        if ((event and 0x00008000 /* IN_IGNORED */) != 0 || path == null) {
+        if ((event and IN_IGNORED) != 0 || path == null) {
             return
         }
 
@@ -107,66 +119,38 @@ class ApkChangedObserver(private val path: String) : FileObserver(path, DELETE) 
     /** Starts the inotify watch and logs its path. */
     override fun startWatching() {
         super.startWatching()
-        Log.d("ShizukuServer", "start watching $path")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "start watching $path")
+        }
     }
 
     /** Stops the inotify watch and logs its path. */
     override fun stopWatching() {
         super.stopWatching()
-        Log.d("ShizukuServer", "stop watching $path")
+        if (BuildConfig.DEBUG) {
+            Log.d(TAG, "stop watching $path")
+        }
     }
 }
 
-private fun eventToString(event: Int): String {
-    val sb = StringBuilder()
-    if (event and FileObserver.ACCESS == FileObserver.ACCESS) {
-        sb.append("ACCESS").append(" | ")
-    }
-    if (event and FileObserver.MODIFY == FileObserver.MODIFY) {
-        sb.append("MODIFY").append(" | ")
-    }
-    if (event and FileObserver.ATTRIB == FileObserver.ATTRIB) {
-        sb.append("ATTRIB").append(" | ")
-    }
-    if (event and FileObserver.CLOSE_WRITE == FileObserver.CLOSE_WRITE) {
-        sb.append("CLOSE_WRITE").append(" | ")
-    }
-    if (event and FileObserver.CLOSE_NOWRITE == FileObserver.CLOSE_NOWRITE) {
-        sb.append("CLOSE_NOWRITE").append(" | ")
-    }
-    if (event and FileObserver.OPEN == FileObserver.OPEN) {
-        sb.append("OPEN").append(" | ")
-    }
-    if (event and FileObserver.MOVED_FROM == FileObserver.MOVED_FROM) {
-        sb.append("MOVED_FROM").append(" | ")
-    }
-    if (event and FileObserver.MOVED_TO == FileObserver.MOVED_TO) {
-        sb.append("MOVED_TO").append(" | ")
-    }
-    if (event and FileObserver.CREATE == FileObserver.CREATE) {
-        sb.append("CREATE").append(" | ")
-    }
-    if (event and FileObserver.DELETE == FileObserver.DELETE) {
-        sb.append("DELETE").append(" | ")
-    }
-    if (event and FileObserver.DELETE_SELF == FileObserver.DELETE_SELF) {
-        sb.append("DELETE_SELF").append(" | ")
-    }
-    if (event and FileObserver.MOVE_SELF == FileObserver.MOVE_SELF) {
-        sb.append("MOVE_SELF").append(" | ")
-    }
+private val EVENT_NAMES =
+    listOf(
+        FileObserver.ACCESS to "ACCESS",
+        FileObserver.MODIFY to "MODIFY",
+        FileObserver.ATTRIB to "ATTRIB",
+        FileObserver.CLOSE_WRITE to "CLOSE_WRITE",
+        FileObserver.CLOSE_NOWRITE to "CLOSE_NOWRITE",
+        FileObserver.OPEN to "OPEN",
+        FileObserver.MOVED_FROM to "MOVED_FROM",
+        FileObserver.MOVED_TO to "MOVED_TO",
+        FileObserver.CREATE to "CREATE",
+        FileObserver.DELETE to "DELETE",
+        FileObserver.DELETE_SELF to "DELETE_SELF",
+        FileObserver.MOVE_SELF to "MOVE_SELF",
+        IN_IGNORED to "IN_IGNORED",
+        IN_ISDIR to "IN_ISDIR",
+    )
 
-    if (event and 0x00008000 == 0x00008000) {
-        sb.append("IN_IGNORED").append(" | ")
-    }
-
-    if (event and 0x40000000 == 0x40000000) {
-        sb.append("IN_ISDIR").append(" | ")
-    }
-
-    return if (sb.isNotEmpty()) {
-        sb.substring(0, sb.length - 3)
-    } else {
-        sb.toString()
-    }
-}
+/** The names of the bits set in [event], joined with " | ". */
+internal fun eventToString(event: Int): String =
+    EVENT_NAMES.filter { (mask, _) -> event and mask == mask }.joinToString(" | ") { it.second }

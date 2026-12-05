@@ -1,54 +1,44 @@
 package moe.shizuku.manager.utils;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 
 import java.util.LinkedHashMap;
 import java.util.Locale;
 
-
 public class MultiLocaleEntity extends LinkedHashMap<String, String> {
 
-    public abstract static class LocaleProvider {
-        public abstract Locale get();
-    }
+    private static final long serialVersionUID = 1L;
 
-    public static final LocaleProvider DEFAULT_LOCAL_PROVIDER = new LocaleProvider() {
-        @Override
-        public Locale get() {
-            return Locale.getDefault();
-        }
-    };
-
-    private static LocaleProvider sLocaleProvider = DEFAULT_LOCAL_PROVIDER;
-
+    @Nullable
     public String get() {
-        return get(sLocaleProvider.get());
+        return get(Locale.getDefault());
     }
 
+    @Nullable
     public String get(@NonNull Locale locale) {
         if (size() > 0) {
             String language = locale.getLanguage();
             String region = locale.getCountry();
 
             // fully match
-            locale = new Locale(language, region);
+            String full = region.isEmpty() ? language : language + "_" + region;
             for (String l : keySet()) {
-                if (locale.toString().equals(l.replace('-', '_'))) {
+                if (full.equals(l.replace('-', '_'))) {
                     return get(l);
                 }
             }
 
             // match language only keys
-            locale = new Locale(language);
             for (String l : keySet()) {
-                if (locale.toString().equals(l)) {
+                if (language.equals(l)) {
                     return get(l);
                 }
             }
 
             // match a language_region with only language
             for (String l : keySet()) {
-                if (l.startsWith(locale.toString())) {
+                if (l.startsWith(language)) {
                     return get(l);
                 }
             }

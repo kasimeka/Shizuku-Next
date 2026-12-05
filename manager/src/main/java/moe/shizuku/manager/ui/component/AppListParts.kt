@@ -37,6 +37,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -50,7 +51,6 @@ import androidx.core.graphics.drawable.toBitmap
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.shizuku.manager.R
-import moe.shizuku.manager.utils.UserHandleCompat
 
 /**
  * The pictures the two app screens share: a filter chip that carries its own count, the count badge inside it, app
@@ -65,8 +65,8 @@ fun appLabel(pm: PackageManager, pi: PackageInfo): String =
 
 /**
  * One filter, sized to its share of the row rather than to its label, with its label and how many apps it holds centred
- * together. A stock chip sizes to its text, which left the four ragged on the left and hid the counts somewhere else
- * entirely. A translated label or a wide font shrinks inside the chip rather than wrapping into a column of letters.
+ * together, so a row of them is even rather than ragged. A translated label or a wide font shrinks inside the chip
+ * rather than wrapping into a column of letters.
  */
 @Composable
 fun AppFilterChip(
@@ -141,7 +141,7 @@ fun AppFilterChip(
  * selected filter reads as one object. Enough to read at a glance, not enough to shout.
  */
 @Composable
-fun CountBadge(count: Int, selected: Boolean) {
+private fun CountBadge(count: Int, selected: Boolean) {
     Box(
         modifier =
             Modifier.defaultMinSize(minWidth = 18.dp, minHeight = 18.dp)
@@ -172,13 +172,6 @@ fun CountBadge(count: Int, selected: Boolean) {
     }
 }
 
-/**
- * A short label in a small rounded chip, the same shape family as the filter chips and the count inside them.
- *
- * A row's state belongs here rather than at the end of the line under the name: that line is the package name, which is
- * long, and a suffix bolted onto it is the first thing a narrow screen cuts off leaving a stray separator and no state
- * at all.
- */
 /** How much a chip wants to be noticed. */
 enum class ChipEmphasis {
     /** A line that says something else entirely, in the theme's neutral. */
@@ -200,18 +193,6 @@ enum class ChipEmphasis {
     HIDDEN,
 }
 
-/*
- * Three colours the scheme does not have. It has an error red, which means "something is wrong"
- * rather than "this came with the device", and no green or brown at all - and these three chips
- * are facts about an app, not the app being unhappy, so borrowing the error role for one of them
- * would say the wrong thing.
- *
- * Alpha in the literal rather than a colour faded at the call site, so the tint sits over whatever
- * is behind the chip - a card, a sheet, a pressed row - instead of over its own layer. Five
- * parts in ten of the colour and a near-white label, because the first attempt used a low alpha
- * with the same hue as the text: brown at a quarter over a dark card came out as rgb(75,73,75),
- * which is grey, and the label on it could not be read either.
- */
 /** The room a chip leaves around its label, on each side. */
 private val ChipPadding = 8.dp
 
@@ -224,11 +205,11 @@ private val ChipPadding = 8.dp
  */
 val AppStatusLabels =
     listOf(
-        R.string.manage_status_system,
-        R.string.manage_status_user,
+        R.string.system,
+        R.string.user,
         R.string.manage_status_suspended,
-        R.string.manage_status_disabled,
-        R.string.manage_status_hidden,
+        R.string.disabled,
+        R.string.hidden,
     )
 
 /** The labels an activity row's chip can carry, which is a different set and a different width. */
@@ -253,20 +234,30 @@ val ActivityStatusLabels =
  */
 @Composable
 fun statusChipMinWidth(labels: List<Int>): Dp {
-    val context = LocalContext.current
+    val resources = LocalResources.current
     val measurer = rememberTextMeasurer()
     val style = MaterialTheme.typography.labelSmall
     val density = LocalDensity.current
 
-    return remember(measurer, style, density) {
+    return remember(labels, resources, measurer, style, density) {
         val widest = labels.maxOf { id ->
-            measurer.measure(AnnotatedString(context.getString(id)), style).size.width
+            measurer.measure(AnnotatedString(resources.getString(id)), style).size.width
         }
 
         with(density) { widest.toDp() } + ChipPadding * 2
     }
 }
 
+/*
+ * Three colours the scheme does not have. It has an error red, which means "something is wrong"
+ * rather than "this came with the device", and no green or brown at all - and these three chips
+ * are facts about an app, not the app being unhappy, so borrowing the error role for one of them
+ * would say the wrong thing.
+ *
+ * Alpha in the literal rather than a colour faded at the call site, so the tint sits over whatever
+ * is behind the chip - a card, a sheet, a pressed row - instead of over its own layer. Half the
+ * colour and a near-white label: a low alpha with the label's hue comes out grey over a dark card.
+ */
 private val ChipRedSurface = Color(0x4DFF5252)
 private val ChipRedLabel = Color(0xFFFFDAD6)
 private val ChipGreenSurface = Color(0x4D2E7D32)
@@ -274,6 +265,13 @@ private val ChipGreenLabel = Color(0xFFD7F5D9)
 private val ChipBrownSurface = Color(0x4DD7A87E)
 private val ChipBrownLabel = Color(0xFFF2DCC8)
 
+/**
+ * A short label in a small rounded chip, the same shape family as the filter chips and the count inside them.
+ *
+ * A row's state belongs here rather than at the end of the line under the name: that line is the package name, which is
+ * long, and a suffix bolted onto it is the first thing a narrow screen cuts off leaving a stray separator and no state
+ * at all.
+ */
 @Composable
 fun StatusChip(
     text: String,
@@ -343,45 +341,13 @@ fun ProcessCountChip(
     ) {
         Text(
             text =
-                if (expanded) stringResource(R.string.apps_processes_hide_short)
+                if (expanded) stringResource(R.string.hide)
                 else pluralStringResource(R.plurals.apps_processes_count, count, count),
             style = MaterialTheme.typography.labelSmall,
             maxLines = 1,
             color = MaterialTheme.colorScheme.onSecondaryContainer,
         )
     }
-}
-
-/**
- * The key a row in an app list is identified by.
- *
- * The package name on its own is not one. Every list here is built from the packages of *all* users - a work profile, a
- * Secure Folder, an app like Island - so the same name can arrive twice, and a LazyColumn handed two equal keys throws
- * before it draws a single row. That is what a phone with a work profile did to the Apps tab, with the crash naming one
- * of its own packages.
- *
- * The uid is the platform's own answer to "which app, for which user": one application id under one user id, and
- * different for every copy of an app on the device.
- */
-fun appRowKey(packageName: String, uid: Int): String = "$packageName#$uid"
-
-/** The key for a row, taken from the package record itself. */
-fun PackageInfo.rowKey(): String = appRowKey(packageName, applicationInfo?.uid ?: 0)
-
-/**
- * The user a row belongs to, when it is not the one holding the phone, and null when it is.
- *
- * Two rows of the same app are two different grants - one for the app in the work profile and one for the app outside
- * it - so a list that spans users has to say which is which, or it is two identical rows with switches that mean
- * different things.
- */
-fun otherUserId(uid: Int, myUserId: Int): Int? = UserHandleCompat.getUserId(uid).takeIf { it != myUserId }
-
-/** The package name, with the user it belongs to when that is not the reader's own. */
-@Composable
-fun PackageInfo.packageLine(): String {
-    val other = otherUserId(applicationInfo?.uid ?: 0, UserHandleCompat.myUserId())
-    return if (other == null) packageName else "$packageName  \u00b7  " + stringResource(R.string.app_row_user, other)
 }
 
 /**
@@ -392,11 +358,11 @@ fun PackageInfo.packageLine(): String {
  * launcher entry. A one-time grant is added last, because it is about the access a row is using rather than about the
  * app itself. Always at least the kind, so a row that says nothing else still says what it is.
  */
-fun appStatusChips(
+private fun appStatusChips(
     pi: PackageInfo,
     hidden: Boolean,
-    removed: Boolean = false,
-    oneTime: Boolean = false,
+    removed: Boolean,
+    oneTime: Boolean,
 ): List<Pair<Int, ChipEmphasis>> {
     val ai = pi.applicationInfo
     if (removed || ai == null) {
@@ -406,36 +372,32 @@ fun appStatusChips(
     val system = ai.flags and ApplicationInfo.FLAG_SYSTEM != 0
     val chips =
         mutableListOf(
-            (if (system) R.string.manage_status_system else R.string.manage_status_user) to
-                if (system) ChipEmphasis.SYSTEM else ChipEmphasis.USER
+            (if (system) R.string.system else R.string.user) to if (system) ChipEmphasis.SYSTEM else ChipEmphasis.USER
         )
     val flags = ai.flags
     when {
         flags and ApplicationInfo.FLAG_SUSPENDED != 0 -> chips += R.string.manage_status_suspended to ChipEmphasis.SOFT
 
-        !ai.enabled -> chips += R.string.manage_status_disabled to ChipEmphasis.SOFT
+        !ai.enabled -> chips += R.string.disabled to ChipEmphasis.SOFT
 
-        hidden -> chips += R.string.manage_status_hidden to ChipEmphasis.HIDDEN
+        hidden -> chips += R.string.hidden to ChipEmphasis.HIDDEN
     }
     if (oneTime) chips += R.string.apps_status_one_time to ChipEmphasis.SOFT
     return chips
 }
 
 /**
- * The chips of [appStatusChips], on one line, for the line under an app's name.
- *
- * Side by side. They used to be stacked in a row's trailing slot, where two of them took the width the name needed;
- * they share the line under the name now, and the package name is what gives way. Sized to their own words rather than
- * one width for the group, because there is no column of them down the list left to line up - and a stack of them here
- * is what made every row three chips tall.
+ * The chips of [appStatusChips], side by side on the line under an app's name, where the package name is what gives
+ * way. Sized to their own words rather than one width for the group, because there is no column of them down the list
+ * to line up.
  */
 @Composable
 fun AppStatusChips(
     pi: PackageInfo,
     hidden: Boolean,
+    modifier: Modifier = Modifier,
     removed: Boolean = false,
     oneTime: Boolean = false,
-    modifier: Modifier = Modifier,
 ) {
     val chips = appStatusChips(pi, hidden, removed, oneTime)
 
@@ -455,18 +417,14 @@ private val ChipGap = 4.dp
 
 /**
  * The line under an app's name: the package it is, the chips that say what kind of app it is, and whatever the list
- * does with the row.
- *
- * The name used to share its line with those, and a long one wrapped onto a second line to make room for them - "Root
- * My Galaxy Next" beside a chip and a switch did exactly that. The name is what somebody is looking for, so the whole
- * first line is its own now, and this is what moved down: the package, the chips and the control on one line, the
- * package giving way with an ellipsis.
+ * does with the row, the package giving way with an ellipsis. The name is what somebody is looking for, so the whole
+ * first line above this is its own.
  */
 @Composable
 fun AppRowLine(
     text: String,
     modifier: Modifier = Modifier,
-    actions: @Composable () -> Unit,
+    content: @Composable () -> Unit,
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
@@ -479,7 +437,7 @@ fun AppRowLine(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f),
         )
-        actions()
+        content()
     }
 }
 

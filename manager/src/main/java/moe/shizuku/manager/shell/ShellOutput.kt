@@ -14,10 +14,9 @@ object ShellOutput {
      *
      * Android moves clips through Binder, whose transaction buffer is about 1 MB and is shared with everything else
      * this process is doing. A Java string spends two bytes per character there, so 400,000 characters is roughly 800
-     * KB before the parcel overhead. Above that the platform throws a wrapped `TransactionTooLargeException`, which
-     * used to take the app down when the shell copied a long transcript.
+     * KB before the parcel overhead. Above that the platform throws a wrapped `TransactionTooLargeException`.
      */
-    const val MAX_CLIPBOARD_CHARS = 400_000
+    private const val MAX_CLIPBOARD_CHARS = 400_000
 
     /**
      * The transcript as one clipboard string, or null when it is too large for the clipboard.
@@ -67,5 +66,4 @@ object ShellOutput {
         val needle = query.lowercase()
         return texts.withIndex().filter { it.value.lowercase().contains(needle) }.map { it.index }
     }
-
 }

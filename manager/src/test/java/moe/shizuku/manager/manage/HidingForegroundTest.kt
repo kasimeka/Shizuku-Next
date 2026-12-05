@@ -1,7 +1,7 @@
 package moe.shizuku.manager.manage
 
 import android.app.usage.UsageEvents
-import moe.shizuku.manager.manage.Hiding.TopActivity
+import moe.shizuku.manager.manage.HidingForeground.TopActivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -17,7 +17,7 @@ class HidingForegroundTest {
 
     private fun fold(vararg events: Triple<Int, String, String?>, start: TopActivity? = null) =
         events.fold(start) { top, (type, pkg, cls) ->
-            Hiding.foldForegroundEvent(top, type, pkg, cls)
+            HidingForeground.foldForegroundEvent(top, type, pkg, cls)
         }
 
     @Test
@@ -75,7 +75,7 @@ class HidingForegroundTest {
     fun `events other than resume and pause change nothing`() {
         val start = TopActivity("target", ".Main")
         val top =
-            Hiding.foldForegroundEvent(
+            HidingForeground.foldForegroundEvent(
                 start,
                 UsageEvents.Event.ACTIVITY_STOPPED,
                 "target",

@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.widget.Toast
+import androidx.annotation.StringRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
@@ -12,6 +13,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -21,6 +23,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -55,6 +58,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -67,6 +71,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
@@ -76,7 +81,9 @@ import androidx.compose.ui.unit.dp
 import java.io.File
 import java.text.DateFormat
 import java.util.Date
+import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -94,6 +101,7 @@ import moe.shizuku.manager.ui.component.PillButtonQuiet
 import moe.shizuku.manager.ui.component.ScrollToTopButton
 import moe.shizuku.manager.ui.component.SegmentedCard
 import moe.shizuku.manager.ui.component.SegmentedListItem
+import moe.shizuku.manager.utils.Diag
 
 /** How the rows of a folder are ordered. Folders are always first, whatever this says. */
 private enum class Sort {
@@ -108,16 +116,201 @@ private sealed interface Ask {
     val initial: String
 
     data class Rename(override val initial: String) : Ask {
-        override val title = R.string.files_action_rename
+        override val title = R.string.rename
     }
 
-    data class Folder(override val initial: String = "") : Ask {
+    data object Folder : Ask {
         override val title = R.string.files_action_new_folder
+        override val initial = ""
     }
 
     data class Archive(override val initial: String) : Ask {
         override val title = R.string.files_dialog_compress
     }
+}
+
+/** What the screen is looking at and what it is in the middle of doing. */
+@Stable
+private class FilesState(private val context: Context, private val scope: CoroutineScope) {
+    var path by mutableStateOf(INTERNAL)
+    var entries by mutableStateOf<List<PrivilegedFiles.Entry>?>(null)
+    var failure by mutableStateOf<String?>(null)
+    var version by mutableIntStateOf(0)
+    var sort by mutableStateOf(Sort.NAME)
+    var descending by mutableStateOf(false)
+    var showHidden by mutableStateOf(false)
+    var preview by mutableStateOf<Preview?>(null)
+
+    // Selected by full path rather than by name: two folders in one pane can hold the same name,
+    // and a selection that survives a rename has to be about the file, not the row.
+    var selected by mutableStateOf(setOf<String>())
+    var ask by mutableStateOf<Ask?>(null)
+    var confirmingDelete by mutableStateOf(false)
+
+    // What was copied or cut, and whether the originals are still there. Kept across a folder
+    // change, because that is the whole point of a clipboard: copy in one place, paste in another.
+    var clipboard by mutableStateOf<Pair<List<String>, Boolean>?>(null)
+
+    var progress by mutableStateOf<FileOperations.Progress?>(null)
+    val cancelling = AtomicBoolean(false)
+
+    // Installing is the one thing a package is for, so tapping one goes to the installer rather
+    // than through "open with" - which would offer a package installer the system has to ask
+    // about, where this runs the command itself.
+    var installing by mutableStateOf<String?>(null)
+
+    val selecting: Boolean
+        get() = selected.isNotEmpty()
+
+    /**
+     * Runs one operation, with the progress and the cancelling it needs.
+     *
+     * The state the operation reports into is written from the worker thread deliberately: it is the operation's own
+     * thread that knows how far it has got, and every write here is a single assignment of an immutable value.
+     */
+    fun start(
+        stage: FileOperations.Stage,
+        work: suspend ((FileOperations.Progress) -> Unit, () -> Boolean) -> FileOperations.Outcome,
+    ) {
+        if (progress != null) return
+        cancelling.set(false)
+        progress = FileOperations.Progress(stage, "", 0, 0)
+        scope.launch {
+            val result = withContext(Dispatchers.IO) { work({ report -> progress = report }, { cancelling.get() }) }
+            progress = null
+            if (result is FileOperations.Outcome.Failed) {
+                Toast.makeText(context, result.message, Toast.LENGTH_LONG).show()
+            }
+            version++
+        }
+    }
+
+    fun selectedPaths(): List<String> =
+        entries.orEmpty().filter { joinPath(path, it.name) in selected }.map { joinPath(path, it.name) }
+
+    suspend fun load() {
+        entries = null
+        failure = null
+        val loaded = withContext(Dispatchers.IO) { runCatching { PrivilegedFiles.list(path) } }
+        entries = loaded.getOrNull()
+        // The platform's own words when it gave any: "Permission denied" is the answer to why
+        // somebody cannot see a folder, and a generic failure would throw that away.
+        failure = loaded.exceptionOrNull()?.message
+    }
+
+    fun open(entry: PrivilegedFiles.Entry) {
+        val full = joinPath(path, entry.name)
+        when {
+            selecting -> selected = toggledIn(selected, full)
+            entry.directory -> path = full
+            kindOf(entry.name, false) == FileKind.PACKAGE -> installing = full
+            !openFileWith(context, full, entry.name) -> preview = Preview.Loading(full)
+        }
+    }
+
+    /** A single zip is unpacked beside itself; anything else asks for the name of a new zip. */
+    fun compressOrExtract() {
+        val only = selectedPaths()
+        val archive = only.singleOrNull()?.takeIf { it.endsWith(".zip", ignoreCase = true) }
+        if (archive != null) {
+            start(FileOperations.Stage.EXTRACTING) { report, cancelled ->
+                FileOperations.extract(
+                    archive,
+                    joinPath(path, archive.substringAfterLast('/').removeSuffix(".zip")),
+                    report,
+                    cancelled,
+                )
+            }
+        } else if (only.isNotEmpty()) {
+            ask = Ask.Archive(defaultArchiveName(only))
+        }
+        selected = emptySet()
+    }
+
+    fun paste(paths: List<String>, cut: Boolean) {
+        val target = path
+        start(if (cut) FileOperations.Stage.MOVING else FileOperations.Stage.COPYING) { report, cancelled ->
+            if (cut) {
+                FileOperations.move(paths, target, report, cancelled)
+            } else {
+                FileOperations.copy(paths, target, report, cancelled)
+            }
+        }
+        // A cut is spent once it is pasted; a copy is not, so the same files
+        // can be dropped into a second folder afterwards.
+        if (cut) clipboard = null
+        selected = emptySet()
+    }
+
+    fun answer(question: Ask, name: String) {
+        ask = null
+        val trimmed = name.trim()
+        if (trimmed.isEmpty()) return
+        when (question) {
+            is Ask.Rename -> rename(trimmed)
+            is Ask.Folder -> makeFolder(trimmed)
+            is Ask.Archive -> {
+                val target = joinPath(path, ensureZipSuffix(trimmed))
+                val sources = selectedPaths()
+                start(FileOperations.Stage.COMPRESSING) { report, cancelled ->
+                    FileOperations.compress(sources, target, report, cancelled)
+                }
+            }
+        }
+    }
+
+    private fun rename(name: String) {
+        val from = selectedPaths().firstOrNull() ?: return
+        val to = joinPath(path, name)
+        start(FileOperations.Stage.MOVING) { _, _ ->
+            runCatching {
+                    if (PrivilegedFiles.rename(from, to)) {
+                        FileOperations.Outcome.Done
+                    } else {
+                        FileOperations.Outcome.Failed("could not rename to $name")
+                    }
+                }
+                .getOrElse { FileOperations.Outcome.Failed(it.message ?: "rename failed") }
+        }
+        selected = emptySet()
+    }
+
+    private fun makeFolder(name: String) {
+        val target = joinPath(path, name)
+        start(FileOperations.Stage.MOVING) { _, _ ->
+            runCatching {
+                    PrivilegedFiles.mkdir(target)
+                    FileOperations.Outcome.Done
+                }
+                .getOrElse { FileOperations.Outcome.Failed(it.message ?: "could not make the folder") }
+        }
+    }
+
+    fun deleteSelected() {
+        confirmingDelete = false
+        val targets = selectedPaths()
+        selected = emptySet()
+        start(FileOperations.Stage.DELETING) { report, _ -> FileOperations.remove(targets, report) }
+    }
+}
+
+/** The folder's entries in the order and with the visibility the screen asks for. */
+private fun visibleEntries(
+    entries: List<PrivilegedFiles.Entry>?,
+    sort: Sort,
+    descending: Boolean,
+    showHidden: Boolean,
+): List<PrivilegedFiles.Entry> {
+    val visible = entries.orEmpty().filter { showHidden || !it.name.startsWith(".") }
+    val by =
+        when (sort) {
+            Sort.NAME -> compareBy<PrivilegedFiles.Entry> { it.name.lowercase() }
+            Sort.SIZE -> compareBy { it.size }
+            Sort.MODIFIED -> compareBy { it.modified }
+        }
+    return visible.sortedWith(
+        compareByDescending<PrivilegedFiles.Entry> { it.directory }.then(if (descending) by.reversed() else by)
+    )
 }
 
 /**
@@ -135,324 +328,47 @@ private sealed interface Ask {
  * The operations are the app's own work over the service's descriptors - see [FileOperations] - which is what lets a
  * copy of a two-gigabyte folder show how far it has got and take no for an answer part way through.
  */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
+    val state = remember { FilesState(context, scope) }
 
-    var path by remember { mutableStateOf(Internal) }
-    var entries by remember { mutableStateOf<List<PrivilegedFiles.Entry>?>(null) }
-    var failure by remember { mutableStateOf<String?>(null) }
-    var version by remember { mutableIntStateOf(0) }
-    var sort by remember { mutableStateOf(Sort.NAME) }
-    var descending by remember { mutableStateOf(false) }
-    var showHidden by remember { mutableStateOf(false) }
-    var sortMenu by remember { mutableStateOf(false) }
-    var preview by remember { mutableStateOf<Preview?>(null) }
-
-    // Selected by full path rather than by name: two folders in one pane can hold the same name,
-    // and a selection that survives a rename has to be about the file, not the row.
-    var selected by remember { mutableStateOf(setOf<String>()) }
-    var ask by remember { mutableStateOf<Ask?>(null) }
-    var confirmingDelete by remember { mutableStateOf(false) }
-    var actionsMenu by remember { mutableStateOf(false) }
-
-    // What was copied or cut, and whether the originals are still there. Kept across a folder
-    // change, because that is the whole point of a clipboard: copy in one place, paste in another.
-    var clipboard by remember { mutableStateOf<Pair<List<String>, Boolean>?>(null) }
-
-    var progress by remember { mutableStateOf<FileOperations.Progress?>(null) }
-    val cancelling = remember { AtomicBoolean(false) }
-
-    // Installing is the one thing a package is for, so tapping one goes to the installer rather
-    // than through "open with" - which would offer a package installer the system has to ask
-    // about, where this runs the command itself.
-    var installing by remember { mutableStateOf<String?>(null) }
-
-    val selecting = selected.isNotEmpty()
-
-    /**
-     * Runs one operation, with the progress and the cancelling it needs.
-     *
-     * The state the operation reports into is written from the worker thread deliberately: it is the operation's own
-     * thread that knows how far it has got, and every write here is a single assignment of an immutable value.
-     */
-    fun start(
-        stage: FileOperations.Stage,
-        work: suspend ((FileOperations.Progress) -> Unit, () -> Boolean) -> FileOperations.Outcome,
-    ) {
-        if (progress != null) return
-        cancelling.set(false)
-        progress = FileOperations.Progress(stage, "", 0, 0)
-        scope.launch {
-            val result =
-                withContext(Dispatchers.IO) {
-                    work({ report -> progress = report }, { cancelling.get() })
-                }
-            progress = null
-            if (result is FileOperations.Outcome.Failed) {
-                Toast.makeText(context, result.message, Toast.LENGTH_LONG).show()
-            }
-            version++
-        }
-    }
-
-    fun selectedPaths(): List<String> =
-        entries.orEmpty().filter { join(path, it.name) in selected }.map { join(path, it.name) }
-
-    LaunchedEffect(path, version) {
-        entries = null
-        failure = null
-        val loaded = withContext(Dispatchers.IO) { runCatching { PrivilegedFiles.list(path) } }
-        entries = loaded.getOrNull()
-        // The platform's own words when it gave any: "Permission denied" is the answer to why
-        // somebody cannot see a folder, and a generic failure would throw that away.
-        failure = loaded.exceptionOrNull()?.message
-    }
+    LaunchedEffect(state.path, state.version) { state.load() }
 
     // A selection belongs to the folder it was made in; nothing below this is about the old one.
-    LaunchedEffect(path) { selected = emptySet() }
+    LaunchedEffect(state.path) { state.selected = emptySet() }
 
     val shown =
-        remember(entries, sort, descending, showHidden) {
-            val visible = entries.orEmpty().filter { showHidden || !it.name.startsWith(".") }
-            val by =
-                when (sort) {
-                    Sort.NAME -> compareBy<PrivilegedFiles.Entry> { it.name.lowercase() }
-                    Sort.SIZE -> compareBy { it.size }
-                    Sort.MODIFIED -> compareBy { it.modified }
-                }
-            visible.sortedWith(
-                compareByDescending<PrivilegedFiles.Entry> { it.directory }.then(if (descending) by.reversed() else by)
-            )
+        remember(state.entries, state.sort, state.descending, state.showHidden) {
+            visibleEntries(state.entries, state.sort, state.descending, state.showHidden)
         }
 
-    installing?.let { file ->
+    state.installing?.let { file ->
         InstallerScreen(
             path = file,
             bottomPadding = bottomPadding,
             onBack = {
-                installing = null
+                state.installing = null
                 // An install can replace the package under it, so the listing is read again on
                 // the way back rather than left as it was.
-                version++
+                state.version++
             },
         )
         return
     }
 
     Column(modifier = Modifier.fillMaxSize()) {
-        if (selecting) {
-            TopAppBar(
-                // One line, and room for it: six action icons in this bar left the title about
-                // seventy points wide, which broke "1 selected" across three lines. They live in
-                // the overflow now and the count is the only thing up here.
-                title = {
-                    Text(
-                        stringResource(R.string.files_selected_count, selected.size),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                windowInsets = watchTopAppBarInsets(),
-                navigationIcon = {
-                    IconButton(onClick = { selected = emptySet() }) {
-                        Icon(Icons.Outlined.Close, contentDescription = null)
-                    }
-                },
-                actions = {
-                    // Delete is out here on its own because it is the one that cannot be undone,
-                    // so it should not be a menu away from the finger that just selected things.
-                    IconButton(onClick = { confirmingDelete = true }) {
-                        Icon(
-                            Icons.Outlined.DeleteOutline,
-                            contentDescription = stringResource(R.string.files_action_delete),
-                        )
-                    }
-                    IconButton(onClick = { actionsMenu = true }) {
-                        Icon(Icons.Outlined.MoreVert, contentDescription = null)
-                    }
-                    DropdownMenu(expanded = actionsMenu, onDismissRequest = { actionsMenu = false }) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.files_action_select_all)) },
-                            leadingIcon = { Icon(Icons.Outlined.SelectAll, contentDescription = null) },
-                            onClick = {
-                                actionsMenu = false
-                                selected = shown.map { join(path, it.name) }.toSet()
-                            },
-                        )
-                        if (selected.size == 1) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.files_action_rename)) },
-                                leadingIcon = {
-                                    Icon(Icons.Outlined.DriveFileRenameOutline, contentDescription = null)
-                                },
-                                onClick = {
-                                    actionsMenu = false
-                                    val only = selectedPaths().firstOrNull() ?: return@DropdownMenuItem
-                                    ask = Ask.Rename(only.substringAfterLast('/'))
-                                },
-                            )
-                        }
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.files_action_copy)) },
-                            leadingIcon = { Icon(Icons.Outlined.ContentCopy, contentDescription = null) },
-                            onClick = {
-                                actionsMenu = false
-                                clipboard = selectedPaths() to false
-                                selected = emptySet()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.files_action_cut)) },
-                            leadingIcon = { Icon(Icons.Outlined.ContentCut, contentDescription = null) },
-                            onClick = {
-                                actionsMenu = false
-                                clipboard = selectedPaths() to true
-                                selected = emptySet()
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.files_action_compress)) },
-                            leadingIcon = { Icon(Icons.Outlined.FolderZip, contentDescription = null) },
-                            onClick = {
-                                actionsMenu = false
-                                val only = selectedPaths()
-                                if (only.size == 1 && only.first().endsWith(".zip", ignoreCase = true)) {
-                                    val archive = only.first()
-                                    start(FileOperations.Stage.EXTRACTING) { report, cancelled ->
-                                        FileOperations.extract(
-                                            archive,
-                                            join(
-                                                path,
-                                                archive.substringAfterLast('/').removeSuffix(".zip"),
-                                            ),
-                                            report,
-                                            cancelled,
-                                        )
-                                    }
-                                } else if (only.isNotEmpty()) {
-                                    ask = Ask.Archive(defaultArchiveName(only))
-                                }
-                                selected = emptySet()
-                            },
-                        )
-                    }
-                },
-            )
+        if (state.selecting) {
+            SelectionTopBar(state, shown)
         } else {
-            TopAppBar(
-                title = { Text(stringResource(R.string.tab_files)) },
-                windowInsets = watchTopAppBarInsets(),
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
-                    }
-                },
-                actions = {
-                    clipboard?.let { (paths, cut) ->
-                        IconButton(
-                            onClick = {
-                                val target = paths
-                                start(if (cut) FileOperations.Stage.MOVING else FileOperations.Stage.COPYING) {
-                                    report,
-                                    cancelled ->
-                                    if (cut) {
-                                        FileOperations.move(target, path, report, cancelled)
-                                    } else {
-                                        FileOperations.copy(target, path, report, cancelled)
-                                    }
-                                }
-                                // A cut is spent once it is pasted; a copy is not, so the same files
-                                // can be dropped into a second folder afterwards.
-                                if (cut) clipboard = null
-                                selected = emptySet()
-                            }
-                        ) {
-                            Icon(
-                                Icons.Outlined.ContentPaste,
-                                contentDescription =
-                                    stringResource(
-                                        if (cut) R.string.files_action_paste_move else R.string.files_action_paste_copy
-                                    ),
-                            )
-                        }
-                    }
-                    IconButton(onClick = { ask = Ask.Folder() }) {
-                        Icon(
-                            Icons.Outlined.CreateNewFolder,
-                            contentDescription = stringResource(R.string.files_action_new_folder),
-                        )
-                    }
-                    IconButton(onClick = { sortMenu = true }) {
-                        Icon(
-                            Icons.Outlined.Sort,
-                            contentDescription = stringResource(R.string.files_sort),
-                        )
-                    }
-                    DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
-                        Sort.entries.forEach { option ->
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        stringResource(
-                                            when (option) {
-                                                Sort.NAME -> R.string.files_sort_name
-                                                Sort.SIZE -> R.string.files_sort_size
-                                                Sort.MODIFIED -> R.string.files_sort_modified
-                                            }
-                                        )
-                                    )
-                                },
-                                onClick = {
-                                    sort = option
-                                    sortMenu = false
-                                },
-                            )
-                        }
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    stringResource(
-                                        if (descending) R.string.files_sort_ascending
-                                        else R.string.files_sort_descending
-                                    )
-                                )
-                            },
-                            onClick = {
-                                descending = !descending
-                                sortMenu = false
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    stringResource(
-                                        if (showHidden) R.string.files_hide_hidden else R.string.files_show_hidden
-                                    )
-                                )
-                            },
-                            onClick = {
-                                showHidden = !showHidden
-                                sortMenu = false
-                            },
-                        )
-                    }
-                    IconButton(onClick = { version++ }) {
-                        Icon(
-                            Icons.Outlined.Refresh,
-                            contentDescription = stringResource(R.string.device_refresh),
-                        )
-                    }
-                },
-            )
+            BrowseTopBar(state, onBack)
         }
 
         // Where we are, on a row that scrolls sideways rather than one that ellipsises: a deep
         // path is long by nature, and the end of it is the part being read.
         Text(
-            text = path,
+            text = state.path,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
@@ -472,205 +388,317 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
             Roots.forEach { root ->
                 RootChip(
                     label = stringResource(root.label),
-                    selected = path == root.path,
-                    onClick = { path = root.path },
+                    selected = state.path == root.path,
+                    onClick = { state.path = root.path },
                 )
             }
         }
 
-        val current = entries
-        when {
-            current == null && failure == null -> CenteredMessage { LoadingIndicator() }
+        FolderContent(state, shown, bottomPadding)
+    }
 
-            !PrivilegedFiles.isAvailable() ->
-                CenteredMessage {
-                    Text(
-                        text = stringResource(R.string.files_needs_shizuku),
-                        style = MaterialTheme.typography.bodyMedium,
-                        textAlign = TextAlign.Center,
-                    )
+    FilesDialogs(state)
+}
+
+@Composable
+private fun ColumnScope.FolderContent(
+    state: FilesState,
+    shown: List<PrivilegedFiles.Entry>,
+    bottomPadding: Dp,
+) {
+    val current = state.entries
+    val failure = state.failure
+    when {
+        current == null && failure == null -> CenteredMessage { LoadingIndicator() }
+
+        !PrivilegedFiles.isAvailable() -> FolderMessage(stringResource(R.string.files_needs_shizuku), quiet = false)
+
+        // A refusal is the platform's, and it is worth showing rather than flattening into
+        // "empty": /data as the shell is denied, and saying so is the answer to the question
+        // that sent somebody here.
+        failure != null -> FolderMessage(stringResource(R.string.files_failed, state.path) + "\n\n" + failure)
+
+        shown.isEmpty() ->
+            FolderMessage(
+                stringResource(
+                    if (!state.showHidden && current.orEmpty().isNotEmpty()) {
+                        R.string.files_all_hidden
+                    } else {
+                        R.string.files_empty
+                    }
+                )
+            )
+
+        else ->
+            Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                val listState = rememberLazyListState()
+                FileList(state, shown, listState, bottomPadding)
+                ScrollToTopButton(
+                    listState = listState,
+                    bottomPadding = bottomPadding,
+                    modifier = Modifier.align(Alignment.BottomEnd),
+                )
+            }
+    }
+}
+
+@Composable
+private fun FolderMessage(text: String, quiet: Boolean = true) {
+    CenteredMessage {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.bodyMedium,
+            textAlign = TextAlign.Center,
+            color = if (quiet) MaterialTheme.colorScheme.onSurfaceVariant else Color.Unspecified,
+        )
+    }
+}
+
+@Composable
+private fun FileList(
+    state: FilesState,
+    shown: List<PrivilegedFiles.Entry>,
+    listState: LazyListState,
+    bottomPadding: Dp,
+) {
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = bottomPadding),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        File(state.path).parent?.let { parent ->
+            item {
+                FileRow(
+                    // The app's own back arrow rather than an up arrow: this row and the button in
+                    // the bar do the same thing one level apart, and they read as the same control
+                    // when they are drawn as the same mark.
+                    //
+                    // Where it goes is not written beside it: the path at the top of the screen is
+                    // where you are, and its last part is the folder this row leaves for.
+                    icon = Icons.AutoMirrored.Filled.ArrowBack,
+                    name = "..",
+                    detail = null,
+                    selected = false,
+                    selecting = state.selecting,
+                    onClick = { state.path = parent },
+                    onLongClick = {},
+                )
+            }
+        }
+
+        items(shown, key = { it.name }) { entry ->
+            val full = joinPath(state.path, entry.name)
+            FileRow(
+                icon = kindOf(entry.name, entry.directory).icon,
+                name = entry.name,
+                detail = if (entry.directory) null else detail(entry),
+                selected = full in state.selected,
+                selecting = state.selecting,
+                onClick = { state.open(entry) },
+                onLongClick = { state.selected = toggledIn(state.selected, full) },
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SelectionTopBar(state: FilesState, shown: List<PrivilegedFiles.Entry>) {
+    var actionsMenu by remember { mutableStateOf(false) }
+    TopAppBar(
+        // One line, and room for it: the actions live in the overflow so the count is the only
+        // thing up here, and "1 selected" does not break across lines.
+        title = {
+            Text(
+                stringResource(R.string.batch_selected_count, state.selected.size),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        },
+        windowInsets = watchTopAppBarInsets(),
+        navigationIcon = {
+            IconButton(onClick = { state.selected = emptySet() }) {
+                Icon(Icons.Outlined.Close, contentDescription = null)
+            }
+        },
+        actions = {
+            // Delete is out here on its own because it is the one that cannot be undone,
+            // so it should not be a menu away from the finger that just selected things.
+            IconButton(onClick = { state.confirmingDelete = true }) {
+                Icon(
+                    Icons.Outlined.DeleteOutline,
+                    contentDescription = stringResource(R.string.delete),
+                )
+            }
+            IconButton(onClick = { actionsMenu = true }) { Icon(Icons.Outlined.MoreVert, contentDescription = null) }
+            DropdownMenu(expanded = actionsMenu, onDismissRequest = { actionsMenu = false }) {
+                fun pick(action: () -> Unit) {
+                    actionsMenu = false
+                    action()
                 }
-
-            // A refusal is the platform's, and it is worth showing rather than flattening into
-            // "empty": /data as the shell is denied, and saying so is the answer to the question
-            // that sent somebody here.
-            failure != null ->
-                CenteredMessage {
-                    Text(
-                        text = stringResource(R.string.files_failed, path) + "\n\n" + failure.orEmpty(),
-                        style = MaterialTheme.typography.bodyMedium,
-                        textAlign = TextAlign.Center,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                MenuAction(R.string.select_all, Icons.Outlined.SelectAll) {
+                    pick { state.selected = shown.map { joinPath(state.path, it.name) }.toSet() }
                 }
-
-            shown.isEmpty() ->
-                CenteredMessage {
-                    Text(
-                        text =
-                            stringResource(
-                                if (!showHidden && current.orEmpty().isNotEmpty()) {
-                                    R.string.files_all_hidden
-                                } else {
-                                    R.string.files_empty
-                                }
-                            ),
-                        style = MaterialTheme.typography.bodyMedium,
-                        textAlign = TextAlign.Center,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-
-            else -> {
-                Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
-                    val listState = rememberLazyListState()
-                    LazyColumn(
-                        state = listState,
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding =
-                            PaddingValues(
-                                start = 16.dp,
-                                top = 4.dp,
-                                end = 16.dp,
-                                bottom = bottomPadding,
-                            ),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        File(path).parent?.let { parent ->
-                            item {
-                                FileRow(
-                                    // The app's own back arrow rather than an up arrow: this row and the
-                                    // button in the bar do the same thing one level apart, and they read
-                                    // as the same control when they are drawn as the same mark.
-                                    //
-                                    // Where it goes is not written beside it: the path at the top of the
-                                    // screen is where you are, and its last part is the folder this row
-                                    // leaves for - saying it twice is what made this row read as a second
-                                    // heading rather than as a way out.
-                                    icon = Icons.AutoMirrored.Filled.ArrowBack,
-                                    name = "..",
-                                    detail = null,
-                                    selected = false,
-                                    selecting = selecting,
-                                    onClick = { path = parent },
-                                    onLongClick = {},
-                                )
+                if (state.selected.size == 1) {
+                    MenuAction(R.string.rename, Icons.Outlined.DriveFileRenameOutline) {
+                        pick {
+                            state.selectedPaths().firstOrNull()?.let {
+                                state.ask = Ask.Rename(it.substringAfterLast('/'))
                             }
                         }
-
-                        items(shown, key = { it.name }) { entry ->
-                            val full = join(path, entry.name)
-                            FileRow(
-                                icon = kindOf(entry.name, entry.directory).icon,
-                                name = entry.name,
-                                detail = if (entry.directory) null else detail(entry),
-                                selected = full in selected,
-                                selecting = selecting,
-                                onClick = {
-                                    when {
-                                        selecting -> selected = toggle(selected, full)
-                                        entry.directory -> path = full
-                                        kindOf(entry.name, false) == FileKind.PACKAGE -> installing = full
-                                        !openWith(context, full, entry.name) -> preview = Preview.Loading(full)
-                                    }
-                                },
-                                onLongClick = { selected = toggle(selected, full) },
-                            )
-                        }
                     }
+                }
+                MenuAction(R.string.copy, Icons.Outlined.ContentCopy) {
+                    pick {
+                        state.clipboard = state.selectedPaths() to false
+                        state.selected = emptySet()
+                    }
+                }
+                MenuAction(R.string.files_action_cut, Icons.Outlined.ContentCut) {
+                    pick {
+                        state.clipboard = state.selectedPaths() to true
+                        state.selected = emptySet()
+                    }
+                }
+                MenuAction(R.string.files_action_compress, Icons.Outlined.FolderZip) { pick(state::compressOrExtract) }
+            }
+        },
+    )
+}
 
-                    ScrollToTopButton(
-                        listState = listState,
-                        bottomPadding = bottomPadding,
-                        modifier = Modifier.align(Alignment.BottomEnd),
+@Composable
+private fun MenuAction(@StringRes label: Int, icon: ImageVector, onClick: () -> Unit) {
+    DropdownMenuItem(
+        text = { Text(stringResource(label)) },
+        leadingIcon = { Icon(icon, contentDescription = null) },
+        onClick = onClick,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BrowseTopBar(state: FilesState, onBack: () -> Unit) {
+    TopAppBar(
+        title = { Text(stringResource(R.string.tab_files)) },
+        windowInsets = watchTopAppBarInsets(),
+        navigationIcon = {
+            IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null) }
+        },
+        actions = {
+            state.clipboard?.let { (paths, cut) ->
+                IconButton(onClick = { state.paste(paths, cut) }) {
+                    Icon(
+                        Icons.Outlined.ContentPaste,
+                        contentDescription =
+                            stringResource(
+                                if (cut) R.string.files_action_paste_move else R.string.files_action_paste_copy
+                            ),
                     )
                 }
             }
-        }
-    }
+            IconButton(onClick = { state.ask = Ask.Folder }) {
+                Icon(
+                    Icons.Outlined.CreateNewFolder,
+                    contentDescription = stringResource(R.string.files_action_new_folder),
+                )
+            }
+            SortMenu(state)
+            IconButton(onClick = { state.version++ }) {
+                Icon(
+                    Icons.Outlined.Refresh,
+                    contentDescription = stringResource(R.string.device_refresh),
+                )
+            }
+        },
+    )
+}
 
-    preview?.let { shown ->
+@Composable
+private fun SortMenu(state: FilesState) {
+    var open by remember { mutableStateOf(false) }
+    IconButton(onClick = { open = true }) {
+        Icon(
+            Icons.Outlined.Sort,
+            contentDescription = stringResource(R.string.sort),
+        )
+    }
+    DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        fun pick(action: () -> Unit) {
+            action()
+            open = false
+        }
+        Sort.entries.forEach { option ->
+            DropdownMenuItem(
+                text = {
+                    Text(
+                        stringResource(
+                            when (option) {
+                                Sort.NAME -> R.string.files_sort_name
+                                Sort.SIZE -> R.string.files_sort_size
+                                Sort.MODIFIED -> R.string.files_sort_modified
+                            }
+                        )
+                    )
+                },
+                onClick = { pick { state.sort = option } },
+            )
+        }
+        DropdownMenuItem(
+            text = {
+                Text(
+                    stringResource(
+                        if (state.descending) R.string.files_sort_ascending else R.string.files_sort_descending
+                    )
+                )
+            },
+            onClick = { pick { state.descending = !state.descending } },
+        )
+        DropdownMenuItem(
+            text = {
+                Text(stringResource(if (state.showHidden) R.string.files_hide_hidden else R.string.files_show_hidden))
+            },
+            onClick = { pick { state.showHidden = !state.showHidden } },
+        )
+    }
+}
+
+@Composable
+private fun FilesDialogs(state: FilesState) {
+    state.preview?.let { shown ->
         PreviewDialog(
             preview = shown,
-            onDismiss = { preview = null },
-            onLoaded = { loaded -> preview = loaded },
+            onDismiss = { state.preview = null },
+            onLoaded = { loaded -> state.preview = loaded },
         )
     }
 
-    progress?.let { running ->
-        ProgressDialog(progress = running, onCancel = { cancelling.set(true) })
+    state.progress?.let { running ->
+        ProgressDialog(progress = running, onCancel = { state.cancelling.set(true) })
     }
 
-    ask?.let { question ->
+    state.ask?.let { question ->
         NameDialog(
             ask = question,
-            onDismiss = { ask = null },
-            onConfirm = { name ->
-                ask = null
-                val trimmed = name.trim()
-                if (trimmed.isEmpty()) return@NameDialog
-                when (question) {
-                    is Ask.Rename -> {
-                        val from = selectedPaths().firstOrNull() ?: return@NameDialog
-                        val to = join(path, trimmed)
-                        start(FileOperations.Stage.MOVING) { _, _ ->
-                            runCatching {
-                                    if (PrivilegedFiles.rename(from, to)) {
-                                        FileOperations.Outcome.Done
-                                    } else {
-                                        FileOperations.Outcome.Failed("could not rename to $trimmed")
-                                    }
-                                }
-                                .getOrElse { FileOperations.Outcome.Failed(it.message ?: "rename failed") }
-                        }
-                        selected = emptySet()
-                    }
-
-                    is Ask.Folder ->
-                        start(FileOperations.Stage.MOVING) { _, _ ->
-                            runCatching {
-                                    PrivilegedFiles.mkdir(join(path, trimmed))
-                                    FileOperations.Outcome.Done
-                                }
-                                .getOrElse {
-                                    FileOperations.Outcome.Failed(it.message ?: "could not make the folder")
-                                }
-                        }
-
-                    is Ask.Archive -> {
-                        val target = join(path, ensureZipSuffix(trimmed))
-                        val sources = selectedPaths()
-                        start(FileOperations.Stage.COMPRESSING) { report, cancelled ->
-                            FileOperations.compress(sources, target, report, cancelled)
-                        }
-                    }
-                }
-            },
+            onDismiss = { state.ask = null },
+            onConfirm = { name -> state.answer(question, name) },
         )
     }
 
-    if (confirmingDelete) {
-        val count = selected.size
+    if (state.confirmingDelete) {
         AppAlertDialog(
-            onDismissRequest = { confirmingDelete = false },
-            title = { Text(stringResource(R.string.files_dialog_delete_title, count)) },
+            onDismissRequest = { state.confirmingDelete = false },
+            title = {
+                Text(
+                    pluralStringResource(R.plurals.files_dialog_delete_title, state.selected.size, state.selected.size)
+                )
+            },
             text = { Text(stringResource(R.string.files_dialog_delete_message)) },
             confirmButton = {
-                PillButton(
-                    onClick = {
-                        confirmingDelete = false
-                        val targets = selectedPaths()
-                        selected = emptySet()
-                        start(FileOperations.Stage.DELETING) { report, _ ->
-                            FileOperations.remove(targets, report)
-                        }
-                    }
-                ) {
-                    Text(stringResource(R.string.files_action_delete))
-                }
+                PillButton(onClick = state::deleteSelected) { Text(stringResource(R.string.delete)) }
             },
             dismissButton = {
-                PillButtonQuiet(onClick = { confirmingDelete = false }) {
+                PillButtonQuiet(onClick = { state.confirmingDelete = false }) {
                     Text(stringResource(android.R.string.cancel))
                 }
             },
@@ -816,7 +844,7 @@ private fun NameDialog(ask: Ask, onDismiss: () -> Unit, onConfirm: (String) -> U
             OutlinedTextField(
                 value = value,
                 onValueChange = { value = it },
-                label = { Text(stringResource(R.string.files_field_name)) },
+                label = { Text(stringResource(R.string.name)) },
                 singleLine = true,
             )
         },
@@ -838,7 +866,7 @@ private fun NameDialog(ask: Ask, onDismiss: () -> Unit, onConfirm: (String) -> U
  *
  * Returns whether anything took it, so the caller can fall back to showing the file.
  */
-private fun openWith(context: Context, path: String, name: String): Boolean {
+internal fun openFileWith(context: Context, path: String, name: String): Boolean {
     val uri =
         Uri.Builder()
             .scheme("content")
@@ -863,24 +891,19 @@ private fun openWith(context: Context, path: String, name: String): Boolean {
  * Off the main thread and capped, because this is a path the app has no idea about: a directory entry saying 40 GB is a
  * real thing in `/proc` and reading it would be the end of the app.
  */
-private fun loadPreview(path: String): Preview {
-    val descriptor =
-        try {
-            PrivilegedFiles.openRead(path)
-        } catch (t: Throwable) {
-            return Preview.Unreadable(path)
-        }
-
-    return try {
-        ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { input -> readHead(input, path) }
-    } catch (t: Throwable) {
+// The service relays whatever its side of the binder threw, so any exception is the file being unreadable.
+@Suppress("TooGenericExceptionCaught")
+private fun loadPreview(path: String): Preview =
+    try {
+        ParcelFileDescriptor.AutoCloseInputStream(PrivilegedFiles.openRead(path)).use { input -> readHead(input, path) }
+    } catch (e: Exception) {
+        Diag.info(TAG, "no preview of $path", e)
         Preview.Unreadable(path)
     }
-}
 
-/** The first [PreviewLimit] bytes, or fewer if that is all there is. */
+/** The first [PREVIEW_LIMIT] bytes, or fewer if that is all there is. */
 private fun readHead(input: java.io.InputStream, path: String): Preview {
-    val buffer = ByteArray(PreviewLimit)
+    val buffer = ByteArray(PREVIEW_LIMIT)
     var filled = 0
     while (filled < buffer.size) {
         val read = input.read(buffer, filled, buffer.size - filled)
@@ -893,7 +916,7 @@ private fun readHead(input: java.io.InputStream, path: String): Preview {
     return if (text.contains('\u0000')) {
         Preview.NotText(path)
     } else {
-        Preview.Shown(path, text, filled == PreviewLimit)
+        Preview.Shown(path, text, filled == PREVIEW_LIMIT)
     }
 }
 
@@ -969,37 +992,40 @@ private fun PreviewDialog(preview: Preview, onDismiss: () -> Unit, onLoaded: (Pr
 /** A place to start from, which is most of what a file browser's roots are for. */
 private data class Root(val path: String, val label: Int)
 
-private val Internal = "/sdcard"
+// The shell's own view of shared storage, which is /sdcard whichever path the app's side would use.
+@Suppress("SdCardPath") private const val INTERNAL = "/sdcard"
 
+@Suppress("SdCardPath")
 private val Roots =
     listOf(
-        Root(Internal, R.string.files_root_internal),
-        Root("/sdcard/Android/data", R.string.files_root_app_data),
+        Root(INTERNAL, R.string.files_root_internal),
+        Root("/sdcard/Android/data", R.string.data),
         Root("/sdcard/Android/obb", R.string.files_root_app_obb),
         // Where the shell itself keeps things, and where every instruction that starts a daemon or
         // pushes a binary into place points: somewhere an app can neither read nor write.
         Root("/data/local/tmp", R.string.files_root_tmp),
-        Root("/system", R.string.files_root_system),
+        Root("/system", R.string.system),
         Root("/", R.string.files_root_root),
     )
 
 /** How much of a file the preview reads. Enough for a config, a log tail or a script. */
-private const val PreviewLimit = 64 * 1024
+private const val PREVIEW_LIMIT = 64 * 1024
 
-private fun join(parent: String, name: String): String = if (parent.endsWith("/")) parent + name else "$parent/$name"
+internal fun joinPath(parent: String, name: String): String =
+    if (parent.endsWith("/")) parent + name else "$parent/$name"
 
-private fun toggle(selection: Set<String>, path: String): Set<String> =
+internal fun toggledIn(selection: Set<String>, path: String): Set<String> =
     if (path in selection) selection - path else selection + path
 
 /** What to call a new zip: one item's name, or the count when several were picked. */
-private fun defaultArchiveName(paths: List<String>): String =
+internal fun defaultArchiveName(paths: List<String>): String =
     when {
         paths.isEmpty() -> "archive"
         paths.size == 1 -> paths.first().substringAfterLast('/')
         else -> "${paths.size} items"
     }
 
-private fun ensureZipSuffix(name: String): String = if (name.endsWith(".zip", ignoreCase = true)) name else "$name.zip"
+internal fun ensureZipSuffix(name: String): String = if (name.endsWith(".zip", ignoreCase = true)) name else "$name.zip"
 
 /** Size and date on one line: the two things that decide whether a file is the one you want. */
 private fun detail(entry: PrivilegedFiles.Entry): String {
@@ -1008,10 +1034,15 @@ private fun detail(entry: PrivilegedFiles.Entry): String {
 }
 
 /** Sizes as a person reads them, because a byte count in a list is a number nobody parses. */
-private fun sizeText(bytes: Long): String =
-    when {
-        bytes < 1024 -> "$bytes B"
-        bytes < 1024 * 1024 -> String.format(java.util.Locale.US, "%.1f KB", bytes / 1024.0)
-        bytes < 1024 * 1024 * 1024 -> String.format(java.util.Locale.US, "%.1f MB", bytes / (1024.0 * 1024))
-        else -> String.format(java.util.Locale.US, "%.1f GB", bytes / (1024.0 * 1024 * 1024))
-    }
+private fun sizeText(bytes: Long): String {
+    val (unit, scale) = SizeUnits.firstOrNull { (_, scale) -> bytes >= scale } ?: return "$bytes B"
+    return String.format(Locale.US, "%.1f %s", bytes / scale.toDouble(), unit)
+}
+
+private const val KIB = 1024L
+
+/** The units a size is written in, largest first. */
+private val SizeUnits = listOf("GB" to KIB * KIB * KIB, "MB" to KIB * KIB, "KB" to KIB)
+
+/** What this screen's failures are filed under in the on-device log. */
+private const val TAG = "FilesScreen"

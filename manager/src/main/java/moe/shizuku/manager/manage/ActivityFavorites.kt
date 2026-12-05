@@ -1,5 +1,6 @@
 package moe.shizuku.manager.manage
 
+import androidx.core.content.edit
 import moe.shizuku.manager.ShizukuSettings
 
 /**
@@ -22,6 +23,9 @@ object ActivityFavorites {
 
     /** Between one saved activity and the next. */
     private const val RECORD = "\u001E"
+
+    /** Package, class name and title. */
+    private const val FIELDS = 3
 
     /** One saved activity, as it is stored and shown. */
     data class Saved(val packageName: String, val name: String, val title: String) {
@@ -62,7 +66,7 @@ object ActivityFavorites {
     }
 
     private fun write(saved: List<Saved>) {
-        ShizukuSettings.getPreferences().edit().putString(PREF, format(saved)).apply()
+        ShizukuSettings.getPreferences().edit { putString(PREF, format(saved)) }
     }
 
     internal fun format(saved: List<Saved>): String =
@@ -79,7 +83,7 @@ object ActivityFavorites {
 
         return text.split(RECORD).mapNotNull { record ->
             val parts = record.split(FIELD)
-            if (parts.size != 3) return@mapNotNull null
+            if (parts.size != FIELDS) return@mapNotNull null
 
             val packageName = parts[0]
             val name = parts[1]

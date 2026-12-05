@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.onFocusedBoundsChanged
 import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
@@ -24,9 +25,11 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.RoundRect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -90,66 +93,71 @@ fun TelevisionFocusOutline(content: @Composable () -> Unit) {
         modifier =
             Modifier.fillMaxSize()
                 .onGloballyPositioned { container = it }
-                .onFocusedBoundsChanged { coordinates ->
-                    val box = container
-                    // Clipped to what is visible, so an item half scrolled under a bar is outlined
-                    // where it can be seen rather than over the bar.
-                    focused =
-                        if (coordinates != null && box != null && coordinates.isAttached && box.isAttached) {
-                            box.localBoundingBoxOf(coordinates)
-                        } else {
-                            null
-                        }
-                }
+                .onFocusedBoundsChanged { coordinates -> focused = visibleBounds(container, coordinates) }
                 .drawWithContent {
                     drawContent()
                     val bounds = focused ?: return@drawWithContent
                     if (bounds.isEmpty || state.hidden) return@drawWithContent
-
-                    val gap = OutlineGap.toPx()
-                    val outer = bounds.inflate(gap)
-                    val stroke = Stroke(width = OutlineWidth.toPx())
                     val shape = state.shape ?: if (bounds.height <= PillMaxHeight.toPx()) null else cardShape
-
-                    if (shape == null) {
-                        drawRoundRect(
-                            color = color,
-                            topLeft = outer.topLeft,
-                            size = outer.size,
-                            cornerRadius = CornerRadius(outer.height / 2f),
-                            style = stroke,
-                        )
-                    } else if (shape is CornerBasedShape) {
-                        // Each corner the item's own plus the gap, so the outline runs the same
-                        // distance from the item all the way round instead of pinching at the
-                        // corners.
-                        fun corner(radius: Float) = CornerRadius(radius + gap)
-                        val path =
-                            Path().apply {
-                                addRoundRect(
-                                    RoundRect(
-                                        rect = outer,
-                                        topLeft = corner(shape.topStart.toPx(bounds.size, this@drawWithContent)),
-                                        topRight = corner(shape.topEnd.toPx(bounds.size, this@drawWithContent)),
-                                        bottomRight = corner(shape.bottomEnd.toPx(bounds.size, this@drawWithContent)),
-                                        bottomLeft = corner(shape.bottomStart.toPx(bounds.size, this@drawWithContent)),
-                                    )
-                                )
-                            }
-                        drawPath(path, color, style = stroke)
-                    } else {
-                        val outline = shape.createOutline(outer.size, layoutDirection, this)
-                        val path =
-                            Path().apply {
-                                addOutline(outline)
-                                translate(outer.topLeft)
-                            }
-                        drawPath(path, color, style = stroke)
-                    }
+                    drawFocusOutline(bounds, shape, color)
                 }
     ) {
         CompositionLocalProvider(LocalFocusOutline provides state) {
             content()
+        }
+    }
+}
+
+/**
+ * The focused item's bounds within [container], clipped to what is visible, so an item half scrolled under a bar is
+ * outlined where it can be seen rather than over the bar.
+ */
+private fun visibleBounds(container: LayoutCoordinates?, focused: LayoutCoordinates?): Rect? =
+    when {
+        container == null || focused == null -> null
+        container.isAttached && focused.isAttached -> container.localBoundingBoxOf(focused)
+        else -> null
+    }
+
+/** The outline [OutlineGap] out from [bounds]: a pill when [shape] is null, otherwise following [shape]. */
+private fun DrawScope.drawFocusOutline(bounds: Rect, shape: Shape?, color: Color) {
+    val gap = OutlineGap.toPx()
+    val outer = bounds.inflate(gap)
+    val stroke = Stroke(width = OutlineWidth.toPx())
+    when (shape) {
+        null ->
+            drawRoundRect(
+                color = color,
+                topLeft = outer.topLeft,
+                size = outer.size,
+                cornerRadius = CornerRadius(outer.height / 2f),
+                style = stroke,
+            )
+        is CornerBasedShape -> {
+            // Each corner the item's own plus the gap, so the outline runs the same distance from the item all the
+            // way round instead of pinching at the corners.
+            fun corner(size: CornerSize) = CornerRadius(size.toPx(bounds.size, this) + gap)
+            val path =
+                Path().apply {
+                    addRoundRect(
+                        RoundRect(
+                            rect = outer,
+                            topLeft = corner(shape.topStart),
+                            topRight = corner(shape.topEnd),
+                            bottomRight = corner(shape.bottomEnd),
+                            bottomLeft = corner(shape.bottomStart),
+                        )
+                    )
+                }
+            drawPath(path, color, style = stroke)
+        }
+        else -> {
+            val path =
+                Path().apply {
+                    addOutline(shape.createOutline(outer.size, layoutDirection, this@drawFocusOutline))
+                    translate(outer.topLeft)
+                }
+            drawPath(path, color, style = stroke)
         }
     }
 }
@@ -185,8 +193,8 @@ fun Modifier.televisionFocusShape(shape: Shape?, includeDescendants: Boolean = f
  *
  * A remote moves only between things that take focus, and a page scrolls only to bring focus into view. So a run of
  * rows that are only there to be read - the versions on the home page, the device information - could not be scrolled
- * to at all: the focus jumped over them and they stayed below the edge of the screen. Focusable, they are walked
- * through like any other list, with the same fill a clickable row shows. Off a TV it is nothing.
+ * to otherwise: the focus would jump over them. Focusable, they are walked through like any other list, with the same
+ * fill a clickable row shows. Off a TV it is nothing.
  */
 @Composable
 fun Modifier.televisionFocusableRow(): Modifier {
@@ -200,8 +208,8 @@ fun Modifier.televisionFocusableRow(): Modifier {
  *
  * A card that is a button of its own can hold buttons of its own too - a module's switch and its actions, a module's
  * install button. A remote moves only to what lies past the edge of the focused item, and those lie within it, so with
- * the card focused no press reached them. Right is that press here: it enters the card, and back leaves it again. Where
- * the card holds nothing that can take focus, right does what it always did. Put it before the card's own clickable.
+ * the card focused no press would reach them. Right is that press here: it enters the card, and back leaves it again.
+ * Where the card holds nothing that can take focus, right moves on as usual. Put it before the card's own clickable.
  * Off a TV it is nothing.
  */
 @Composable

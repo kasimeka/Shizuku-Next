@@ -1,5 +1,6 @@
 package moe.shizuku.manager.ui.screen
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,6 +15,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -43,15 +45,26 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.shizuku.manager.R
+import moe.shizuku.manager.manage.BatteryText
 import moe.shizuku.manager.manage.DeviceInfo
+import moe.shizuku.manager.manage.DeviceInfoText
 import moe.shizuku.manager.ui.component.CenteredMessage
 import moe.shizuku.manager.ui.component.ScrollToTopButton
 import moe.shizuku.manager.ui.component.SegmentedCard
 import moe.shizuku.manager.ui.component.SegmentedColumn
 import moe.shizuku.manager.ui.component.SegmentedListItem
+
+/** What a missing figure reads as. */
+private const val MISSING = "—"
+
+private const val UAH_PER_MAH = 1000
+
+/** How many thermal zones and busy processes are listed: the top of each list is the part worth reading. */
+private const val MAX_ROWS = 8
 
 /**
  * One screen for what the device is and what it is doing.
@@ -69,37 +82,15 @@ import moe.shizuku.manager.ui.component.SegmentedListItem
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DeviceInfoScreen(bottomPadding: Dp, onBack: () -> Unit) {
-    var battery by remember { mutableStateOf<DeviceInfo.Battery?>(null) }
-    var capacity by remember { mutableStateOf<DeviceInfo.Capacity?>(null) }
-    var history by remember { mutableStateOf<List<DeviceInfo.Sample>>(emptyList()) }
-    var samsung by remember { mutableStateOf<DeviceInfo.Samsung?>(null) }
-    var drain by remember { mutableStateOf<List<Pair<String, Double>>>(emptyList()) }
-    var usage by remember { mutableStateOf<DeviceInfo.Usage?>(null) }
-    var system by remember { mutableStateOf<DeviceInfo.SystemFacts?>(null) }
-    var thermal by remember { mutableStateOf<DeviceInfo.Thermal?>(null) }
-    var cpu by remember { mutableStateOf<DeviceInfo.Cpu?>(null) }
-    var shizuku by remember { mutableStateOf<DeviceInfo.ShizukuState?>(null) }
+    var snapshot by remember { mutableStateOf<DeviceInfo.Snapshot?>(null) }
     var loading by remember { mutableStateOf(true) }
     var version by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(version) {
         loading = true
-        withContext(Dispatchers.IO) {
-            // One pass: the three dumps this screen reads are fetched once and parsed by
-            // everything that wants them. Reading them per section turned a second of shell into
-            // five.
-            val all = DeviceInfo.snapshot()
-            battery = all.battery
-            samsung = all.samsung
-            capacity = all.capacity
-            history = all.history
-            drain = all.drain
-            usage = all.usage
-            system = all.system
-            thermal = all.thermal
-            cpu = all.cpu
-            shizuku = all.shizuku
-        }
+        // One pass: the dumps this screen reads are fetched once and parsed by everything that
+        // wants them, rather than once per section.
+        snapshot = withContext(Dispatchers.IO) { DeviceInfo.snapshot() }
         loading = false
     }
 
@@ -108,9 +99,7 @@ fun DeviceInfoScreen(bottomPadding: Dp, onBack: () -> Unit) {
             title = { Text(stringResource(R.string.tab_device_info)) },
             windowInsets = watchTopAppBarInsets(),
             navigationIcon = {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
-                }
+                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null) }
             },
             actions = {
                 IconButton(onClick = { version++ }) {
@@ -119,436 +108,230 @@ fun DeviceInfoScreen(bottomPadding: Dp, onBack: () -> Unit) {
             },
         )
 
-        if (loading) {
+        val all = snapshot
+        if (loading || all == null) {
             CenteredMessage { LoadingIndicator() }
-            return@Column
-        }
-
-        Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
-            val listState = rememberLazyListState()
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.fillMaxSize(),
-                contentPadding =
-                    PaddingValues(
-                        start = 16.dp,
-                        top = 4.dp,
-                        end = 16.dp,
-                        bottom = bottomPadding,
-                    ),
-                verticalArrangement = Arrangement.spacedBy(13.dp),
-            ) {
-                battery?.let { now ->
-                    item { SectionTitle(stringResource(R.string.device_battery)) }
-                    item { BatteryHeadline(now) }
-                    item {
-                        SegmentedCard {
-                            SegmentedColumn {
-                                item {
-                                    Fact(
-                                        stringResource(R.string.device_status),
-                                        DeviceInfo.statusText(now.status) + " · " + DeviceInfo.plugText(now.plugged),
-                                    )
-                                }
-                                item {
-                                    Fact(
-                                        stringResource(R.string.device_temperature),
-                                        DeviceInfo.celsius(now.temperatureC),
-                                    )
-                                }
-                                item {
-                                    Fact(
-                                        stringResource(R.string.device_voltage),
-                                        DeviceInfo.volts(now.voltageMv),
-                                    )
-                                }
-                                item {
-                                    Fact(
-                                        stringResource(R.string.device_current),
-                                        DeviceInfo.amps(now.currentUa),
-                                    )
-                                }
-                                item {
-                                    Fact(
-                                        stringResource(R.string.device_current_average),
-                                        DeviceInfo.amps(now.currentAverageUa),
-                                    )
-                                }
-                                item {
-                                    Fact(
-                                        stringResource(R.string.device_charge_counter),
-                                        now.chargeCounterUah?.let { "${it / 1000} mAh" } ?: "—",
-                                    )
-                                }
-                                item {
-                                    Fact(
-                                        stringResource(R.string.device_technology),
-                                        now.technology ?: "—",
-                                    )
-                                }
-                                item {
-                                    Fact(
-                                        stringResource(R.string.device_health),
-                                        DeviceInfo.healthText(now.health),
-                                    )
-                                }
-                                // Only while there is a number to show. On this device both fields sit
-                                // at zero until a charge session has been measured, and a row reading
-                                // "0 mV" is an empty field pretending to be a reading.
-                                now.maxChargingCurrentMa
-                                    ?.takeIf { it > 0 }
-                                    ?.let { value ->
-                                        item {
-                                            Fact(
-                                                stringResource(R.string.device_max_charging_current),
-                                                "$value mA",
-                                            )
-                                        }
-                                    }
-                                now.maxChargingVoltageMv
-                                    ?.takeIf { it > 0 }
-                                    ?.let { value ->
-                                        item {
-                                            Fact(
-                                                stringResource(R.string.device_max_charging_voltage),
-                                                "$value mV",
-                                            )
-                                        }
-                                    }
-                            }
-                        }
-                    }
-
-                    // Samsung's own figures, which are the only route to a health percentage and a
-                    // cycle count on this hardware. Shown only when the device keeps them.
-                    samsung?.let { health ->
-                        if (health.present) {
-                            item { SectionTitle(stringResource(R.string.device_health_section)) }
-                            item {
-                                SegmentedCard {
-                                    SegmentedColumn {
-                                        item {
-                                            Fact(
-                                                stringResource(R.string.device_bsoh),
-                                                health.bsohPercent?.let { "$it%" } ?: "—",
-                                            )
-                                        }
-                                        item {
-                                            Fact(
-                                                stringResource(R.string.device_cycles),
-                                                health.cycles?.let { String.format(java.util.Locale.US, "%.0f", it) }
-                                                    ?: "—",
-                                            )
-                                        }
-                                        item {
-                                            Fact(
-                                                stringResource(R.string.device_asoc),
-                                                health.asocPercent?.let { "$it%" } ?: "—",
-                                            )
-                                        }
-                                        item {
-                                            Fact(
-                                                stringResource(R.string.device_first_use),
-                                                health.firstUse ?: "—",
-                                            )
-                                        }
-                                        item {
-                                            Fact(
-                                                stringResource(R.string.device_max_temp),
-                                                DeviceInfo.celsius(health.maxTemperatureC),
-                                            )
-                                        }
-                                        item {
-                                            Fact(
-                                                stringResource(R.string.device_max_current),
-                                                health.maxCurrentMa?.let { "$it mA" } ?: "—",
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                            item { Note(stringResource(R.string.device_health_source)) }
-                        }
-                    }
-
-                    usage?.let { spent ->
-                        if (spent.present) {
-                            item { SectionTitle(stringResource(R.string.device_usage)) }
-                            item {
-                                SegmentedCard {
-                                    SegmentedColumn {
-                                        item {
-                                            Fact(
-                                                stringResource(R.string.device_screen_on),
-                                                spent.screenOn ?: "—",
-                                            )
-                                        }
-                                        item {
-                                            Fact(
-                                                stringResource(R.string.device_time_on_battery),
-                                                spent.onBattery ?: "—",
-                                            )
-                                        }
-                                        item {
-                                            Fact(
-                                                stringResource(R.string.device_screen_off),
-                                                spent.screenOff ?: "—",
-                                            )
-                                        }
-                                        item {
-                                            Fact(
-                                                stringResource(R.string.device_doze),
-                                                spent.doze ?: "—",
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                            item { Note(stringResource(R.string.device_usage_note)) }
-                        }
-                    }
-
-                    if (drain.isNotEmpty()) {
-                        item { SectionTitle(stringResource(R.string.device_drain)) }
-                        item {
-                            SegmentedCard {
-                                SegmentedColumn {
-                                    drain.forEach { (name, mah) ->
-                                        item {
-                                            Fact(
-                                                DeviceInfo.drainLabel(name),
-                                                String.format(java.util.Locale.US, "%.1f mAh", mah),
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        item { Note(stringResource(R.string.device_drain_note)) }
-                    }
-
-                    capacity?.let { held ->
-                        if (held.estimated != null || held.last != null) {
-                            item { SectionTitle(stringResource(R.string.device_capacity)) }
-                            item {
-                                SegmentedCard {
-                                    SegmentedColumn {
-                                        item {
-                                            Fact(
-                                                stringResource(R.string.device_capacity_estimated),
-                                                held.estimated?.let { "$it mAh" } ?: "—",
-                                            )
-                                        }
-                                        item {
-                                            Fact(
-                                                stringResource(R.string.device_capacity_learned),
-                                                held.last?.let { "$it mAh" } ?: "—",
-                                            )
-                                        }
-                                        item {
-                                            Fact(
-                                                stringResource(R.string.device_capacity_rated),
-                                                held.rated?.let { "$it mAh" } ?: "—",
-                                            )
-                                        }
-                                        item {
-                                            Fact(
-                                                stringResource(R.string.device_capacity_typical),
-                                                held.typical?.let { "$it mAh" } ?: "—",
-                                            )
-                                        }
-                                        item {
-                                            Fact(
-                                                stringResource(R.string.device_capacity_range),
-                                                if (held.min != null && held.max != null) {
-                                                    "${held.min} – ${held.max} mAh"
-                                                } else {
-                                                    "—"
-                                                },
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                            item {
-                                Note(stringResource(R.string.device_capacity_note))
-                            }
-                        }
-                    }
-
-                    val levels = history.mapNotNull { it.level?.toFloat() }
-                    val temps = history.mapNotNull { it.temperatureC?.toFloat() }
-                    if (levels.size > 1) {
-                        item { SectionTitle(stringResource(R.string.device_history)) }
-                        item {
-                            Chart(
-                                values = levels,
-                                colour = MaterialTheme.colorScheme.primary,
-                                caption = stringResource(R.string.device_history_level),
-                                detail = "${levels.first().toInt()}% → ${levels.last().toInt()}%",
-                            )
-                        }
-                    }
-                    if (temps.size > 1) {
-                        item {
-                            Chart(
-                                values = temps,
-                                colour = MaterialTheme.colorScheme.tertiary,
-                                caption = stringResource(R.string.device_history_temperature),
-                                detail =
-                                    String.format(
-                                        java.util.Locale.US,
-                                        "%.0f–%.0f °C",
-                                        temps.min(),
-                                        temps.max(),
-                                    ),
-                            )
-                        }
-                    }
+        } else {
+            Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                val listState = rememberLazyListState()
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = bottomPadding),
+                    verticalArrangement = Arrangement.spacedBy(13.dp),
+                ) {
+                    batterySection(all.battery)
+                    samsungSection(all.samsung)
+                    usageSection(all.usage)
+                    drainSection(all.drain)
+                    capacitySection(all.capacity)
+                    historySection(all.history)
+                    systemSection(all.system)
+                    thermalSection(all.thermal)
+                    cpuSection(all.cpu)
+                    shizukuSection(all.shizuku)
                 }
 
-                system?.let { facts ->
-                    item { SectionTitle(stringResource(R.string.device_system)) }
-                    item {
-                        SegmentedCard {
-                            SegmentedColumn {
-                                item { Fact(stringResource(R.string.device_model), facts.model) }
-                                item {
-                                    Fact(stringResource(R.string.device_android), "${facts.android} (SDK ${facts.sdk})")
-                                }
-                                item { Fact(stringResource(R.string.device_kernel), facts.kernel) }
-                                item { Fact(stringResource(R.string.device_abi), facts.abi) }
-                                item { Fact(stringResource(R.string.device_cores), facts.cpuCores.toString()) }
-                                item {
-                                    Fact(stringResource(R.string.device_uptime), DeviceInfo.uptime(facts.uptimeMillis))
-                                }
-                            }
-                        }
-                    }
-                    item {
-                        Measure(
-                            label = stringResource(R.string.device_memory),
-                            value = DeviceInfo.percent(facts.memoryUsedMb, facts.memoryTotalMb),
-                            detail =
-                                "${DeviceInfo.gigabytes(facts.memoryUsedMb)} / " +
-                                    DeviceInfo.gigabytes(facts.memoryTotalMb),
-                        )
-                    }
-                    item {
-                        Measure(
-                            label = stringResource(R.string.device_storage),
-                            value =
-                                facts.storageTotalMb?.let { total ->
-                                    facts.storageFreeMb?.let { free ->
-                                        DeviceInfo.percent(total - free, total)
-                                    }
-                                },
-                            detail =
-                                "${DeviceInfo.gigabytes(facts.storageFreeMb)} free of " +
-                                    DeviceInfo.gigabytes(facts.storageTotalMb),
-                        )
-                    }
-                }
-
-                thermal?.let { heat ->
-                    if (heat.present) {
-                        item { SectionTitle(stringResource(R.string.device_thermal)) }
-                        item {
-                            SegmentedCard {
-                                SegmentedColumn {
-                                    heat.zones.take(8).forEach { zone ->
-                                        item {
-                                            Fact(
-                                                DeviceInfo.thermalLabel(zone.name),
-                                                DeviceInfo.celsius(zone.temperatureC),
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        item { Note(stringResource(R.string.device_thermal_note, heat.total)) }
-                    }
-                }
-
-                cpu?.let { busy ->
-                    if (busy.present) {
-                        item { SectionTitle(stringResource(R.string.device_cpu)) }
-                        item {
-                            SegmentedCard {
-                                SegmentedColumn {
-                                    item {
-                                        Fact(
-                                            stringResource(R.string.device_load_average),
-                                            DeviceInfo.loadAverage(busy.load),
-                                        )
-                                    }
-                                    busy.processes.take(8).forEach { process ->
-                                        item {
-                                            Fact(
-                                                process.name,
-                                                DeviceInfo.percentText(process.percent),
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        item { Note(stringResource(R.string.device_cpu_note)) }
-                    }
-                }
-
-                shizuku?.let { state ->
-                    item { SectionTitle(stringResource(R.string.device_shizuku)) }
-                    item {
-                        SegmentedCard {
-                            SegmentedColumn {
-                                item {
-                                    Fact(
-                                        stringResource(R.string.device_server),
-                                        if (state.running) {
-                                            "Running" + (state.uid?.let { " as uid $it" } ?: "")
-                                        } else {
-                                            "Not running"
-                                        },
-                                    )
-                                }
-                                item { Fact(stringResource(R.string.device_start_method), state.startMethod) }
-                                item { Fact(stringResource(R.string.device_transport), state.transport) }
-                                item {
-                                    Fact(
-                                        stringResource(R.string.device_watchdog),
-                                        if (state.watchdog) "On" else "Off",
-                                    )
-                                }
-                                item {
-                                    Fact(
-                                        stringResource(R.string.device_app_in_front),
-                                        state.hiddenFor ?: "—",
-                                    )
-                                }
-                                item {
-                                    Fact(
-                                        stringResource(R.string.device_hiding_held),
-                                        if (state.heldSignals.isEmpty()) {
-                                            "Nothing"
-                                        } else {
-                                            state.heldSignals.joinToString(", ")
-                                        },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
+                ScrollToTopButton(
+                    listState = listState,
+                    bottomPadding = bottomPadding,
+                    modifier = Modifier.align(Alignment.BottomEnd),
+                )
             }
+        }
+    }
+}
 
-            ScrollToTopButton(
-                listState = listState,
-                bottomPadding = bottomPadding,
-                modifier = Modifier.align(Alignment.BottomEnd),
+/** A titled card of label-value rows, with an optional note under it. */
+private fun LazyListScope.factsSection(
+    @StringRes title: Int,
+    @StringRes note: Int? = null,
+    facts: @Composable () -> List<Pair<String, String>>,
+) {
+    item { SectionTitle(stringResource(title)) }
+    item { FactsCard(facts()) }
+    note?.let { item { Note(stringResource(it)) } }
+}
+
+@Composable
+private fun FactsCard(facts: List<Pair<String, String>>) {
+    SegmentedCard { SegmentedColumn { facts.forEach { (label, value) -> item { Fact(label, value) } } } }
+}
+
+private fun LazyListScope.batterySection(now: DeviceInfo.Battery) {
+    item { SectionTitle(stringResource(R.string.battery)) }
+    item { BatteryHeadline(now) }
+    item {
+        FactsCard(
+            listOfNotNull(
+                stringResource(R.string.device_status) to
+                    BatteryText.statusText(now.status) + " · " + BatteryText.plugText(now.plugged),
+                stringResource(R.string.temperature) to DeviceInfoText.celsius(now.temperatureC),
+                stringResource(R.string.device_voltage) to BatteryText.volts(now.voltageMv),
+                stringResource(R.string.current) to BatteryText.amps(now.currentUa),
+                stringResource(R.string.device_current_average) to BatteryText.amps(now.currentAverageUa),
+                stringResource(R.string.device_charge_counter) to
+                    (now.chargeCounterUah?.let { "${it / UAH_PER_MAH} mAh" } ?: MISSING),
+                stringResource(R.string.device_technology) to (now.technology ?: MISSING),
+                stringResource(R.string.health) to BatteryText.healthText(now.health),
+                // Only while there is a number to show. On this device both fields sit
+                // at zero until a charge session has been measured, and a row reading
+                // "0 mV" is an empty field pretending to be a reading.
+                now.maxChargingCurrentMa
+                    ?.takeIf { it > 0 }
+                    ?.let { stringResource(R.string.device_max_charging_current) to "$it mA" },
+                now.maxChargingVoltageMv
+                    ?.takeIf { it > 0 }
+                    ?.let { stringResource(R.string.device_max_charging_voltage) to "$it mV" },
+            )
+        )
+    }
+}
+
+/**
+ * Samsung's own figures, which are the only route to a health percentage and a cycle count on this hardware. Shown only
+ * when the device keeps them.
+ */
+private fun LazyListScope.samsungSection(health: DeviceInfo.Samsung) {
+    if (!health.present) return
+    factsSection(R.string.health, R.string.device_health_source) {
+        listOf(
+            stringResource(R.string.device_bsoh) to (health.bsohPercent?.let { "$it%" } ?: MISSING),
+            stringResource(R.string.device_cycles) to
+                (health.cycles?.let { String.format(Locale.US, "%.0f", it) } ?: MISSING),
+            stringResource(R.string.device_asoc) to (health.asocPercent?.let { "$it%" } ?: MISSING),
+            stringResource(R.string.device_first_use) to (health.firstUse ?: MISSING),
+            stringResource(R.string.device_max_temp) to DeviceInfoText.celsius(health.maxTemperatureC),
+            stringResource(R.string.device_max_current) to (health.maxCurrentMa?.let { "$it mA" } ?: MISSING),
+        )
+    }
+}
+
+private fun LazyListScope.usageSection(spent: DeviceInfo.Usage) {
+    if (!spent.present) return
+    factsSection(R.string.device_usage, R.string.device_usage_note) {
+        listOf(
+            stringResource(R.string.device_screen_on) to (spent.screenOn ?: MISSING),
+            stringResource(R.string.device_time_on_battery) to (spent.onBattery ?: MISSING),
+            stringResource(R.string.device_screen_off) to (spent.screenOff ?: MISSING),
+            stringResource(R.string.device_doze) to (spent.doze ?: MISSING),
+        )
+    }
+}
+
+private fun LazyListScope.drainSection(drain: List<Pair<String, Double>>) {
+    if (drain.isEmpty()) return
+    factsSection(R.string.device_drain, R.string.device_drain_note) {
+        drain.map { (name, mah) -> BatteryText.drainLabel(name) to String.format(Locale.US, "%.1f mAh", mah) }
+    }
+}
+
+private fun LazyListScope.capacitySection(held: DeviceInfo.Capacity) {
+    if (held.estimated == null && held.last == null) return
+    factsSection(R.string.device_capacity, R.string.device_capacity_note) {
+        listOf(
+            stringResource(R.string.device_capacity_estimated) to (held.estimated?.let { "$it mAh" } ?: MISSING),
+            stringResource(R.string.device_capacity_learned) to (held.last?.let { "$it mAh" } ?: MISSING),
+            stringResource(R.string.device_capacity_rated) to (held.rated?.let { "$it mAh" } ?: MISSING),
+            stringResource(R.string.device_capacity_typical) to (held.typical?.let { "$it mAh" } ?: MISSING),
+            stringResource(R.string.device_capacity_range) to
+                if (held.min != null && held.max != null) "${held.min} – ${held.max} mAh" else MISSING,
+        )
+    }
+}
+
+private fun LazyListScope.historySection(history: List<DeviceInfo.Sample>) {
+    val levels = history.mapNotNull { it.level?.toFloat() }
+    val temps = history.mapNotNull { it.temperatureC?.toFloat() }
+    if (levels.size > 1) {
+        item { SectionTitle(stringResource(R.string.history)) }
+        item {
+            Chart(
+                values = levels,
+                colour = MaterialTheme.colorScheme.primary,
+                caption = stringResource(R.string.device_history_level),
+                detail = "${levels.first().toInt()}% → ${levels.last().toInt()}%",
             )
         }
+    }
+    if (temps.size > 1) {
+        item {
+            Chart(
+                values = temps,
+                colour = MaterialTheme.colorScheme.tertiary,
+                caption = stringResource(R.string.temperature),
+                detail = String.format(Locale.US, "%.0f–%.0f °C", temps.min(), temps.max()),
+            )
+        }
+    }
+}
+
+private fun LazyListScope.systemSection(facts: DeviceInfo.SystemFacts) {
+    factsSection(R.string.system) {
+        listOf(
+            stringResource(R.string.device_model) to facts.model,
+            stringResource(R.string.android) to "${facts.android} (SDK ${facts.sdk})",
+            stringResource(R.string.device_kernel) to facts.kernel,
+            stringResource(R.string.device_abi) to facts.abi,
+            stringResource(R.string.device_cores) to facts.cpuCores.toString(),
+            stringResource(R.string.device_uptime) to DeviceInfoText.uptime(facts.uptimeMillis),
+        )
+    }
+    item {
+        Measure(
+            label = stringResource(R.string.device_memory),
+            value = DeviceInfoText.percent(facts.memoryUsedMb, facts.memoryTotalMb),
+            detail =
+                "${DeviceInfoText.gigabytes(facts.memoryUsedMb)} / " + DeviceInfoText.gigabytes(facts.memoryTotalMb),
+        )
+    }
+    item {
+        Measure(
+            label = stringResource(R.string.storage),
+            value =
+                facts.storageTotalMb?.let { total ->
+                    facts.storageFreeMb?.let { free -> DeviceInfoText.percent(total - free, total) }
+                },
+            detail =
+                "${DeviceInfoText.gigabytes(facts.storageFreeMb)} free of " +
+                    DeviceInfoText.gigabytes(facts.storageTotalMb),
+        )
+    }
+}
+
+private fun LazyListScope.thermalSection(heat: DeviceInfo.Thermal) {
+    if (!heat.present) return
+    item { SectionTitle(stringResource(R.string.device_thermal)) }
+    item {
+        FactsCard(
+            heat.zones.take(MAX_ROWS).map { zone ->
+                DeviceInfoText.thermalLabel(zone.name) to DeviceInfoText.celsius(zone.temperatureC)
+            }
+        )
+    }
+    item { Note(stringResource(R.string.device_thermal_note, heat.total)) }
+}
+
+private fun LazyListScope.cpuSection(busy: DeviceInfo.Cpu) {
+    if (!busy.present) return
+    factsSection(R.string.device_cpu, R.string.device_cpu_note) {
+        listOf(stringResource(R.string.device_load_average) to DeviceInfoText.loadAverage(busy.load)) +
+            busy.processes.take(MAX_ROWS).map { process -> process.name to DeviceInfoText.percentText(process.percent) }
+    }
+}
+
+private fun LazyListScope.shizukuSection(state: DeviceInfo.ShizukuState) {
+    factsSection(R.string.shizuku) {
+        listOf(
+            stringResource(R.string.device_server) to
+                if (state.running) "Running" + (state.uid?.let { " as uid $it" } ?: "") else "Not running",
+            stringResource(R.string.device_start_method) to state.startMethod,
+            stringResource(R.string.transport) to state.transport,
+            stringResource(R.string.watchdog) to if (state.watchdog) "On" else "Off",
+            stringResource(R.string.device_app_in_front) to (state.hiddenFor ?: MISSING),
+            stringResource(R.string.device_hiding_held) to
+                if (state.heldSignals.isEmpty()) "Nothing" else state.heldSignals.joinToString(", "),
+        )
     }
 }
 
@@ -565,7 +348,7 @@ private fun BatteryHeadline(battery: DeviceInfo.Battery) {
         Column(modifier = Modifier.padding(18.dp)) {
             Row(verticalAlignment = Alignment.Bottom) {
                 Text(
-                    text = level?.let { "$it%" } ?: "—",
+                    text = level?.let { "$it%" } ?: MISSING,
                     style = MaterialTheme.typography.displaySmall,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -575,7 +358,7 @@ private fun BatteryHeadline(battery: DeviceInfo.Battery) {
                         when {
                             battery.charging && level == 100 -> stringResource(R.string.device_charged)
                             battery.charging -> stringResource(R.string.device_charging)
-                            else -> DeviceInfo.statusText(battery.status)
+                            else -> BatteryText.statusText(battery.status)
                         },
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,

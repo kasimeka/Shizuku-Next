@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -60,8 +61,10 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -84,6 +87,7 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import java.io.File
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -92,14 +96,13 @@ import moe.shizuku.manager.Manifest
 import moe.shizuku.manager.R
 import moe.shizuku.manager.ShizukuSettings
 import moe.shizuku.manager.home.showAccessibilityDialog
-import moe.shizuku.manager.manage.Hiding
+import moe.shizuku.manager.manage.HidingLists
 import moe.shizuku.manager.manage.LabSwitch
 import moe.shizuku.manager.receiver.ShizukuReceiverStarter
 import moe.shizuku.manager.service.HidingWatchService
 import moe.shizuku.manager.start.AdbEnvironment
 import moe.shizuku.manager.start.StartConfigPolicy
 import moe.shizuku.manager.start.StartFailureKind
-import moe.shizuku.manager.start.StartMethodGuard
 import moe.shizuku.manager.start.StartStatus
 import moe.shizuku.manager.start.StartStatusReporter
 import moe.shizuku.manager.start.canWriteSecureSettings
@@ -142,69 +145,41 @@ import moe.shizuku.manager.utils.readSelinuxMode
 import rikka.core.util.ClipboardUtils
 import rikka.shizuku.Shizuku
 
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-fun HomeScreen(bottomPadding: Dp) {
-    val context = LocalContext.current
-
-    var running by remember { mutableStateOf(ShizukuStateMachine.isRunning()) }
-    var uid by remember {
-        mutableStateOf(if (running) runCatching { Shizuku.requireServer().uid }.getOrDefault(-1) else -1)
-    }
-    var batteryIgnored by remember {
-        mutableStateOf(SettingsHelper.isIgnoringBatteryOptimizations(context))
-    }
-    var showAdbCommand by remember { mutableStateOf(false) }
+/**
+ * Everything the home screen shows, read again on resume, on every state change and once at first composition, so no
+ * row keeps a value from an earlier state.
+ */
+@Stable
+private class HomeState(private val context: Context, private val scope: CoroutineScope) {
+    var running by mutableStateOf(ShizukuStateMachine.isRunning())
+    var uid by mutableIntStateOf(serverUid(running))
+    var batteryIgnored by mutableStateOf(SettingsHelper.isIgnoringBatteryOptimizations(context))
     // What Android says about who owns Shizuku's permission. Reported, never enforced: neither
     // answer it can give keeps Shizuku from working, see PermissionOwnership.
-    var permissionOwner by remember { mutableStateOf<PermissionOwnership>(PermissionOwnership.Ours) }
+    var permissionOwner by mutableStateOf<PermissionOwnership>(PermissionOwnership.Ours)
     // The warning already read and put away. Only that one is hidden, so a state that changes
     // still comes up.
-    var permissionWarningDismissed by remember { mutableStateOf<PermissionOwnership?>(null) }
-    var updateAvailable by remember { mutableStateOf(false) }
-    var startMethod by remember { mutableStateOf(ShizukuSettings.getStartMethod()) }
-    // Wireless debugging is Android 11 and newer. Below that, the card would offer a start that
-    // has no wireless debugging toggle or TLS port to reach.
-    val wirelessSupported = remember { StartMethodGuard.supportsWirelessDebugging() }
-    var developerOptionsOn by remember { mutableStateOf(context.isDeveloperOptionsEnabled()) }
+    var permissionWarningDismissed by mutableStateOf<PermissionOwnership?>(null)
+    var updateAvailable by mutableStateOf(false)
+    var startMethod by mutableIntStateOf(ShizukuSettings.getStartMethod())
+    var developerOptionsOn by mutableStateOf(context.isDeveloperOptionsEnabled())
     // The three platform switches, read through the same objects the tiles and widgets use.
     // Android 17 redacts the raw read; those objects ask the shell for the real value, off the
     // main thread. Read again on resume, after every tap and whenever one of the settings changes,
     // so the buttons show the phone's state rather than the last thing this screen asked for.
-    var devOptions by remember { mutableStateOf(LabSwitch.DEVELOPER_OPTIONS.isOn() ?: false) }
-    var usbDebugging by remember { mutableStateOf(LabSwitch.USB_DEBUGGING.isOn() ?: false) }
-    var wirelessDebugging by remember {
-        mutableStateOf(LabSwitch.WIRELESS_DEBUGGING.isOn() ?: false)
-    }
-    var pendingStopToggle by remember {
-        mutableStateOf<Pair<LabSwitch, List<AdbEnvironment.Loss>>?>(null)
-    }
-    var hidingActive by remember { mutableStateOf(false) }
-    // Saved, so the section somebody opened is still open after a rotation.
-    var otherMethodsOpen by rememberSaveable { mutableStateOf(false) }
+    var devOptions by mutableStateOf(LabSwitch.DEVELOPER_OPTIONS.isOn() ?: false)
+    var usbDebugging by mutableStateOf(LabSwitch.USB_DEBUGGING.isOn() ?: false)
+    var wirelessDebugging by mutableStateOf(LabSwitch.WIRELESS_DEBUGGING.isOn() ?: false)
+    /** A debugging switch whose turning off would cut a connection, waiting for the person to confirm. */
+    var pendingStopToggle by mutableStateOf<Pair<LabSwitch, List<AdbEnvironment.Loss>>?>(null)
+    var hidingActive by mutableStateOf(false)
     // Whether the last start from this screen was the Without Wi-Fi card, whose start says it can take minutes.
-    var startedWithoutNetwork by remember { mutableStateOf(false) }
-    var selinuxRes by remember { mutableStateOf<Int?>(null) }
-    var seccompRes by remember { mutableStateOf<Int?>(null) }
-    var diagnostics by remember { mutableStateOf("") }
+    var startedWithoutNetwork by mutableStateOf(false)
+    var selinuxRes by mutableStateOf<Int?>(null)
+    var seccompRes by mutableStateOf<Int?>(null)
+    var diagnostics by mutableStateOf("")
     // The ADB transports adbd offers now, read with the rest of the state (it probes a port).
-    var transport by remember { mutableStateOf("") }
-    val startStatus by StartStatusReporter.status.collectAsState()
-    LaunchedEffect(startStatus) {
-        if (startStatus !is StartStatus.Starting) startedWithoutNetwork = false
-    }
-
-    // A wireless start with no pairing behind it fails at the handshake, and that failure is the
-    // only reliable way to learn the device is not paired: a pairing is a connection, not a flag.
-    // So it is not left in a card with a Pair button - the pairing flow opens itself, the same
-    // dialog that button opens, and the failure goes away with it. If the dialog cannot be shown,
-    // the card stays with its button, which is the way out that already existed.
-    LaunchedEffect(startStatus) {
-        if ((startStatus as? StartStatus.Failed)?.kind == StartFailureKind.PAIRING) {
-            runCatching { context.showAccessibilityDialog() }.onSuccess { StartStatusReporter.clear() }
-        }
-    }
-    val scope = rememberCoroutineScope()
+    var transport by mutableStateOf("")
 
     /**
      * Flips one of the three platform switches, then reads it back.
@@ -215,9 +190,9 @@ fun HomeScreen(bottomPadding: Dp) {
      *
      * These settings are redacted on Android 17 and read through a shell that needs the server, so the read has no
      * answer while Shizuku is stopped. A tap then flips what the button is showing: the button is the state the person
-     * is acting on, and a tap that did nothing at all was the reported bug.
+     * is acting on, and a tap must not do nothing at all.
      */
-    fun toggleSwitch(switch: LabSwitch, shown: Boolean, show: (Boolean) -> Unit) {
+    private fun toggleSwitch(switch: LabSwitch, shown: Boolean, show: (Boolean) -> Unit) {
         scope.launch {
             val now =
                 withContext(Dispatchers.IO) {
@@ -232,11 +207,27 @@ fun HomeScreen(bottomPadding: Dp) {
         }
     }
 
+    fun toggleDeveloperOptions() = toggleSwitch(LabSwitch.DEVELOPER_OPTIONS, devOptions) { devOptions = it }
+
+    fun offerUsbDebugging() =
+        offerSwitch(LabSwitch.USB_DEBUGGING, AdbEnvironment.Event.UsbDebugging(on = false), usbDebugging) {
+            usbDebugging = it
+        }
+
+    fun offerWirelessDebugging() =
+        offerSwitch(
+            LabSwitch.WIRELESS_DEBUGGING,
+            AdbEnvironment.Event.WirelessDebugging(on = false),
+            wirelessDebugging,
+        ) {
+            wirelessDebugging = it
+        }
+
     /**
      * Flips a debugging switch, but turning one off that would cut a connection asks first, with the reason and how the
      * running server was started.
      */
-    fun offerSwitch(
+    private fun offerSwitch(
         switch: LabSwitch,
         off: AdbEnvironment.Event,
         shown: Boolean,
@@ -251,12 +242,145 @@ fun HomeScreen(bottomPadding: Dp) {
         }
     }
 
-    // Two runtime permissions stand between a start and its first network operation: Android 16+
-    // gates local-network discovery, and Android 13+ gates the local-only hotspot a no-network
-    // (or forced-wireless) start may need. Asking here, on the path that needs them, keeps a
-    // fresh install from failing with only a denial in the log.
+    fun confirmStopToggle(switch: LabSwitch) {
+        pendingStopToggle = null
+        if (switch == LabSwitch.USB_DEBUGGING) {
+            toggleSwitch(switch, usbDebugging) { usbDebugging = it }
+        } else {
+            toggleSwitch(switch, wirelessDebugging) { wirelessDebugging = it }
+        }
+    }
+
+    /**
+     * Reads the three platform switches. The redacted ones ask the shell, so this runs off the main thread. An
+     * unreadable switch keeps the state its button already shows rather than looking switched off.
+     */
+    suspend fun readDebugSwitches() =
+        withContext(Dispatchers.IO) {
+            devOptions = LabSwitch.DEVELOPER_OPTIONS.isOn() ?: devOptions
+            usbDebugging = LabSwitch.USB_DEBUGGING.isOn() ?: usbDebugging
+            wirelessDebugging = LabSwitch.WIRELESS_DEBUGGING.isOn() ?: wirelessDebugging
+        }
+
+    suspend fun refresh() {
+        ShizukuStateMachine.update()
+        running = ShizukuStateMachine.isRunning()
+        batteryIgnored = SettingsHelper.isIgnoringBatteryOptimizations(context)
+        developerOptionsOn = context.isDeveloperOptionsEnabled()
+        // Not the watch being up, which is a different question with two other answers: it is up
+        // for force dark as well, and up for a list that a mode has been switched off around.
+        // Only hiding that is armed and live makes the warning under it true.
+        hidingActive = HidingWatchService.isRunning() && HidingLists.isActive()
+        clearSettledStartStatus(running)
+
+        readDebugSwitches()
+        withContext(Dispatchers.IO) {
+            // Reset rather than keep: the card must not show the uid of a server that is
+            // gone.
+            uid = serverUid(running)
+            transport =
+                if (StartConfigPolicy.serverKind(running) == StartConfigPolicy.ServerKind.ADB) {
+                    context.liveAdbTransports()
+                } else {
+                    context.getString(R.string.status_value_none)
+                }
+            startMethod = ShizukuSettings.getStartMethod()
+            val (selinux, seccomp) = readDeviceStatus()
+            selinuxRes = selinux
+            seccompRes = seccomp
+            // Read off the same pass as the rest of the state, so the card cannot describe a
+            // service that was there when the screen appeared and not now.
+            diagnostics =
+                buildDiagnostics(
+                    context,
+                    DiagnosticsInput(
+                        running = running,
+                        uid = uid,
+                        method = startMethod,
+                        hidingActive = hidingActive,
+                        batteryIgnored = batteryIgnored,
+                    ),
+                )
+        }
+    }
+
+    fun refreshLater() {
+        scope.launch { refresh() }
+    }
+
+    /**
+     * Undoes our own "ADB without Developer options" setting: the flag goes back on, so the screens the failed start
+     * wanted are reachable again.
+     */
+    fun turnDeveloperOptionsBackOn() {
+        ShizukuSettings.setAdbWithoutDeveloperOptions(context, false)
+        restoreDeveloperOptions(context)
+        refreshLater()
+    }
+
+    suspend fun checkForUpdate() {
+        updateAvailable =
+            runCatching { UpdateHelper.isCheckForUpdatesEnabled() && UpdateHelper.isNewUpdateAvailable() }
+                .getOrDefault(false)
+        if (updateAvailable) {
+            runCatching { UpdateHelper.updateLastPromptedVersion() }
+        }
+    }
+
+    fun update() {
+        scope.launch {
+            runCatching { UpdateHelper.update() }
+            updateAvailable = false
+        }
+    }
+}
+
+/** The running server's uid, or -1 when there is none to ask. */
+internal fun serverUid(running: Boolean): Int =
+    if (running) runCatching { Shizuku.requireServer().uid }.getOrDefault(-1) else -1
+
+/**
+ * Drops a start status that has nothing left to report. A start that is already running has nothing left to report;
+ * without this a "starting" state from a path that finishes elsewhere would stick.
+ *
+ * The other such state is a failure whose cause was dealt with while the app was away. This screen refreshes when it
+ * comes back into view, which is exactly when somebody has just been to Developer options or to the accessibility list
+ * and done what the message asked for - so the message is asked about again, and dropped when the thing it wanted is
+ * now true. Leaving it there asks for the same step twice and hides the next one behind a Start press.
+ */
+internal fun clearSettledStartStatus(running: Boolean) {
+    if (running) {
+        StartStatusReporter.clear()
+        return
+    }
+    val status = StartStatusReporter.status.value
+    if (
+        status is StartStatus.Failed &&
+            !status.kind.stillInTheWay(
+                wifiConnected = EnvironmentUtils.isWifiConnected(),
+                wirelessDebuggingOn = EnvironmentUtils.isWirelessDebuggingEnabled(),
+                adbPort = EnvironmentUtils.getAdbTcpPort(),
+            )
+    ) {
+        // Written down because the message it drops is the one somebody was looking at: a
+        // report that says "the step went away" or "the step never went away" is answered
+        // by this line, and by nothing else.
+        Diag.info(TAG, "dropping the start failure whose cause is gone: ${status.kind}")
+        StartStatusReporter.clear()
+    }
+}
+
+/**
+ * Asks for the runtime permissions a start needs before running it. Two stand between a start and its first network
+ * operation: Android 16+ gates local-network discovery, and Android 13+ gates the local-only hotspot a no-network (or
+ * forced-wireless) start may need. Asking here, on the path that needs them, keeps a fresh install from failing with
+ * only a denial in the log.
+ */
+@Composable
+private fun rememberStartWithPermissions(): (method: Int, action: () -> Unit) -> Unit {
+    val context = LocalContext.current
     var pendingStartAction by remember { mutableStateOf<(() -> Unit)?>(null) }
-    val startPermissionLauncher =
+    val launcher =
         rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
             val action = pendingStartAction
             pendingStartAction = null
@@ -266,12 +390,7 @@ fun HomeScreen(bottomPadding: Dp) {
                 // The dialog will never come back, so the start would fail at discovery or at the
                 // hotspot with nothing to explain it: say where the switch is and open it, rather
                 // than burning the start on a permission the user cannot grant from here.
-                Toast.makeText(
-                        context,
-                        context.getString(R.string.permissions_open_settings_hint),
-                        Toast.LENGTH_LONG,
-                    )
-                    .show()
+                Toast.makeText(context, R.string.permissions_open_settings_hint, Toast.LENGTH_LONG).show()
                 context.openAppSettings()
                 return@rememberLauncherForActivityResult
             }
@@ -279,11 +398,7 @@ fun HomeScreen(bottomPadding: Dp) {
             // the failure card then explains, rather than the tap appearing to do nothing.
             action?.invoke()
         }
-
-    fun startWithRequiredPermissions(
-        @ShizukuSettings.StartMethod method: Int,
-        action: () -> Unit,
-    ) {
+    return { method, action ->
         val missing =
             listOfNotNull(
                     localNetworkPermission()?.takeIf { context.needsLocalNetworkPermissionFor(method) },
@@ -294,107 +409,18 @@ fun HomeScreen(bottomPadding: Dp) {
             action()
         } else {
             pendingStartAction = action
-            startPermissionLauncher.launch(missing.toTypedArray())
+            launcher.launch(missing.toTypedArray())
         }
     }
+}
 
-    /**
-     * Reads the three platform switches. The redacted ones ask the shell, so this runs off the main thread. An
-     * unreadable switch keeps the state its button already shows: forcing it off made a stopped server look as if it
-     * had turned wireless debugging off.
-     */
-    suspend fun readDebugSwitches() =
-        withContext(Dispatchers.IO) {
-            devOptions = LabSwitch.DEVELOPER_OPTIONS.isOn() ?: devOptions
-            usbDebugging = LabSwitch.USB_DEBUGGING.isOn() ?: usbDebugging
-            wirelessDebugging = LabSwitch.WIRELESS_DEBUGGING.isOn() ?: wirelessDebugging
-        }
-
-    /**
-     * Reads everything the home screen shows, so no row keeps a value from an earlier state. Called on resume, on every
-     * state change (a start or stop finishing) and once at first composition.
-     */
-    suspend fun refresh() {
-        ShizukuStateMachine.update()
-        running = ShizukuStateMachine.isRunning()
-        batteryIgnored = SettingsHelper.isIgnoringBatteryOptimizations(context)
-        developerOptionsOn = context.isDeveloperOptionsEnabled()
-        // Not the watch being up, which is a different question with two other answers: it is up
-        // for force dark as well, and up for a list that a mode has been switched off around.
-        // Only hiding that is armed and live makes the warning under it true.
-        hidingActive = HidingWatchService.isRunning() && Hiding.isActive()
-        // A start that is already running has nothing left to report; without this a
-        // "starting" state from a path that finishes elsewhere would stick.
-        if (running) {
-            StartStatusReporter.clear()
-        } else {
-            // The other state with nothing left to report: a failure whose cause was dealt with
-            // while the app was away. This screen refreshes when it comes back into view, which is
-            // exactly when somebody has just been to Developer options or to the accessibility
-            // list and done what the message asked for - so the message is asked about again, and
-            // dropped when the thing it wanted is now true. Leaving it there asks for the same
-            // step twice and hides the next one behind a Start press.
-            val status = StartStatusReporter.status.value
-            if (
-                status is StartStatus.Failed &&
-                    !status.kind.stillInTheWay(
-                        wifiConnected = EnvironmentUtils.isWifiConnected(),
-                        wirelessDebuggingOn = EnvironmentUtils.isWirelessDebuggingEnabled(),
-                        adbPort = EnvironmentUtils.getAdbTcpPort(),
-                    )
-            ) {
-                // Written down because the message it drops is the one somebody was looking at: a
-                // report that says "the step went away" or "the step never went away" is answered
-                // by this line, and by nothing else.
-                Diag.info(TAG, "dropping the start failure whose cause is gone: ${status.kind}")
-                StartStatusReporter.clear()
-            }
-        }
-
-        readDebugSwitches()
-        withContext(Dispatchers.IO) {
-            // Reset rather than keep: the card must not show the uid of a server that is
-            // gone.
-            uid = if (running) runCatching { Shizuku.requireServer().uid }.getOrDefault(-1) else -1
-            transport =
-                if (StartConfigPolicy.serverKind(running) == StartConfigPolicy.ServerKind.ADB) {
-                    context.liveAdbTransports()
-                } else {
-                    context.getString(R.string.status_value_none)
-                }
-            startMethod = StartMethodGuard.resolve()
-            val (selinux, seccomp) = readDeviceStatus()
-            selinuxRes = selinux
-            seccompRes = seccomp
-            // Read off the same pass as the rest of the state, so the card cannot describe a
-            // service that was there when the screen appeared and not now.
-            diagnostics =
-                buildDiagnostics(
-                    context = context,
-                    running = running,
-                    uid = uid,
-                    method = startMethod,
-                    hidingActive = hidingActive,
-                    batteryIgnored = batteryIgnored,
-                )
-        }
-    }
-
-    /**
-     * Undoes our own "ADB without Developer options" setting: the flag goes back on, so the screens the failed start
-     * wanted are reachable again.
-     */
-    fun turnDeveloperOptionsBackOn() {
-        ShizukuSettings.setAdbWithoutDeveloperOptions(context, false)
-        restoreDeveloperOptions(context)
-        scope.launch { refresh() }
-    }
-
-    DisposableEffect(Unit) {
-        val listener: (ShizukuStateMachine.State) -> Unit = {
-            // Covers "after each start": refresh every row, not just the state flag.
-            scope.launch { refresh() }
-        }
+/** Keeps [state] current: on every service state change, on resume, on a platform setting change, and at first. */
+@Composable
+private fun HomeStateEffects(state: HomeState) {
+    val context = LocalContext.current
+    DisposableEffect(state) {
+        // Covers "after each start": refresh every row, not just the state flag.
+        val listener: (ShizukuStateMachine.State) -> Unit = { state.refreshLater() }
         ShizukuStateMachine.addListener(listener)
         onDispose { ShizukuStateMachine.removeListener(listener) }
     }
@@ -402,35 +428,52 @@ fun HomeScreen(bottomPadding: Dp) {
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(lifecycleOwner) {
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            LabSwitch.platformSettingChanges(context).collect { readDebugSwitches() }
+            LabSwitch.platformSettingChanges(context).collect { state.readDebugSwitches() }
         }
     }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        scope.launch { refresh() }
+        state.refreshLater()
 
         // Asked again every time the screen comes back: what clears this is the platform reading
         // the declaration, or a reboot, and a warning that outlives its cause is one nobody reads.
-        permissionOwner = readPermissionOwnership(context)
+        state.permissionOwner = readPermissionOwnership(context)
     }
 
     LaunchedEffect(Unit) {
-        refresh()
+        state.refresh()
 
         // Asked once when the screen first opens, and again on every resume: a reinstall
         // commonly leaves the platform answering with a package that owns Shizuku's permission
         // and is not installed any more, and this is what tells the user whose it is.
-        permissionOwner = readPermissionOwnership(context)
+        state.permissionOwner = readPermissionOwnership(context)
+        state.checkForUpdate()
+    }
+}
 
-        updateAvailable =
-            runCatching {
-                    UpdateHelper.isCheckForUpdatesEnabled() && UpdateHelper.isNewUpdateAvailable()
-                }
-                .getOrDefault(false)
-        if (updateAvailable) {
-            runCatching { UpdateHelper.updateLastPromptedVersion() }
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun HomeScreen(bottomPadding: Dp) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val state = remember { HomeState(context, scope) }
+    var showAdbCommand by remember { mutableStateOf(false) }
+    val startStatus by StartStatusReporter.status.collectAsState()
+    LaunchedEffect(startStatus) {
+        if (startStatus !is StartStatus.Starting) state.startedWithoutNetwork = false
+    }
+
+    // A wireless start with no pairing behind it fails at the handshake, and that failure is the
+    // only reliable way to learn the device is not paired: a pairing is a connection, not a flag.
+    // So it is not left in a card with a Pair button - the pairing flow opens itself, the same
+    // dialog that button opens, and the failure goes away with it. If the dialog cannot be shown,
+    // the card stays with its button.
+    LaunchedEffect(startStatus) {
+        if ((startStatus as? StartStatus.Failed)?.kind == StartFailureKind.PAIRING) {
+            runCatching { context.showAccessibilityDialog() }.onSuccess { StartStatusReporter.clear() }
         }
     }
+    HomeStateEffects(state)
 
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
@@ -440,612 +483,13 @@ fun HomeScreen(bottomPadding: Dp) {
 
         Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
             val listState = rememberLazyListState()
-            LazyColumn(
-                state = listState,
-                contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = bottomPadding),
-                verticalArrangement = Arrangement.spacedBy(13.dp),
-            ) {
-                // A warning about where Android says Shizuku's permission lives, and nothing more:
-                // every part of the app works with it wrong, but other apps look Shizuku up by that
-                // permission, so finding out what they find is worth saying - once, and out of the way.
-                val ownership = permissionOwner
-                if (ownership !is PermissionOwnership.Ours && ownership != permissionWarningDismissed) {
-                    item {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            color = MaterialTheme.colorScheme.errorContainer,
-                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                            shape = MaterialTheme.shapes.large,
-                        ) {
-                            Column(
-                                modifier = Modifier.padding(16.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp),
-                            ) {
-                                Text(
-                                    text =
-                                        stringResource(
-                                            if (ownership is PermissionOwnership.Other)
-                                                R.string.home_dialog_duplicate_app_detected_title
-                                            else R.string.home_dialog_reboot_required_title
-                                        ),
-                                    style = MaterialTheme.typography.titleSmall,
-                                )
-                                Text(
-                                    text =
-                                        if (ownership is PermissionOwnership.Other) {
-                                            stringResource(
-                                                R.string.home_permission_owned_by,
-                                                ownership.packageName,
-                                            )
-                                        } else {
-                                            stringResource(R.string.home_permission_not_registered)
-                                        },
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-                                PillButtonQuiet(onClick = { permissionWarningDismissed = ownership }) {
-                                    Text(stringResource(R.string.action_dismiss))
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if (updateAvailable) {
-                    item {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            color = MaterialTheme.colorScheme.tertiaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                            shape = MaterialTheme.shapes.large,
-                        ) {
-                            Row(
-                                modifier = Modifier.padding(16.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.snackbar_update_available),
-                                    modifier = Modifier.weight(1f),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-                                PillButton(
-                                    onClick = {
-                                        scope.launch {
-                                            runCatching { UpdateHelper.update() }
-                                            updateAvailable = false
-                                        }
-                                    }
-                                ) {
-                                    Text(stringResource(R.string.snackbar_action_update))
-                                }
-                            }
-                        }
-                    }
-                }
-
-                (startStatus as? StartStatus.Failed)?.let { failed ->
-                    item {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            color = MaterialTheme.colorScheme.errorContainer,
-                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                            shape = MaterialTheme.shapes.large,
-                        ) {
-                            // Message on top, actions stacked full-width underneath: in a row
-                            // they sat shoulder-to-shoulder and read as one control.
-                            Column(modifier = Modifier.padding(16.dp)) {
-                                Text(
-                                    // The failures that name a command to run mark it with <b>,
-                                    // which used to arrive here as the tags themselves.
-                                    text =
-                                        "${stringResource(R.string.start_failed)}: " + failed.message.stripHtmlTags(),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-
-                                // Two of these failures are answered by a screen that lives
-                                // under Developer options, which our own setting can hide so
-                                // those cards say why, and offer the one tap that puts it back
-                                // instead of a button that opens nothing.
-                                val needsDeveloperOptions =
-                                    failed.kind == StartFailureKind.SETTINGS || failed.kind == StartFailureKind.PAIRING
-                                val developerOptionsHidden = needsDeveloperOptions && !developerOptionsOn
-
-                                if (developerOptionsHidden) {
-                                    Text(
-                                        text = stringResource(R.string.start_failed_developer_options_off),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        modifier = Modifier.padding(top = 8.dp),
-                                    )
-                                }
-
-                                Column(
-                                    modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    if (developerOptionsHidden) {
-                                        Button(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            onClick = { turnDeveloperOptionsBackOn() },
-                                            colors =
-                                                ButtonDefaults.buttonColors(
-                                                    containerColor = MaterialTheme.colorScheme.error,
-                                                    contentColor = MaterialTheme.colorScheme.onError,
-                                                ),
-                                        ) {
-                                            Text(stringResource(R.string.action_turn_on_developer_options))
-                                        }
-                                    } else if (failed.kind == StartFailureKind.WIFI) {
-                                        Button(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            onClick = {
-                                                runCatching {
-                                                    context.startActivity(
-                                                        SettingsPage.InternetPanel.buildIntent(context)
-                                                    )
-                                                }
-                                            },
-                                            colors =
-                                                ButtonDefaults.buttonColors(
-                                                    containerColor = MaterialTheme.colorScheme.error,
-                                                    contentColor = MaterialTheme.colorScheme.onError,
-                                                ),
-                                        ) {
-                                            Text(stringResource(R.string.action_connect_wifi))
-                                        }
-                                    } else if (failed.kind == StartFailureKind.PORT) {
-                                        Button(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            onClick = {
-                                                // Opens the port and starts over it; if that
-                                                // needs Wi-Fi, the card comes back offering
-                                                // Connect instead.
-                                                // Opening the port borrows the wireless
-                                                // connection, so it discovers the port too.
-                                                startWithRequiredPermissions(ShizukuSettings.StartMethod.USB) {
-                                                    scope.launch { openAdbPortAndStart(context) }
-                                                }
-                                            },
-                                            colors =
-                                                ButtonDefaults.buttonColors(
-                                                    containerColor = MaterialTheme.colorScheme.error,
-                                                    contentColor = MaterialTheme.colorScheme.onError,
-                                                ),
-                                        ) {
-                                            Text(stringResource(R.string.action_open_adb_port))
-                                        }
-                                    } else if (failed.kind == StartFailureKind.SETTINGS) {
-                                        // The same thing the adb command would buy, done by hand:
-                                        // switching wireless debugging on in Developer options.
-                                        // Shizuku can't do it without WRITE_SECURE_SETTINGS, but
-                                        // the user can, and not everyone has adb to hand.
-                                        Button(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            onClick = {
-                                                runCatching {
-                                                    SettingsPage.Developer.HighlightWirelessDebugging.launch(context)
-                                                }
-                                            },
-                                            colors =
-                                                ButtonDefaults.buttonColors(
-                                                    containerColor = MaterialTheme.colorScheme.error,
-                                                    contentColor = MaterialTheme.colorScheme.onError,
-                                                ),
-                                        ) {
-                                            Text(stringResource(R.string.action_open_wireless_debugging))
-                                        }
-                                    } else if (failed.kind == StartFailureKind.PAIRING) {
-                                        Button(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            onClick = {
-                                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                                                    // Pair without typing: the code is read out
-                                                    // of the system dialog. The manual flow
-                                                    // stays one tap away in that dialog.
-                                                    runCatching { context.showAccessibilityDialog() }
-                                                }
-                                            },
-                                            colors =
-                                                ButtonDefaults.buttonColors(
-                                                    containerColor = MaterialTheme.colorScheme.error,
-                                                    contentColor = MaterialTheme.colorScheme.onError,
-                                                ),
-                                        ) {
-                                            Text(stringResource(R.string.action_pair))
-                                        }
-                                    }
-
-                                    OutlinedButton(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        onClick = { StartStatusReporter.clear() },
-                                        border =
-                                            BorderStroke(
-                                                1.dp,
-                                                MaterialTheme.colorScheme.onErrorContainer,
-                                            ),
-                                        colors =
-                                            ButtonDefaults.outlinedButtonColors(
-                                                contentColor = MaterialTheme.colorScheme.onErrorContainer
-                                            ),
-                                    ) {
-                                        Text(stringResource(R.string.action_dismiss))
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                if (!batteryIgnored) {
-                    item {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            color = MaterialTheme.colorScheme.errorContainer,
-                            contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                            shape = MaterialTheme.shapes.large,
-                        ) {
-                            Column(modifier = Modifier.padding(16.dp)) {
-                                Text(
-                                    text = stringResource(R.string.home_battery_warning),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                )
-
-                                Column(modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) {
-                                    Button(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        onClick = {
-                                            SettingsHelper.requestIgnoreBatteryOptimizationsPrivileged(context) {
-                                                batteryIgnored = SettingsHelper.isIgnoringBatteryOptimizations(context)
-                                            }
-                                        },
-                                        colors =
-                                            ButtonDefaults.buttonColors(
-                                                containerColor = MaterialTheme.colorScheme.error,
-                                                contentColor = MaterialTheme.colorScheme.onError,
-                                            ),
-                                    ) {
-                                        Text(stringResource(R.string.snackbar_action_fix))
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-
-                // Said here rather than only on the lists, because this is the screen somebody
-                // looks at when Shizuku is not running and they want to know why. While hiding is
-                // live, a server that dies on its own, and comes back on its own, is the expected
-                // behaviour - and an app that hides the connection it runs on cannot avoid it.
-                if (hidingActive) {
-                    item {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth(),
-                            color = MaterialTheme.colorScheme.tertiaryContainer,
-                            contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-                            shape = MaterialTheme.shapes.large,
-                        ) {
-                            // The summary alone: the sentence already says what is happening and why,
-                            // and a heading over one line of text read as a label for itself.
-                            Text(
-                                text = stringResource(R.string.home_hiding_active_note),
-                                modifier = Modifier.padding(16.dp),
-                                style = MaterialTheme.typography.bodyMedium,
-                            )
-                        }
-                    }
-                }
-
-                item {
-                    StatusCard(
-                        running = running,
-                        uid = uid,
-                        transport = transport,
-                        startMethodLabelRes = startMethodLabelRes(startMethod),
-                    )
-                }
-
-                item {
-                    // The actions sit outside the status card and stay on screen in the
-                    // same place, so the buttons don't move around as the state changes.
-                    ServerActionButtons(
-                        running = running,
-                        starting = startStatus is StartStatus.Starting,
-                        // Uses whichever method is set in Settings; never guesses from the
-                        // last one that happened to work.
-                        onStart = {
-                            startWithRequiredPermissions(ShizukuSettings.getStartMethod()) {
-                                ShizukuReceiverStarter.start(context, userInitiated = true, reason = "home-start")
-                            }
-                        },
-                        // One tap, no confirmation: stopping is a normal action and the
-                        // dialog only slowed it down. The shared stop also cancels a start that
-                        // is still queued, which a bare Shizuku.exit() cannot reach.
-                        onStop = { stopShizuku(context) },
-                        // A bounce: forceStart replaces the running server instead of
-                        // being ignored as "already running".
-                        onRestart = {
-                            startWithRequiredPermissions(ShizukuSettings.getStartMethod()) {
-                                ShizukuReceiverStarter.start(
-                                    context,
-                                    forceStart = true,
-                                    userInitiated = true,
-                                    reason = "home-restart",
-                                )
-                            }
-                        },
-                    )
-                }
-                item {
-                    // The three debugging switches, under the server's own, because they are what
-                    // starting needs and what a person turns off when they are done. Blue is on and
-                    // the quiet surface is off, the same blue the Restart button uses for "this does
-                    // something": no new colour role. The icons name each switch without colour.
-                    DebuggingActionButtons(
-                        devOptions = devOptions,
-                        usbDebugging = usbDebugging,
-                        wirelessDebugging = wirelessDebugging,
-                        onDevOptions = {
-                            toggleSwitch(LabSwitch.DEVELOPER_OPTIONS, devOptions) { devOptions = it }
-                        },
-                        onUsbDebugging = {
-                            offerSwitch(
-                                LabSwitch.USB_DEBUGGING,
-                                AdbEnvironment.Event.UsbDebugging(on = false),
-                                usbDebugging,
-                            ) {
-                                usbDebugging = it
-                            }
-                        },
-                        wirelessSupported = wirelessSupported,
-                        onWirelessDebugging = {
-                            offerSwitch(
-                                LabSwitch.WIRELESS_DEBUGGING,
-                                AdbEnvironment.Event.WirelessDebugging(on = false),
-                                wirelessDebugging,
-                            ) {
-                                wirelessDebugging = it
-                            }
-                        },
-                    )
-                    pendingStopToggle?.let { (sw, losses) ->
-                        val toggleName = stringResource(sw.label)
-                        val statusText =
-                            stringResource(
-                                when (StartConfigPolicy.serverKind(running)) {
-                                    StartConfigPolicy.ServerKind.NOT_RUNNING -> R.string.debug_switch_status_not_running
-                                    StartConfigPolicy.ServerKind.ADB -> R.string.debug_switch_status_adb
-                                }
-                            )
-                        val reasonText =
-                            losses
-                                .map { loss ->
-                                    when (loss) {
-                                        AdbEnvironment.Loss.ShizukuStops ->
-                                            stringResource(R.string.debug_switch_off_only_transport)
-                                        is AdbEnvironment.Loss.TcpPortCloses ->
-                                            stringResource(R.string.debug_switch_off_classic_port, loss.port)
-                                    }
-                                }
-                                .joinToString("\n\n")
-                        AlertDialog(
-                            onDismissRequest = { pendingStopToggle = null },
-                            title = { Text(stringResource(R.string.debug_switch_off_title, toggleName)) },
-                            text = { Text("$statusText\n\n$reasonText") },
-                            confirmButton = {
-                                TextButton(
-                                    onClick = {
-                                        pendingStopToggle = null
-                                        if (sw == LabSwitch.USB_DEBUGGING) {
-                                            toggleSwitch(sw, usbDebugging) { usbDebugging = it }
-                                        } else {
-                                            toggleSwitch(sw, wirelessDebugging) { wirelessDebugging = it }
-                                        }
-                                    }
-                                ) {
-                                    Text(stringResource(R.string.debug_switch_off_confirm))
-                                }
-                            },
-                            dismissButton = {
-                                TextButton(onClick = { pendingStopToggle = null }) {
-                                    Text(stringResource(android.R.string.cancel))
-                                }
-                            },
-                        )
-                    }
-                }
-                item {
-                    // The ways to start, as cards rather than rows: each one is a decision with
-                    // a reason attached, so it gets an icon to be recognised by and a body that
-                    // says the trade. The start options are disabled while Shizuku is running,
-                    // because starting again does nothing and Restart is how you relaunch it.
-                    //
-                    // Folded away by default behind one card. The button above already starts with
-                    // whichever method is set, so these are the ones you go looking for rarely, and
-                    // four cards of explanation for them is most of the home screen when what
-                    // somebody came to look at is whether Shizuku is running.
-                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                        ExpressiveCard(
-                            icon = Icons.Rounded.MoreHoriz,
-                            title = stringResource(R.string.home_other_methods),
-                            onClick = { otherMethodsOpen = !otherMethodsOpen },
-                            trailing = {
-                                val turn by
-                                    animateFloatAsState(
-                                        targetValue = if (otherMethodsOpen) 180f else 0f,
-                                        label = "otherMethodsChevron",
-                                    )
-                                Icon(
-                                    Icons.Rounded.ExpandMore,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.rotate(turn),
-                                )
-                            },
-                        )
-
-                        if (otherMethodsOpen) {
-                            if (wirelessSupported) {
-                                ExpressiveCard(
-                                    icon = Icons.Rounded.Wifi,
-                                    title = stringResource(R.string.home_wireless_adb_title),
-                                    body = stringResource(R.string.home_wireless_adb_summary),
-                                    enabled = !running,
-                                    onClick = {
-                                        startWithRequiredPermissions(ShizukuSettings.StartMethod.WIRELESS) {
-                                            ShizukuReceiverStarter.start(
-                                                context,
-                                                userInitiated = true,
-                                                startMethod = ShizukuSettings.StartMethod.WIRELESS,
-                                                reason = "home-wireless",
-                                            )
-                                        }
-                                    },
-                                )
-                                // Writing adb_wifi_enabled is how this start works, so it needs
-                                // WRITE_SECURE_SETTINGS, which a running Shizuku grants itself.
-                                val canWriteSettings = context.canWriteSecureSettings()
-                                ExpressiveCard(
-                                    icon = Icons.Outlined.WifiTethering,
-                                    title = stringResource(R.string.home_loopback_title),
-                                    // It can spend two minutes asking before it either starts or gives
-                                    // up, and a card that only spins for that long reads as stuck.
-                                    body =
-                                        stringResource(
-                                            when {
-                                                !canWriteSettings -> R.string.settings_needs_write_secure_settings
-                                                startStatus is StartStatus.Starting &&
-                                                    (startedWithoutNetwork || ShizukuSettings.startsOverLoopback()) ->
-                                                    R.string.home_wireless_adb_starting_without_wifi
-                                                else -> R.string.home_loopback_summary
-                                            }
-                                        ),
-                                    enabled = !running && canWriteSettings,
-                                    onClick = {
-                                        startedWithoutNetwork = true
-                                        startWithRequiredPermissions(ShizukuSettings.StartMethod.LOOPBACK) {
-                                            ShizukuReceiverStarter.start(
-                                                context,
-                                                userInitiated = true,
-                                                startMethod = ShizukuSettings.StartMethod.LOOPBACK,
-                                                reason = "home-loopback",
-                                            )
-                                        }
-                                    },
-                                )
-                            }
-                            ExpressiveCard(
-                                icon = Icons.Rounded.Usb,
-                                title = stringResource(R.string.home_usb_adb_title),
-                                // A USB start needs the TCP port. On Android 11 and newer with no
-                                // network and no port, the wireless card above is the other way; on
-                                // older versions there is no wireless method, so the ADB command is.
-                                body =
-                                    if (!wirelessSupported && EnvironmentUtils.getAdbTcpPort() <= 0) {
-                                        stringResource(R.string.home_usb_adb_needs_computer)
-                                    } else if (
-                                        !EnvironmentUtils.isWifiConnected() && EnvironmentUtils.getAdbTcpPort() <= 0
-                                    ) {
-                                        stringResource(R.string.home_usb_adb_needs_network).stripHtmlTags()
-                                    } else {
-                                        stringResource(R.string.home_usb_adb_summary).stripHtmlTags()
-                                    },
-                                enabled = !running,
-                                onClick = {
-                                    ShizukuReceiverStarter.start(
-                                        context,
-                                        userInitiated = true,
-                                        startMethod = ShizukuSettings.StartMethod.USB,
-                                        reason = "home-usb",
-                                    )
-                                },
-                            )
-                            // Starting from a computer is the same kind of decision as the rest, so it
-                            // is a card as well: as a row underneath them it read as something else.
-                            ExpressiveCard(
-                                icon = Icons.Rounded.Computer,
-                                title = stringResource(R.string.intents_adb_command),
-                                // The command itself is long enough to swamp a card; it lives in the
-                                // dialog this opens, where it can be copied.
-                                body = stringResource(R.string.home_adb_command_summary),
-                                enabled = !running,
-                                onClick = { showAdbCommand = true },
-                            )
-                        }
-                    }
-                }
-                item {
-                    SegmentedColumn(modifier = Modifier.fillMaxWidth()) {
-                        // Same rows KernelSU's manager shows, so the device is described the
-                        // same way in both apps.
-                        item {
-                            SegmentedListItem(
-                                headlineContent = { Text(stringResource(R.string.home_device_manager_version)) },
-                                supportingContent = { Text(BuildConfig.VERSION_NAME) },
-                            )
-                        }
-                        item {
-                            SegmentedListItem(
-                                headlineContent = { Text(stringResource(R.string.home_device_android_version)) },
-                                supportingContent = { Text(androidVersion()) },
-                            )
-                        }
-                        item {
-                            SegmentedListItem(
-                                headlineContent = { Text(stringResource(R.string.home_device_kernel_version)) },
-                                supportingContent = { Text(kernelVersion()) },
-                            )
-                        }
-                        item {
-                            SegmentedListItem(
-                                headlineContent = { Text(stringResource(R.string.home_device_model)) },
-                                supportingContent = { Text(deviceModel()) },
-                            )
-                        }
-                        item {
-                            SegmentedListItem(
-                                headlineContent = { Text(stringResource(R.string.home_device_fingerprint)) },
-                                supportingContent = { Text(Build.FINGERPRINT ?: "-") },
-                            )
-                        }
-                        item {
-                            SegmentedListItem(
-                                headlineContent = { Text(stringResource(R.string.home_device_selinux)) },
-                                supportingContent = { Text(selinuxRes?.let { stringResource(it) } ?: "-") },
-                            )
-                        }
-                        item {
-                            SegmentedListItem(
-                                headlineContent = { Text(stringResource(R.string.home_device_seccomp)) },
-                                supportingContent = { Text(seccompRes?.let { stringResource(it) } ?: "-") },
-                            )
-                        }
-                    }
-                }
-
-                if (diagnostics.isNotEmpty()) {
-                    item {
-                        // Last of the state, after the device rows: the status card is the
-                        // glance, this is the whole answer, and it is the one place that puts it
-                        // on the clipboard. Whoever needs it has already scrolled this far.
-                        DiagnosticsCard(
-                            text = diagnostics,
-                            onCopy = {
-                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                clipboard.setPrimaryClip(
-                                    ClipData.newPlainText(
-                                        context.getString(R.string.diagnostics_title),
-                                        diagnostics,
-                                    )
-                                )
-                                Toast.makeText(
-                                        context,
-                                        R.string.diagnostics_copied,
-                                        Toast.LENGTH_SHORT,
-                                    )
-                                    .show()
-                            },
-                        )
-                    }
-                }
-            }
+            HomeList(
+                state = state,
+                startStatus = startStatus,
+                listState = listState,
+                bottomPadding = bottomPadding,
+                onShowAdbCommand = { showAdbCommand = true },
+            )
 
             ScrollToTopButton(
                 listState = listState,
@@ -1056,40 +500,592 @@ fun HomeScreen(bottomPadding: Dp) {
     }
 
     if (showAdbCommand) {
-        AppAlertDialog(
-            onDismissRequest = { showAdbCommand = false },
-            title = { Text(stringResource(R.string.intents_adb_command)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(Starter.adbCommand, fontFamily = FontFamily.Monospace)
-                    Text(stringResource(R.string.intents_adb_command_linked))
-                    Text(Starter.linkedAdbCommand, fontFamily = FontFamily.Monospace)
-                }
-            },
-            confirmButton = {
-                PillButton(
-                    onClick = {
-                        if (ClipboardUtils.put(context, Starter.adbCommand)) {
-                            Toast.makeText(
-                                    context,
-                                    context.getString(R.string.toast_copied_to_clipboard),
-                                    Toast.LENGTH_SHORT,
-                                )
-                                .show()
+        AdbCommandDialog(onDismiss = { showAdbCommand = false })
+    }
+}
+
+@Composable
+private fun HomeList(
+    state: HomeState,
+    startStatus: StartStatus,
+    listState: LazyListState,
+    bottomPadding: Dp,
+    onShowAdbCommand: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val startWithPermissions = rememberStartWithPermissions()
+    val diagnosticsTitle = stringResource(R.string.diagnostics_title)
+
+    LazyColumn(
+        state = listState,
+        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = bottomPadding),
+        verticalArrangement = Arrangement.spacedBy(13.dp),
+    ) {
+        // A warning about where Android says Shizuku's permission lives, and nothing more:
+        // every part of the app works with it wrong, but other apps look Shizuku up by that
+        // permission, so finding out what they find is worth saying - once, and out of the way.
+        val ownership = state.permissionOwner
+        if (ownership !is PermissionOwnership.Ours && ownership != state.permissionWarningDismissed) {
+            item { PermissionWarningCard(ownership, onDismiss = { state.permissionWarningDismissed = ownership }) }
+        }
+
+        if (state.updateAvailable) {
+            item { UpdateCard(onUpdate = state::update) }
+        }
+
+        (startStatus as? StartStatus.Failed)?.let { failed ->
+            item {
+                StartFailureCard(
+                    failed = failed,
+                    developerOptionsOn = state.developerOptionsOn,
+                    onTurnDeveloperOptionsOn = state::turnDeveloperOptionsBackOn,
+                    // Opening the port borrows the wireless connection, so it discovers the port too;
+                    // if that needs Wi-Fi, the card comes back offering Connect instead.
+                    onOpenAdbPort = {
+                        startWithPermissions(ShizukuSettings.StartMethod.USB) {
+                            scope.launch { openAdbPortAndStart(context) }
                         }
-                        showAdbCommand = false
+                    },
+                )
+            }
+        }
+
+        if (!state.batteryIgnored) {
+            item {
+                BatteryWarningCard(
+                    onFix = {
+                        SettingsHelper.requestIgnoreBatteryOptimizationsPrivileged(context) {
+                            state.batteryIgnored = SettingsHelper.isIgnoringBatteryOptimizations(context)
+                        }
                     }
+                )
+            }
+        }
+
+        // Said here rather than only on the lists, because this is the screen somebody
+        // looks at when Shizuku is not running and they want to know why. While hiding is
+        // live, a server that dies on its own, and comes back on its own, is the expected
+        // behaviour - and an app that hides the connection it runs on cannot avoid it.
+        if (state.hidingActive) {
+            item { HidingActiveNote() }
+        }
+
+        item {
+            StatusCard(
+                running = state.running,
+                uid = state.uid,
+                transport = state.transport,
+                startMethodLabelRes = startMethodLabelRes(state.startMethod),
+            )
+        }
+
+        item {
+            // The actions sit outside the status card and stay on screen in the
+            // same place, so the buttons don't move around as the state changes.
+            ServerActionButtons(
+                running = state.running,
+                starting = startStatus is StartStatus.Starting,
+                // Uses whichever method is set in Settings; never guesses from the
+                // last one that happened to work.
+                onStart = {
+                    startWithPermissions(ShizukuSettings.getStartMethod()) {
+                        ShizukuReceiverStarter.start(context, userInitiated = true, reason = "home-start")
+                    }
+                },
+                // One tap, no confirmation: stopping is a normal action. The shared stop also
+                // cancels a start that is still queued, which a bare Shizuku.exit() cannot reach.
+                onStop = { stopShizuku(context) },
+                // A bounce: forceStart replaces the running server instead of
+                // being ignored as "already running".
+                onRestart = {
+                    startWithPermissions(ShizukuSettings.getStartMethod()) {
+                        ShizukuReceiverStarter.start(
+                            context,
+                            forceStart = true,
+                            userInitiated = true,
+                            reason = "home-restart",
+                        )
+                    }
+                },
+            )
+        }
+        item {
+            // The three debugging switches, under the server's own, because they are what
+            // starting needs and what a person turns off when they are done. The icons name
+            // each switch without colour.
+            DebuggingActionButtons(
+                devOptions = state.devOptions,
+                usbDebugging = state.usbDebugging,
+                wirelessDebugging = state.wirelessDebugging,
+                onDevOptions = state::toggleDeveloperOptions,
+                onUsbDebugging = state::offerUsbDebugging,
+                onWirelessDebugging = state::offerWirelessDebugging,
+            )
+            state.pendingStopToggle?.let { (switch, losses) ->
+                StopToggleDialog(
+                    switch = switch,
+                    losses = losses,
+                    running = state.running,
+                    onConfirm = { state.confirmStopToggle(switch) },
+                    onDismiss = { state.pendingStopToggle = null },
+                )
+            }
+        }
+        item {
+            OtherStartMethods(
+                running = state.running,
+                startingWithoutNetwork =
+                    startStatus is StartStatus.Starting &&
+                        (state.startedWithoutNetwork || ShizukuSettings.startsOverLoopback()),
+                onStartWireless = {
+                    startWithPermissions(ShizukuSettings.StartMethod.WIRELESS) {
+                        ShizukuReceiverStarter.start(
+                            context,
+                            userInitiated = true,
+                            startMethod = ShizukuSettings.StartMethod.WIRELESS,
+                            reason = "home-wireless",
+                        )
+                    }
+                },
+                onStartLoopback = {
+                    state.startedWithoutNetwork = true
+                    startWithPermissions(ShizukuSettings.StartMethod.LOOPBACK) {
+                        ShizukuReceiverStarter.start(
+                            context,
+                            userInitiated = true,
+                            startMethod = ShizukuSettings.StartMethod.LOOPBACK,
+                            reason = "home-loopback",
+                        )
+                    }
+                },
+                onStartUsb = {
+                    ShizukuReceiverStarter.start(
+                        context,
+                        userInitiated = true,
+                        startMethod = ShizukuSettings.StartMethod.USB,
+                        reason = "home-usb",
+                    )
+                },
+                onShowAdbCommand = onShowAdbCommand,
+            )
+        }
+        item { DeviceRows(selinuxRes = state.selinuxRes, seccompRes = state.seccompRes) }
+
+        if (state.diagnostics.isNotEmpty()) {
+            item {
+                // Last of the state, after the device rows: the status card is the
+                // glance, this is the whole answer, and it is the one place that puts it
+                // on the clipboard. Whoever needs it has already scrolled this far.
+                DiagnosticsCard(
+                    text = state.diagnostics,
+                    onCopy = { copyDiagnostics(context, diagnosticsTitle, state.diagnostics) },
+                )
+            }
+        }
+    }
+}
+
+private fun copyDiagnostics(context: Context, title: String, diagnostics: String) {
+    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+    clipboard.setPrimaryClip(ClipData.newPlainText(title, diagnostics))
+    Toast.makeText(context, R.string.diagnostics_copied, Toast.LENGTH_SHORT).show()
+}
+
+@Composable
+private fun PermissionWarningCard(ownership: PermissionOwnership, onDismiss: () -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        shape = MaterialTheme.shapes.large,
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                text =
+                    stringResource(
+                        if (ownership is PermissionOwnership.Other) R.string.home_dialog_duplicate_app_detected_title
+                        else R.string.home_dialog_reboot_required_title
+                    ),
+                style = MaterialTheme.typography.titleSmall,
+            )
+            Text(
+                text =
+                    if (ownership is PermissionOwnership.Other) {
+                        stringResource(R.string.home_permission_owned_by, ownership.packageName)
+                    } else {
+                        stringResource(R.string.home_permission_not_registered)
+                    },
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            PillButtonQuiet(onClick = onDismiss) { Text(stringResource(R.string.action_dismiss)) }
+        }
+    }
+}
+
+@Composable
+private fun UpdateCard(onUpdate: () -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+        shape = MaterialTheme.shapes.large,
+    ) {
+        Row(
+            modifier = Modifier.padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.snackbar_update_available),
+                modifier = Modifier.weight(1f),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            PillButton(onClick = onUpdate) { Text(stringResource(R.string.update)) }
+        }
+    }
+}
+
+/** The button on an error card that does something about the error. */
+@Composable
+private fun ErrorActionButton(@StringRes text: Int, onClick: () -> Unit) {
+    Button(
+        modifier = Modifier.fillMaxWidth(),
+        onClick = onClick,
+        colors =
+            ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.error,
+                contentColor = MaterialTheme.colorScheme.onError,
+            ),
+    ) {
+        Text(stringResource(text))
+    }
+}
+
+@Composable
+private fun StartFailureCard(
+    failed: StartStatus.Failed,
+    developerOptionsOn: Boolean,
+    onTurnDeveloperOptionsOn: () -> Unit,
+    onOpenAdbPort: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        shape = MaterialTheme.shapes.large,
+    ) {
+        // Message on top, actions stacked full-width underneath, so they do not read as one control.
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                // The failures that name a command to run mark it with <b>.
+                text = "${stringResource(R.string.start_failed)}: " + failed.message.stripHtmlTags(),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+
+            // Two of these failures are answered by a screen that lives
+            // under Developer options, which our own setting can hide so
+            // those cards say why, and offer the one tap that puts it back
+            // instead of a button that opens nothing.
+            val needsDeveloperOptions =
+                failed.kind == StartFailureKind.SETTINGS || failed.kind == StartFailureKind.PAIRING
+            val developerOptionsHidden = needsDeveloperOptions && !developerOptionsOn
+
+            if (developerOptionsHidden) {
+                Text(
+                    text = stringResource(R.string.start_failed_developer_options_off),
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
+
+            Column(
+                modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                if (developerOptionsHidden) {
+                    ErrorActionButton(R.string.action_turn_on_developer_options, onTurnDeveloperOptionsOn)
+                } else {
+                    StartFailureAction(failed.kind, onOpenAdbPort)
+                }
+
+                OutlinedButton(
+                    modifier = Modifier.fillMaxWidth(),
+                    onClick = { StartStatusReporter.clear() },
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.onErrorContainer),
+                    colors =
+                        ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.onErrorContainer),
                 ) {
-                    Text(stringResource(R.string.intents_copy))
+                    Text(stringResource(R.string.action_dismiss))
                 }
-            },
-            dismissButton = {
-                PillButtonQuiet(onClick = { showAdbCommand = false }) {
-                    Text(stringResource(android.R.string.cancel))
-                }
-            },
+            }
+        }
+    }
+}
+
+/** The one step that answers a start failure of [kind], for the kinds that have one. */
+@Composable
+private fun StartFailureAction(kind: StartFailureKind, onOpenAdbPort: () -> Unit) {
+    val context = LocalContext.current
+    when (kind) {
+        StartFailureKind.WIFI ->
+            ErrorActionButton(R.string.connect) {
+                runCatching { context.startActivity(SettingsPage.InternetPanel.buildIntent(context)) }
+            }
+        StartFailureKind.PORT -> ErrorActionButton(R.string.action_open_adb_port, onOpenAdbPort)
+        // The same thing the adb command would buy, done by hand: switching wireless debugging on
+        // in Developer options. Shizuku can't do it without WRITE_SECURE_SETTINGS, but the user
+        // can, and not everyone has adb to hand.
+        StartFailureKind.SETTINGS ->
+            ErrorActionButton(R.string.wireless_debugging) {
+                runCatching { SettingsPage.Developer.HighlightWirelessDebugging.launch(context) }
+            }
+        StartFailureKind.PAIRING ->
+            ErrorActionButton(R.string.action_pair) {
+                // Pair without typing: the code is read out of the system dialog. The manual
+                // flow stays one tap away in that dialog.
+                runCatching { context.showAccessibilityDialog() }
+            }
+        StartFailureKind.GENERIC -> Unit
+    }
+}
+
+@Composable
+private fun BatteryWarningCard(onFix: () -> Unit) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.errorContainer,
+        contentColor = MaterialTheme.colorScheme.onErrorContainer,
+        shape = MaterialTheme.shapes.large,
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = stringResource(R.string.home_battery_warning),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+
+            Column(modifier = Modifier.fillMaxWidth().padding(top = 16.dp)) {
+                ErrorActionButton(R.string.snackbar_action_fix, onFix)
+            }
+        }
+    }
+}
+
+@Composable
+private fun HidingActiveNote() {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+        shape = MaterialTheme.shapes.large,
+    ) {
+        // The summary alone: the sentence already says what is happening and why.
+        Text(
+            text = stringResource(R.string.home_hiding_active_note),
+            modifier = Modifier.padding(16.dp),
+            style = MaterialTheme.typography.bodyMedium,
         )
     }
+}
+
+/** Asks before turning off a debugging switch that would cut a connection, saying which and why. */
+@Composable
+private fun StopToggleDialog(
+    switch: LabSwitch,
+    losses: List<AdbEnvironment.Loss>,
+    running: Boolean,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val toggleName = stringResource(switch.label)
+    val statusText =
+        stringResource(
+            when (StartConfigPolicy.serverKind(running)) {
+                StartConfigPolicy.ServerKind.NOT_RUNNING -> R.string.debug_switch_status_not_running
+                StartConfigPolicy.ServerKind.ADB -> R.string.debug_switch_status_adb
+            }
+        )
+    val reasonText =
+        losses
+            .map { loss ->
+                when (loss) {
+                    AdbEnvironment.Loss.ShizukuStops -> stringResource(R.string.debug_switch_off_only_transport)
+                    is AdbEnvironment.Loss.TcpPortCloses ->
+                        stringResource(R.string.debug_switch_off_classic_port, loss.port)
+                }
+            }
+            .joinToString("\n\n")
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.debug_switch_off_title, toggleName)) },
+        text = { Text("$statusText\n\n$reasonText") },
+        confirmButton = { TextButton(onClick = onConfirm) { Text(stringResource(R.string.turn_off)) } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) } },
+    )
+}
+
+/** The chevron's turn when the section it folds is open. */
+private const val CHEVRON_OPEN_DEGREES = 180f
+
+/**
+ * The ways to start, as cards rather than rows: each one is a decision with a reason attached, so it gets an icon to be
+ * recognised by and a body that says the trade. The start options are disabled while Shizuku is running, because
+ * starting again does nothing and Restart is how you relaunch it.
+ *
+ * Folded away by default behind one card. The button above already starts with whichever method is set, so these are
+ * the ones you go looking for rarely, and four cards of explanation for them is most of the home screen when what
+ * somebody came to look at is whether Shizuku is running.
+ */
+@Composable
+private fun OtherStartMethods(
+    running: Boolean,
+    startingWithoutNetwork: Boolean,
+    onStartWireless: () -> Unit,
+    onStartLoopback: () -> Unit,
+    onStartUsb: () -> Unit,
+    onShowAdbCommand: () -> Unit,
+) {
+    val context = LocalContext.current
+    // Saved, so the section somebody opened is still open after a rotation.
+    var open by rememberSaveable { mutableStateOf(false) }
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        ExpressiveCard(
+            icon = Icons.Rounded.MoreHoriz,
+            title = stringResource(R.string.home_other_methods),
+            onClick = { open = !open },
+            trailing = {
+                val turn by
+                    animateFloatAsState(
+                        targetValue = if (open) CHEVRON_OPEN_DEGREES else 0f,
+                        label = "otherMethodsChevron",
+                    )
+                Icon(
+                    Icons.Rounded.ExpandMore,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.rotate(turn),
+                )
+            },
+        )
+
+        if (open) {
+            ExpressiveCard(
+                icon = Icons.Rounded.Wifi,
+                title = stringResource(R.string.home_wireless_adb_title),
+                body = stringResource(R.string.home_wireless_adb_summary),
+                enabled = !running,
+                onClick = onStartWireless,
+            )
+            // Writing adb_wifi_enabled is how this start works, so it needs
+            // WRITE_SECURE_SETTINGS, which a running Shizuku grants itself.
+            val canWriteSettings = context.canWriteSecureSettings()
+            ExpressiveCard(
+                icon = Icons.Outlined.WifiTethering,
+                title = stringResource(R.string.home_loopback_title),
+                // It can spend two minutes asking before it either starts or gives
+                // up, and a card that only spins for that long reads as stuck.
+                body =
+                    stringResource(
+                        when {
+                            !canWriteSettings -> R.string.settings_needs_write_secure_settings
+                            startingWithoutNetwork -> R.string.home_wireless_adb_starting_without_wifi
+                            else -> R.string.home_loopback_summary
+                        }
+                    ),
+                enabled = !running && canWriteSettings,
+                onClick = onStartLoopback,
+            )
+            ExpressiveCard(
+                icon = Icons.Rounded.Usb,
+                title = stringResource(R.string.home_usb_adb_title),
+                body = usbStartBody(),
+                enabled = !running,
+                onClick = onStartUsb,
+            )
+            // Starting from a computer is the same kind of decision as the rest, so it is a card as well.
+            ExpressiveCard(
+                icon = Icons.Rounded.Computer,
+                title = stringResource(R.string.intents_adb_command),
+                // The command itself is long enough to swamp a card; it lives in the
+                // dialog this opens, where it can be copied.
+                body = stringResource(R.string.home_adb_command_summary),
+                enabled = !running,
+                onClick = onShowAdbCommand,
+            )
+        }
+    }
+}
+
+/**
+ * What the USB card says. A USB start needs the TCP port; with no network and no port, the wireless card above is the
+ * other way.
+ */
+@Composable
+private fun usbStartBody(): String {
+    val noPort = EnvironmentUtils.getAdbTcpPort() <= 0
+    return when {
+        !EnvironmentUtils.isWifiConnected() && noPort ->
+            stringResource(R.string.home_usb_adb_needs_network).stripHtmlTags()
+        else -> stringResource(R.string.home_usb_adb_summary).stripHtmlTags()
+    }
+}
+
+/** Same rows KernelSU's manager shows, so the device is described the same way in both apps. */
+@Composable
+private fun DeviceRows(@StringRes selinuxRes: Int?, @StringRes seccompRes: Int?) {
+    val rows =
+        listOf(
+            R.string.home_device_manager_version to BuildConfig.VERSION_NAME,
+            R.string.home_device_android_version to androidVersion(),
+            R.string.home_device_kernel_version to kernelVersion(),
+            R.string.home_device_model to deviceModel(),
+            R.string.home_device_fingerprint to (Build.FINGERPRINT ?: "-"),
+            R.string.home_device_selinux to (selinuxRes?.let { stringResource(it) } ?: "-"),
+            R.string.home_device_seccomp to (seccompRes?.let { stringResource(it) } ?: "-"),
+        )
+    SegmentedColumn(modifier = Modifier.fillMaxWidth()) {
+        rows.forEach { (label, value) ->
+            item {
+                SegmentedListItem(
+                    headlineContent = { Text(stringResource(label)) },
+                    supportingContent = { Text(value) },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AdbCommandDialog(onDismiss: () -> Unit) {
+    val context = LocalContext.current
+    AppAlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.intents_adb_command)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(Starter.adbCommand, fontFamily = FontFamily.Monospace)
+                Text(stringResource(R.string.intents_adb_command_linked))
+                Text(Starter.linkedAdbCommand, fontFamily = FontFamily.Monospace)
+            }
+        },
+        confirmButton = {
+            PillButton(
+                onClick = {
+                    if (ClipboardUtils.put(context, Starter.adbCommand)) {
+                        Toast.makeText(context, R.string.toast_copied_to_clipboard, Toast.LENGTH_SHORT).show()
+                    }
+                    onDismiss()
+                }
+            ) {
+                Text(stringResource(R.string.copy))
+            }
+        },
+        dismissButton = {
+            PillButtonQuiet(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) }
+        },
+    )
 }
 
 @Composable
@@ -1111,13 +1107,12 @@ private fun StatusCard(
 }
 
 /**
- * The state at a glance: the badge, what the service is doing, and whether it is active. The facts moved to their own
+ * The state at a glance: the badge, what the service is doing, and whether it is active. The facts are in their own
  * card underneath so the summary can breathe and the values keep their own alignment.
  */
 @Composable
 private fun StatusSummaryCard(running: Boolean) {
-    // "Stopped" is a normal state, not an error a red container made the primary action
-    // clash. Use a neutral surface instead.
+    // "Stopped" is a normal state, not an error, so a neutral surface rather than a red one.
     val containerColor =
         if (running) {
             MaterialTheme.colorScheme.secondaryContainer
@@ -1151,8 +1146,8 @@ private fun StatusSummaryCard(running: Boolean) {
             modifier = Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 16.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            // Same tint as the old status icon: the badge is that colour at low alpha,
-            // so the glyph keeps its contrast instead of becoming a second colour role.
+            // The badge is the content colour at low alpha, so the glyph keeps its contrast
+            // instead of becoming a second colour role.
             // AMOLED paints every surface black, so the ring is what keeps the badge
             // from disappearing into the stopped card.
             Surface(
@@ -1180,7 +1175,7 @@ private fun StatusSummaryCard(running: Boolean) {
 
             Column(modifier = Modifier.weight(1f)) {
                 Text(
-                    stringResource(if (running) R.string.status_running_short else R.string.status_stopped_short),
+                    stringResource(if (running) R.string.running else R.string.status_stopped_short),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold,
                 )
@@ -1197,9 +1192,8 @@ private fun StatusSummaryCard(running: Boolean) {
 }
 
 /**
- * The facts from the old status card, now in their own row: how the server was started, what Start will do next, the
- * wire, and the uid. The same facts are also in the diagnostics card at the end of the page, where they are one block
- * for copying.
+ * The facts in a row of their own: how the server was started, what Start will do next, the wire, and the uid. The same
+ * facts are also in the diagnostics card at the end of the page, where they are one block for copying.
  */
 @Composable
 private fun StatusFactsCard(
@@ -1219,21 +1213,21 @@ private fun StatusFactsCard(
     val facts =
         listOf(
             StatusFactEntry(
-                label = R.string.home_status_started_with,
+                label = R.string.current,
                 value =
                     StartConfigPolicy.serverKind(running).labelRes()?.let { stringResource(it) }
                         ?: stringResource(R.string.status_value_none),
             ),
             StatusFactEntry(
-                label = R.string.home_status_started_default,
+                label = R.string.default_label,
                 value = stringResource(startMethodLabelRes),
             ),
             StatusFactEntry(
-                label = R.string.home_status_transport_label,
+                label = R.string.transport,
                 value = transport,
             ),
             StatusFactEntry(
-                label = R.string.uid_label,
+                label = R.string.uid,
                 value = if (uid < 0) stringResource(R.string.status_value_none) else uid.toString(),
                 detail = uidName(context, uid),
             ),
@@ -1248,7 +1242,7 @@ private fun StatusFactsCard(
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 14.dp),
             // Top, not centre: the uid has a detail line under it, and centring the column
-            // lifted its label above the other three.
+            // would lift its label above the other three.
             verticalAlignment = Alignment.Top,
         ) {
             facts.forEachIndexed { index, fact ->
@@ -1268,14 +1262,13 @@ private fun StatusFactsCard(
     }
 }
 
-/**
- * KernelSU's fallback for the device name: manufacturer, brand when it differs, model. Their per-manufacturer
- * "marketing name" properties (Samsung, Xiaomi, OPPO…) could be layered on top later; on a Nothing phone this is the
- * name KSU shows too.
- */
 /** What this screen's own decisions are filed under in the on-device log. */
 private const val TAG = "StartStatus"
 
+/**
+ * KernelSU's fallback for the device name: manufacturer, brand when it differs, model. On a Nothing phone this is the
+ * name KSU shows too.
+ */
 private fun deviceModel(): String = buildString {
     // Capitalised because manufacturers report themselves in lowercase ("samsung"),
     // and without their marketing-name layer there is nothing else to show.
@@ -1297,7 +1290,7 @@ private fun readSelinuxStatus(): Int? =
     when (readSelinuxMode()) {
         SelinuxMode.ENFORCING -> R.string.selinux_enforcing
         SelinuxMode.PERMISSIVE -> R.string.selinux_permissive
-        SelinuxMode.DISABLED -> R.string.selinux_disabled
+        SelinuxMode.DISABLED -> R.string.disabled
         null -> null
     }
 
@@ -1315,7 +1308,7 @@ private fun readSeccompStatus(): Int? {
             .getOrNull()
 
     return when (mode) {
-        "0" -> R.string.seccomp_disabled
+        "0" -> R.string.disabled
         "1" -> R.string.seccomp_strict
         "2" -> R.string.seccomp_filter
         else -> null
@@ -1323,14 +1316,14 @@ private fun readSeccompStatus(): Int? {
 }
 
 /** Reads what the device card shows, off the main thread. */
-private fun readDeviceStatus(): Pair<Int?, Int?> = readSelinuxStatus() to readSeccompStatus()
+internal fun readDeviceStatus(): Pair<Int?, Int?> = readSelinuxStatus() to readSeccompStatus()
 
 /**
  * One fact in the status row. Each takes an equal share of the width so the rules land in even gaps, and long values
  * ellipsise inside their share rather than pushing the next one along.
  */
 private data class StatusFactEntry(
-    @StringRes val label: Int,
+    @param:StringRes val label: Int,
     val value: String,
     /** A quieter line under the value, for what the value is called rather than what it is. */
     val detail: String? = null,
@@ -1373,7 +1366,6 @@ private fun StatusFact(fact: StatusFactEntry, modifier: Modifier = Modifier) {
     }
 }
 
-/** Restart's blue see the note where it is used. */
 /**
  * The three debugging switches, as three buttons under the server's own.
  *
@@ -1385,7 +1377,6 @@ private fun DebuggingActionButtons(
     devOptions: Boolean,
     usbDebugging: Boolean,
     wirelessDebugging: Boolean,
-    wirelessSupported: Boolean,
     onDevOptions: () -> Unit,
     onUsbDebugging: () -> Unit,
     onWirelessDebugging: () -> Unit,
@@ -1397,24 +1388,22 @@ private fun DebuggingActionButtons(
     ) {
         DebuggingButton(
             icon = Icons.Rounded.Code,
-            label = stringResource(R.string.home_switch_dev_options),
+            label = stringResource(R.string.developer_options),
             on = devOptions,
             onClick = onDevOptions,
         )
         DebuggingButton(
             icon = Icons.Rounded.Usb,
-            label = stringResource(R.string.home_switch_usb),
+            label = stringResource(R.string.usb_debugging),
             on = usbDebugging,
             onClick = onUsbDebugging,
         )
-        if (wirelessSupported) {
-            DebuggingButton(
-                icon = Icons.Rounded.Wifi,
-                label = stringResource(R.string.home_switch_wireless),
-                on = wirelessDebugging,
-                onClick = onWirelessDebugging,
-            )
-        }
+        DebuggingButton(
+            icon = Icons.Rounded.Wifi,
+            label = stringResource(R.string.wireless_debugging),
+            on = wirelessDebugging,
+            onClick = onWirelessDebugging,
+        )
     }
 }
 
@@ -1443,9 +1432,8 @@ private fun RowScope.DebuggingButton(
                 contentColor =
                     if (on) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
             ),
-        // On the pure black theme that off container is black as well, so the button itself
-        // disappeared into the page and left three labels floating with nothing around them.
-        // The same hairline the other quiet buttons wear is what says where it is.
+        // On the pure black theme that off container is black as well, so the same hairline the
+        // other quiet buttons wear is what says where the button is.
         border =
             if (LocalAmoledTheme.current && !on) {
                 BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
@@ -1455,8 +1443,7 @@ private fun RowScope.DebuggingButton(
     ) {
         Row(
             // No fillMaxWidth here: the icon and label are centred as one group. Letting the
-            // label take the remaining width centred the text inside its own box but left the
-            // icon at the button's edge, which is what still read as left-aligned.
+            // label take the remaining width would leave the icon at the button's edge.
             horizontalArrangement = Arrangement.Center,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -1505,6 +1492,7 @@ private fun ButtonIconLabel(
     }
 }
 
+/** Restart's blue; see the note where it is used. */
 private val RestartBlue = Color(0xFF2563EB)
 
 /**
@@ -1552,7 +1540,7 @@ private fun ServerActionButtons(
             } else {
                 ButtonIconLabel(
                     icon = Icons.Rounded.PlayArrow,
-                    label = stringResource(R.string.action_start),
+                    label = stringResource(R.string.start),
                 )
             }
         }
@@ -1574,7 +1562,7 @@ private fun ServerActionButtons(
         ) {
             ButtonIconLabel(
                 icon = Icons.Rounded.Stop,
-                label = stringResource(R.string.action_stop),
+                label = stringResource(R.string.stop),
             )
         }
 

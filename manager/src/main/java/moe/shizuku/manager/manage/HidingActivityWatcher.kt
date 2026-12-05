@@ -58,10 +58,10 @@ object HidingActivityWatcher {
         object : IHidingActivityCallback.Stub() {
             override fun onListedActivityStarting(packageName: String?) {
                 val pkg = packageName ?: return
-                if (!HidingWatchCore.shouldFastHide(pkg, wantedPackages.get(), Hiding.isPaused())) {
+                if (!HidingWatchCore.shouldFastHide(pkg, wantedPackages.get(), HidingLists.isPaused())) {
                     return
                 }
-                if (Hiding.hideAllFor(pkg)) {
+                if (HidingOpening.hideAllFor(pkg)) {
                     Diag.info(TAG, "pre-launch hidden settings for $pkg")
                 }
                 wakeHandler.get()?.invoke()
@@ -108,33 +108,29 @@ object HidingActivityWatcher {
         wantedPackages.set(packages)
         wakeHandler.set(onWake)
 
-        if (packages.isEmpty()) {
-            detach()
-            return
-        }
-
         val current = synchronized(lock) { service }
-        if (current != null && binder?.isBinderAlive == true) {
-            val ok =
-                runCatching {
-                        if (attached.get()) {
-                            current.updatePackages(packages.toTypedArray())
-                            true
-                        } else {
-                            current.start(packages.toTypedArray(), callback)
-                        }
-                    }
-                    .getOrDefault(false)
-            attached.set(ok)
-            return
+        when {
+            packages.isEmpty() -> detach()
+            current != null && binder?.isBinderAlive == true -> attached.set(update(current, packages))
+            Hiding.shellAvailable() -> bind()
         }
+    }
 
-        if (!Hiding.shellAvailable()) return
+    private fun update(current: IHidingActivityWatcher, packages: Set<String>): Boolean =
+        runCatching {
+                if (attached.get()) {
+                    current.updatePackages(packages.toTypedArray())
+                    true
+                } else {
+                    current.start(packages.toTypedArray(), callback)
+                }
+            }
+            .getOrDefault(false)
 
-        synchronized(lock) {
-            if (binding) return
-            binding = true
-        }
+    private fun bind() {
+        val claimed = synchronized(lock) { (!binding).also { binding = true } }
+        if (!claimed) return
+
         runCatching { UserServices.bind(args, connection) }
             .onFailure {
                 synchronized(lock) { binding = false }
@@ -165,7 +161,7 @@ object HidingActivityWatcher {
         }
     }
 
-    private fun drop(deadBinder: IBinder?) {
+    internal fun drop(deadBinder: IBinder?) {
         synchronized(lock) {
             if (deadBinder != null && binder !== deadBinder) return
             service = null

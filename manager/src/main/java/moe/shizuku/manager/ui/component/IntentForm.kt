@@ -2,7 +2,7 @@ package moe.shizuku.manager.ui.component
 
 import android.content.ComponentName
 import android.content.Intent
-import android.net.Uri
+import android.os.Bundle
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.core.net.toUri
 import moe.shizuku.manager.R
 import moe.shizuku.manager.manage.Activities
 
@@ -115,53 +116,33 @@ internal class IntentDraft {
     fun sendable(): Boolean =
         action.isNotBlank() || data.isNotBlank() || component.isNotBlank() || packageName.isNotBlank()
 
+    /** Every field the intent's targets depend on, so a look-up keyed on it runs again only when one changes. */
+    fun lookupKey(): String =
+        listOf(
+                operation,
+                action,
+                data,
+                type,
+                component,
+                packageName,
+                categories,
+                flags.sorted().toString(),
+                extras.joinToString { extra -> extra.key + "=" + extra.type + ":" + extra.value },
+            )
+            .joinToString("|")
+
     fun build(): Intent {
         val intent = Intent()
         if (action.isNotBlank()) intent.action = action.trim()
-        if (data.isNotBlank()) intent.data = Uri.parse(data.trim())
+        if (data.isNotBlank()) intent.data = data.trim().toUri()
         if (type.isNotBlank()) intent.type = type.trim()
 
         val namedPackage = packageName.trim()
         if (namedPackage.isNotEmpty()) intent.setPackage(namedPackage)
-
-        val namedComponent = component.trim()
-        if (namedComponent.isNotEmpty()) {
-            // "package/class" is the platform's flattened form, but both halves have a field here,
-            // and the class on its own is what this app's own Copy hands over. So a bare class is
-            // paired with the package above rather than refused - and a leading dot is expanded,
-            // which is how a manifest writes a class in the app's own package.
-            val name =
-                ComponentName.unflattenFromString(namedComponent)
-                    ?: namedPackage
-                        .takeIf { it.isNotEmpty() }
-                        ?.let { pkg ->
-                            val cls = if (namedComponent.startsWith(".")) pkg + namedComponent else namedComponent
-                            ComponentName(pkg, cls)
-                        }
-            name?.let { intent.component = it }
-        }
+        componentName(component.trim(), namedPackage)?.let { intent.component = it }
 
         categories.split(',', ' ', '\n').map { it.trim() }.filter { it.isNotEmpty() }.forEach { intent.addCategory(it) }
-
-        extras.forEach { extra ->
-            if (extra.key.isBlank()) return@forEach
-            // An extra that will not parse is left out rather than sent as the string that would
-            // not parse: most of these keys are read by an app that will not tell anybody it
-            // received the wrong type.
-            when (extra.type) {
-                ExtraType.STRING -> intent.putExtra(extra.key, extra.value)
-                ExtraType.INT -> extra.value.trim().toIntOrNull()?.let { intent.putExtra(extra.key, it) }
-
-                ExtraType.LONG -> extra.value.trim().toLongOrNull()?.let { intent.putExtra(extra.key, it) }
-
-                ExtraType.FLOAT -> extra.value.trim().toFloatOrNull()?.let { intent.putExtra(extra.key, it) }
-
-                ExtraType.DOUBLE -> extra.value.trim().toDoubleOrNull()?.let { intent.putExtra(extra.key, it) }
-
-                ExtraType.BOOLEAN -> extra.value.trim().toBooleanStrictOrNull()?.let { intent.putExtra(extra.key, it) }
-            }
-        }
-
+        extras.filterNot { it.key.isBlank() }.forEach { intent.putTypedExtra(it) }
         flags.forEach { intent.addFlags(it) }
         return intent
     }
@@ -188,21 +169,62 @@ internal class IntentDraft {
         // and a bit this form does not name is a bit it cannot show.
         flags = Flags.filter { parsed.flags and it.value != 0 }.map { it.value }.toSet()
 
-        val loaded = mutableListOf<Extra>()
-        parsed.extras?.keySet()?.forEach { key ->
-            when (val value = parsed.extras?.get(key)) {
-                is String -> loaded += Extra(key, ExtraType.STRING, value, nextId++)
-                is Int -> loaded += Extra(key, ExtraType.INT, value.toString(), nextId++)
-                is Long -> loaded += Extra(key, ExtraType.LONG, value.toString(), nextId++)
-                is Float -> loaded += Extra(key, ExtraType.FLOAT, value.toString(), nextId++)
-                is Double -> loaded += Extra(key, ExtraType.DOUBLE, value.toString(), nextId++)
-                is Boolean -> loaded += Extra(key, ExtraType.BOOLEAN, value.toString(), nextId++)
-            }
-        }
-        extras = loaded
+        val bundle = parsed.extras
+        extras = bundle?.keySet()?.mapNotNull { key -> extraOf(key, bundle.untyped(key), nextId++) }.orEmpty()
         message = null
     }
 }
+
+/**
+ * The component named by [namedComponent]. "package/class" is the platform's flattened form, but both halves have a
+ * field here, and the class on its own is what this app's own Copy hands over. So a bare class is paired with
+ * [namedPackage] rather than refused - and a leading dot is expanded, which is how a manifest writes a class in the
+ * app's own package.
+ */
+internal fun componentName(namedComponent: String, namedPackage: String): ComponentName? {
+    if (namedComponent.isEmpty()) return null
+    return ComponentName.unflattenFromString(namedComponent)
+        ?: namedPackage
+            .takeIf { it.isNotEmpty() }
+            ?.let { pkg ->
+                val cls = if (namedComponent.startsWith(".")) pkg + namedComponent else namedComponent
+                ComponentName(pkg, cls)
+            }
+}
+
+/**
+ * An extra that will not parse is left out rather than sent as the string that would not parse: most of these keys are
+ * read by an app that will not tell anybody it received the wrong type.
+ */
+internal fun Intent.putTypedExtra(extra: Extra) {
+    val value = extra.value.trim()
+    when (extra.type) {
+        ExtraType.STRING -> putExtra(extra.key, extra.value)
+        ExtraType.INT -> value.toIntOrNull()?.let { putExtra(extra.key, it) }
+        ExtraType.LONG -> value.toLongOrNull()?.let { putExtra(extra.key, it) }
+        ExtraType.FLOAT -> value.toFloatOrNull()?.let { putExtra(extra.key, it) }
+        ExtraType.DOUBLE -> value.toDoubleOrNull()?.let { putExtra(extra.key, it) }
+        ExtraType.BOOLEAN -> value.toBooleanStrictOrNull()?.let { putExtra(extra.key, it) }
+    }
+}
+
+/** An extra of one of the six types the form can show, or null for any other. */
+internal fun extraOf(key: String, value: Any?, id: Int): Extra? =
+    when (value) {
+        is String -> Extra(key, ExtraType.STRING, value, id)
+        is Int -> Extra(key, ExtraType.INT, value.toString(), id)
+        is Long -> Extra(key, ExtraType.LONG, value.toString(), id)
+        is Float -> Extra(key, ExtraType.FLOAT, value.toString(), id)
+        is Double -> Extra(key, ExtraType.DOUBLE, value.toString(), id)
+        is Boolean -> Extra(key, ExtraType.BOOLEAN, value.toString(), id)
+        else -> null
+    }
+
+// The type of a loaded extra is what is being found out, and every typed getter needs it known in advance.
+@Suppress("DEPRECATION") internal fun Bundle.untyped(key: String): Any? = get(key)
+
+/** How many of the targets the form names before the count stands for the rest. */
+private const val NAMED_TARGETS = 3
 
 /**
  * The form itself: everything [IntentDraft] holds, one field per thing an intent can be.
@@ -270,7 +292,7 @@ internal fun IntentForm(draft: IntentDraft, bottomPadding: Dp, onPick: () -> Uni
                             stringResource(
                                 R.string.intent_targets,
                                 draft.targets.size,
-                                draft.targets.take(3).joinToString(", ") { it.label },
+                                draft.targets.take(NAMED_TARGETS).joinToString(", ") { it.label },
                             )
                         },
                     error = draft.targets.isEmpty(),
@@ -302,17 +324,15 @@ internal fun IntentForm(draft: IntentDraft, bottomPadding: Dp, onPick: () -> Uni
                     modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Field(draft.action, { draft.action = it }, stringResource(R.string.intent_action))
-                    Field(draft.data, { draft.data = it }, stringResource(R.string.intent_data))
+                    Field(draft.action, { draft.action = it }, stringResource(R.string.action))
+                    Field(draft.data, { draft.data = it }, stringResource(R.string.data))
                     Field(draft.type, { draft.type = it }, stringResource(R.string.intent_type))
                     Field(
                         draft.component,
                         { draft.component = it },
                         stringResource(R.string.intent_component),
                     )
-                    // Outlined, because it opens a picker rather than doing something on the spot:
-                    // a text button has no border and no container, so this sat under the fields
-                    // as bare words and read as a label rather than as the way to fill them.
+                    // Outlined, because it opens a picker rather than doing something on the spot.
                     OutlinedButton(onClick = onPick) {
                         Icon(Icons.Filled.Search, contentDescription = null)
                         Text(
@@ -323,7 +343,7 @@ internal fun IntentForm(draft: IntentDraft, bottomPadding: Dp, onPick: () -> Uni
                     Field(
                         draft.packageName,
                         { draft.packageName = it },
-                        stringResource(R.string.intent_package),
+                        stringResource(R.string.package_label),
                     )
                     Field(
                         draft.categories,
@@ -458,8 +478,7 @@ private fun ExtraTypeMenu(selected: ExtraType, onSelect: (ExtraType) -> Unit) {
     var open by remember { mutableStateOf(false) }
 
     Box {
-        // The six types are a menu, so this is drawn as something that opens one: the borders and
-        // the arrow are what say it can be changed, and neither was there before.
+        // The borders and the arrow are what say this opens a menu.
         OutlinedButton(onClick = { open = true }) {
             Text(selected.name.lowercase().replaceFirstChar { it.uppercase() })
             Icon(Icons.Filled.ArrowDropDown, contentDescription = null)

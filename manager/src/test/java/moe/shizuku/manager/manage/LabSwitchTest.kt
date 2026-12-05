@@ -21,8 +21,8 @@ class LabSwitchTest {
         assertEquals(LabSwitch.Look.OFF, LabSwitch.Look.of(false))
         assertEquals(LabSwitch.Look.UNKNOWN, LabSwitch.Look.of(null))
 
-        assertEquals(R.string.lab_state_on, LabSwitch.Look.ON.label)
-        assertEquals(R.string.lab_state_off, LabSwitch.Look.OFF.label)
+        assertEquals(R.string.on, LabSwitch.Look.ON.label)
+        assertEquals(R.string.off, LabSwitch.Look.OFF.label)
         assertEquals(R.string.lab_state_unavailable, LabSwitch.Look.UNKNOWN.label)
     }
 

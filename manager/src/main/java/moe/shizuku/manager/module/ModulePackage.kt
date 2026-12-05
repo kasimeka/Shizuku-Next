@@ -43,6 +43,8 @@ object ModulePackage {
     /** The most a script inside a module may weigh. */
     const val MAX_SCRIPT_BYTES = 256L * 1024
 
+    private const val COPY_BUFFER_BYTES = 64 * 1024
+
     /**
      * Whether [name] may be unpacked to.
      *
@@ -81,22 +83,21 @@ object ModulePackage {
         staging.deleteRecursively()
         staging.mkdirs()
 
-        try {
-            val prop = extract(zip, staging)
+        return runCatching {
+                val prop = extract(zip, staging)
 
-            val installed = File(root, prop.id)
-            installed.deleteRecursively()
+                val installed = File(root, prop.id)
+                installed.deleteRecursively()
 
-            if (!staging.renameTo(installed)) {
-                throw ModuleInstallException(ModuleInstallProblem.NOT_A_MODULE)
+                if (!staging.renameTo(installed)) refuse(ModuleInstallProblem.NOT_A_MODULE)
+
+                AdbModule(prop, installed)
             }
-
-            return AdbModule(prop, installed)
-        } catch (e: Throwable) {
-            staging.deleteRecursively()
-            throw e
-        }
+            .onFailure { staging.deleteRecursively() }
+            .getOrThrow()
     }
+
+    private fun refuse(problem: ModuleInstallProblem): Nothing = throw ModuleInstallException(problem)
 
     /**
      * Unpacks [zip] into [dest], and answers with the module it held.
@@ -104,60 +105,49 @@ object ModulePackage {
      * Every refusal throws, and the caller is expected to have [dest] thrown away with it.
      */
     private fun extract(zip: InputStream, dest: File): ModuleProp {
-        var entries = 0
         var total = 0L
         var propText: String? = null
 
         ZipInputStream(zip.buffered()).use { stream ->
-            while (true) {
-                val entry = stream.nextEntry ?: break
+            generateSequence { stream.nextEntry }
+                .forEachIndexed { index, entry ->
+                    if (!isSafeEntry(entry.name)) refuse(ModuleInstallProblem.UNSAFE_PATH)
+                    if (index >= MAX_ENTRIES) refuse(ModuleInstallProblem.TOO_MANY_ENTRIES)
 
-                if (!isSafeEntry(entry.name)) {
-                    throw ModuleInstallException(ModuleInstallProblem.UNSAFE_PATH)
-                }
-
-                if (++entries > MAX_ENTRIES) {
-                    throw ModuleInstallException(ModuleInstallProblem.TOO_MANY_ENTRIES)
-                }
-
-                if (entry.isDirectory) {
-                    File(dest, entry.name).mkdirs()
-                    continue
-                }
-
-                val target = File(dest, entry.name)
-                target.parentFile?.mkdirs()
-
-                // Read it in, counting as we go: the declared size in the entry header is the
-                // archive's claim about itself, and this is the one that cannot be lied about.
-                val limit = if (isScript(entry.name)) MAX_SCRIPT_BYTES else Long.MAX_VALUE
-                var written = 0L
-                target.outputStream().use { output ->
-                    val buffer = ByteArray(64 * 1024)
-                    while (true) {
-                        val read = stream.read(buffer)
-                        if (read <= 0) break
-
-                        written += read
-                        total += read
-
-                        if (written > limit) {
-                            throw ModuleInstallException(ModuleInstallProblem.SCRIPT_TOO_LARGE)
-                        }
-                        if (total > MAX_TOTAL_BYTES) {
-                            throw ModuleInstallException(ModuleInstallProblem.TOO_LARGE)
-                        }
-
-                        output.write(buffer, 0, read)
+                    val target = File(dest, entry.name)
+                    if (entry.isDirectory) {
+                        target.mkdirs()
+                    } else {
+                        total += unpack(stream, target, isScript(entry.name), total)
+                        if (entry.name == ModuleProp.FILE_NAME) propText = target.readText()
                     }
                 }
-
-                if (entry.name == ModuleProp.FILE_NAME) {
-                    propText = target.readText()
-                }
-            }
         }
 
-        return propText?.let { ModuleProp.parse(it) } ?: throw ModuleInstallException(ModuleInstallProblem.NOT_A_MODULE)
+        return propText?.let { ModuleProp.parse(it) } ?: refuse(ModuleInstallProblem.NOT_A_MODULE)
+    }
+
+    /**
+     * Copies the entry [stream] is at into [target], and answers how many bytes it held.
+     *
+     * Read in, counting as it goes: the declared size in the entry header is the archive's claim about itself, and this
+     * is the one that cannot be lied about. [unpackedBefore] is what the entries before this one came to.
+     */
+    private fun unpack(stream: InputStream, target: File, script: Boolean, unpackedBefore: Long): Long {
+        target.parentFile?.mkdirs()
+
+        val limit = if (script) MAX_SCRIPT_BYTES else Long.MAX_VALUE
+        val buffer = ByteArray(COPY_BUFFER_BYTES)
+        var written = 0L
+        target.outputStream().use { output ->
+            generateSequence { stream.read(buffer).takeIf { it > 0 } }
+                .forEach { read ->
+                    written += read
+                    if (written > limit) refuse(ModuleInstallProblem.SCRIPT_TOO_LARGE)
+                    if (unpackedBefore + written > MAX_TOTAL_BYTES) refuse(ModuleInstallProblem.TOO_LARGE)
+                    output.write(buffer, 0, read)
+                }
+        }
+        return written
     }
 }

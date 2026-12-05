@@ -1,4 +1,3 @@
-import android.app.ActivityManagerNative;
 import android.app.IActivityManager;
 import android.content.Intent;
 import android.os.Binder;
@@ -12,9 +11,12 @@ import android.os.ServiceManager;
 import android.system.Os;
 import android.text.TextUtils;
 
+import androidx.annotation.NonNull;
+
 import java.io.File;
 import java.io.IOException;
 import java.util.List;
+import java.util.Locale;
 
 import kirizuku.kish.Kish;
 import kirizuku.kish.KishLibrary;
@@ -44,7 +46,7 @@ public final class kish {
 
     private static String[] args;
     private static String callingPackage;
-    private static Handler handler;
+    static Handler handler;
 
     /**
      * Whether a binder has been handed over, and whether the shell has started. Only read and written on the main
@@ -72,7 +74,9 @@ public final class kish {
         }
     };
 
-    public static void main(String[] args) {
+    // app_process gives no main looper, and the client library posts its callbacks to it.
+    @SuppressWarnings("deprecation")
+    public static void main(@NonNull String[] args) {
         kish.args = args;
         callingPackage = callingPackage();
         if (Looper.getMainLooper() == null) {
@@ -87,7 +91,7 @@ public final class kish {
             abort("kish: could not ask " + managerPackage() + " for the server");
         }
         // Cleared once the shell starts or the user is asked: every step before either waits on another process.
-        handler.postDelayed(() -> abort(String.format(
+        handler.postDelayed(() -> abort(String.format(Locale.ROOT,
                 "kish: %s did not answer in %d s. It may not be installed under that name (set "
                         + "KISH_MANAGER_ID for a hidden copy), or the system is holding back its "
                         + "broadcasts to it: allow both it and %s to run in the background.",
@@ -148,24 +152,11 @@ public final class kish {
                 .putExtra("data", data);
 
         IBinder amBinder = ServiceManager.getService("activity");
-        IActivityManager am = Build.VERSION.SDK_INT >= 26
-                ? IActivityManager.Stub.asInterface(amBinder)
-                : ActivityManagerNative.asInterface(amBinder);
+        IActivityManager am = IActivityManager.Stub.asInterface(amBinder);
         int userId = Os.getuid() / 100_000;
 
-        try {
-            am.broadcastIntent(null, intent, null, null, 0, null, null,
-                    null, -1, null, true, false, 0);
-        } catch (Throwable e) {
-            // Android 8.0 and 8.1 refuse a broadcast from a process with no package; the
-            // activity takes the same request.
-            if ((Build.VERSION.SDK_INT != Build.VERSION_CODES.O && Build.VERSION.SDK_INT != Build.VERSION_CODES.O_MR1)
-                    || !"Calling application did not provide package name".equals(e.getMessage())) {
-                throw e;
-            }
-            startActivity(am, intent, userId);
-            return;
-        }
+        am.broadcastIntent(null, intent, null, null, 0, null, null,
+                null, -1, null, true, false, 0);
 
         // Some OEMs' Android 16 drop a broadcast from app_process to another app without a word;
         // the manager's activity answers the same request when the broadcast went unanswered.
@@ -189,7 +180,7 @@ public final class kish {
         }
     }
 
-    private static void onBinderReceived(IBinder binder) {
+    static void onBinderReceived(IBinder binder) {
         // The broadcast and the fallback can both be answered when the first is merely slow:
         // the first answer is the one that counts, or the shell would start twice.
         if (answered) {
@@ -254,7 +245,7 @@ public final class kish {
         return !TextUtils.isEmpty(first) ? first : (!TextUtils.isEmpty(second) ? second : null);
     }
 
-    private static void abort(String message) {
+    static void abort(String message) {
         System.err.println(message);
         System.err.flush();
         System.exit(1);

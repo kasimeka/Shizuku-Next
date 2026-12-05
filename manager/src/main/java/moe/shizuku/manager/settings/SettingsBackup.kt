@@ -1,5 +1,6 @@
 package moe.shizuku.manager.settings
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
 import android.net.Uri
@@ -10,8 +11,9 @@ import moe.shizuku.manager.BuildConfig
 import moe.shizuku.manager.ShizukuSettings
 import moe.shizuku.manager.accessibility.AccessibilityKeepAlive
 import moe.shizuku.manager.accessibility.AccessibilityKeepAliveService
+import moe.shizuku.manager.manage.AppFirewall
+import moe.shizuku.manager.manage.AppOps
 import moe.shizuku.manager.manage.AutoStartGate
-import moe.shizuku.manager.manage.PackageTools
 import moe.shizuku.manager.service.HidingWatchService
 import moe.shizuku.manager.service.RingerLockService
 import moe.shizuku.manager.shell.ShellBookmarks
@@ -88,11 +90,10 @@ object SettingsBackup {
     data class Backup(
         val settings: Map<String, Value>,
         val accessibility: Map<String, Value>,
-        val exportedAt: String?,
         /** Null means it was not read because Shizuku was not running, so do not touch it. */
-        val autostart: Set<String>? = null,
+        val autostart: Set<String>?,
         /** Null means the backup predates bookmark support, so leave the current list alone. */
-        val bookmarks: Map<String, Value>? = null,
+        val bookmarks: Map<String, Value>?,
     ) {
         val count: Int
             get() = settings.size + accessibility.size + (bookmarks?.size ?: 0) + if (autostart != null) 1 else 0
@@ -152,7 +153,7 @@ object SettingsBackup {
                 val bookmarks = encode(bookmarkPreferences(context))
                 val autostart =
                     if (shellAvailable()) {
-                        PackageTools.readOpDeniedInstalled(AutoStartGate.OP)
+                        AppOps.readOpDeniedInstalled(AutoStartGate.OP)
                     } else {
                         null
                     }
@@ -195,12 +196,11 @@ object SettingsBackup {
                     } else {
                         null
                     }
-                val exportedAt = root.optString(KEY_EXPORTED_AT, "").takeIf { it.isNotEmpty() }
                 val autostart =
                     root.optJSONArray(KEY_AUTOSTART)?.let { array ->
                         decodePackages(array) ?: return@runCatching null
                     }
-                Backup(settings, accessibility, exportedAt, autostart, bookmarks)
+                Backup(settings, accessibility, autostart, bookmarks)
             }
             .getOrNull()
     }
@@ -214,39 +214,12 @@ object SettingsBackup {
     fun apply(context: Context, backup: Backup): Int? {
         val oldAutostart =
             if (backup.autostart != null && shellAvailable()) {
-                PackageTools.readOpDeniedInstalled(AutoStartGate.OP)
+                AppOps.readOpDeniedInstalled(AutoStartGate.OP)
             } else {
                 null
             }
 
-        val preferences = ShizukuSettings.getPreferences()
-        val editor = preferences.edit()
-        preferences.all.keys.filter { isEligible(it) }.forEach { editor.remove(it) }
-
-        var applied = 0
-        backup.settings.forEach { (key, value) ->
-            if (!isEligible(key)) return@forEach
-            value.write(editor, key)
-            applied++
-        }
-        if (!editor.commit()) return null
-
-        val accessibility = accessibilityPreferences(context)
-        val accessibilityEditor = accessibility.edit().clear()
-        backup.accessibility.forEach { (key, value) ->
-            value.write(accessibilityEditor, key)
-            applied++
-        }
-        if (!accessibilityEditor.commit()) return null
-
-        backup.bookmarks?.let { bookmarks ->
-            val bookmarksEditor = bookmarkPreferences(context).edit().clear()
-            bookmarks.forEach { (key, value) ->
-                value.write(bookmarksEditor, key)
-                applied++
-            }
-            if (!bookmarksEditor.commit()) return null
-        }
+        val applied = writePreferences(context, backup) ?: return null
 
         // Put the services that are driven by these preferences back in step with them.
         ShizukuSettings.updateBootReceiver(context)
@@ -258,17 +231,42 @@ object SettingsBackup {
 
         if (backup.autostart != null && oldAutostart != null) {
             (oldAutostart - backup.autostart).forEach { packageName ->
-                PackageTools.setOpBlocked(context, packageName, AutoStartGate.OP, false)
+                AppOps.setOpBlocked(packageName, AutoStartGate.OP, false)
             }
             (backup.autostart - oldAutostart).forEach { packageName ->
-                PackageTools.setOpBlocked(context, packageName, AutoStartGate.OP, true)
+                AppOps.setOpBlocked(packageName, AutoStartGate.OP, true)
             }
         }
 
         // The firewall list is this app's own record; the platform has to be asked to apply it.
-        PackageTools.reapplyNetworkBlocked(context)
+        AppFirewall.reapplyNetworkBlocked(context)
 
         return applied
+    }
+
+    /**
+     * Writes the backup's preference files, stopping at the first that fails; how many values were written, or null.
+     */
+    private fun writePreferences(context: Context, backup: Backup): Int? {
+        val settings = backup.settings.filterKeys(::isEligible)
+        val preferences = ShizukuSettings.getPreferences()
+        val editor = preferences.edit()
+        preferences.all.keys.filter(::isEligible).forEach { editor.remove(it) }
+        settings.forEach { (key, value) -> value.write(editor, key) }
+
+        val written =
+            editor.commit() &&
+                replaceAll(accessibilityPreferences(context), backup.accessibility) &&
+                backup.bookmarks?.let { replaceAll(bookmarkPreferences(context), it) } != false
+        return if (written) settings.size + backup.accessibility.size + (backup.bookmarks?.size ?: 0) else null
+    }
+
+    // The commit's answer decides whether the restore goes on, and `edit {}` throws it away.
+    @SuppressLint("UseKtx")
+    private fun replaceAll(preferences: SharedPreferences, values: Map<String, Value>): Boolean {
+        val editor = preferences.edit().clear()
+        values.forEach { (key, value) -> value.write(editor, key) }
+        return editor.commit()
     }
 
     private fun accessibilityPreferences(context: Context): SharedPreferences =
@@ -288,13 +286,15 @@ object SettingsBackup {
 
     private fun shellAvailable(): Boolean = runCatching { Shizuku.pingBinder() }.getOrDefault(false)
 
-    private fun decodePackages(array: JSONArray): Set<String>? {
-        val packages = mutableSetOf<String>()
-        for (index in 0 until array.length()) {
-            val packageName = array.opt(index) as? String ?: return null
-            if (packageName.isNotBlank()) packages.add(packageName)
+    private fun decodePackages(array: JSONArray): Set<String>? =
+        decodeStrings(array)?.filterTo(mutableSetOf()) {
+            it.isNotBlank()
         }
-        return packages
+
+    /** Every item of [array] as a string, or null when one is not a string. */
+    private fun decodeStrings(array: JSONArray): Set<String>? {
+        val items = (0 until array.length()).map { array.opt(it) as? String }
+        return if (null in items) null else items.filterNotNull().toSet()
     }
 
     private fun encode(preferences: SharedPreferences): JSONObject {
@@ -353,15 +353,7 @@ object SettingsBackup {
                     ?.let { it.toFloat().takeIf { value -> value.isFinite() } }
                     ?.let { Value.FloatValue(it) }
 
-            "string_set" -> {
-                val array = json.optJSONArray(KEY_VALUE) ?: return null
-                val values = mutableSetOf<String>()
-                for (index in 0 until array.length()) {
-                    val item = array.opt(index) as? String ?: return null
-                    values.add(item)
-                }
-                Value.StringSetValue(values)
-            }
+            "string_set" -> json.optJSONArray(KEY_VALUE)?.let(::decodeStrings)?.let { Value.StringSetValue(it) }
 
             else -> null
         }

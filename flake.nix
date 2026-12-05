@@ -70,6 +70,7 @@
               pkgs.detekt
               pkgs.ktfmt
               pkgs.shellcheck
+              pkgs.shellharden
               pkgs.shfmt
               pkgs.nixfmt
               pkgs.osv-scanner

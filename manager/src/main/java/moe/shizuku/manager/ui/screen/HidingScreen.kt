@@ -41,6 +41,8 @@ import kotlinx.coroutines.withContext
 import moe.shizuku.manager.R
 import moe.shizuku.manager.manage.Hiding
 import moe.shizuku.manager.manage.HidingGrants
+import moe.shizuku.manager.manage.HidingLists
+import moe.shizuku.manager.manage.HidingOpening
 import moe.shizuku.manager.manage.Signal
 import moe.shizuku.manager.service.HidingWatchService
 import moe.shizuku.manager.ui.Detail
@@ -97,7 +99,7 @@ fun HidingScreen(
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { refresh++ }
 
     LaunchedEffect(refresh) {
-        restartOnOpen = Hiding.isRestartOnOpenEnabled()
+        restartOnOpen = HidingOpening.isRestartOnOpenEnabled()
         rows =
             withContext(Dispatchers.IO) {
                 // The first screen most people reach hiding from, so the two grants it needs are asked
@@ -108,8 +110,8 @@ fun HidingScreen(
                 Signal.entries.map { signal ->
                     ModeRow(
                         signal = signal,
-                        enabled = Hiding.isSignalEnabled(signal),
-                        listed = Hiding.appsFor(signal).size,
+                        enabled = HidingLists.isSignalEnabled(signal),
+                        listed = HidingLists.appsFor(signal).size,
                         carriesSession = Hiding.carriesSession(signal),
                     )
                 }
@@ -128,7 +130,7 @@ fun HidingScreen(
 
         scope.launch {
             withContext(Dispatchers.IO) {
-                Hiding.setSignalEnabled(signal, enabled)
+                HidingLists.setSignalEnabled(signal, enabled)
                 // The watch starts and stops with the modes, so it is told to look again: turning
                 // the last one off leaves it nothing to do.
                 HidingWatchService.refresh(context)
@@ -139,7 +141,7 @@ fun HidingScreen(
 
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
-            title = { Text(stringResource(R.string.tab_hiding)) },
+            title = { Text(stringResource(R.string.hiding)) },
             windowInsets = watchTopAppBarInsets(),
             navigationIcon = {
                 IconButton(onClick = onBack) {
@@ -187,7 +189,7 @@ fun HidingScreen(
                                             if (row.enabled) {
                                                 stringResource(R.string.hiding_hidden_count, row.listed)
                                             } else {
-                                                stringResource(R.string.hiding_gate_disabled)
+                                                stringResource(R.string.disabled)
                                             }
                                     )
 
@@ -234,7 +236,7 @@ fun HidingScreen(
                                         restartOnOpen = checked
                                         scope.launch {
                                             withContext(Dispatchers.IO) {
-                                                Hiding.setRestartOnOpen(checked)
+                                                HidingOpening.setRestartOnOpen(checked)
                                             }
                                             refresh++
                                         }

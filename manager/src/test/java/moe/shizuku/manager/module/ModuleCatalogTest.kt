@@ -19,8 +19,10 @@ class ModuleCatalogTest {
     fun `one repository tagged for two platforms is listed once`() {
         val merged =
             ModuleCatalog.mergeModules(
-                listOf(repo("author/module", stars = 5), repo("other/one")),
-                listOf(repo("author/module", stars = 5), repo("other/two")),
+                listOf(
+                    listOf(repo("author/module", stars = 5), repo("other/one")),
+                    listOf(repo("author/module", stars = 5), repo("other/two")),
+                )
             )
 
         assertEquals(
@@ -33,8 +35,10 @@ class ModuleCatalogTest {
     fun `a name differing only in case is the same repository`() {
         val merged =
             ModuleCatalog.mergeModules(
-                listOf(repo("Author/Module")),
-                listOf(repo("author/module")),
+                listOf(
+                    listOf(repo("Author/Module")),
+                    listOf(repo("author/module")),
+                )
             )
 
         assertEquals(1, merged.size)
@@ -45,8 +49,10 @@ class ModuleCatalogTest {
     fun `the first answer for a repository is the one kept`() {
         val merged =
             ModuleCatalog.mergeModules(
-                listOf(repo("author/module", stars = 3)),
-                listOf(repo("author/module", stars = 99)),
+                listOf(
+                    listOf(repo("author/module", stars = 3)),
+                    listOf(repo("author/module", stars = 99)),
+                )
             )
 
         assertEquals(3, merged.single().stars)
@@ -54,7 +60,7 @@ class ModuleCatalogTest {
 
     @Test
     fun `finding nothing is an empty list rather than a failure`() {
-        assertTrue(ModuleCatalog.mergeModules(emptyList(), emptyList()).isEmpty())
+        assertTrue(ModuleCatalog.mergeModules(listOf(emptyList(), emptyList())).isEmpty())
     }
 
     @Test

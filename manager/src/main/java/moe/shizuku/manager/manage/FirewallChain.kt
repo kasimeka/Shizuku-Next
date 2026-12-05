@@ -23,15 +23,6 @@ import rikka.shizuku.Shizuku
 object FirewallChain {
 
     /**
-     * Whether this platform can have the OEM deny chain at all.
-     *
-     * Chain 3 exists from Android 11, but not every Android 11 or 12 ROM exposes the command that writes it.
-     * [isAvailable] asks the running device before the list is offered; this only keeps the feature off platforms that
-     * cannot have it.
-     */
-    fun supportsFirewall(sdkInt: Int = Build.VERSION.SDK_INT): Boolean = sdkInt >= Build.VERSION_CODES.R
-
-    /**
      * Whether this device actually exposes chain 3 right now.
      *
      * The command is the first answer, and the connectivity interface is the fallback for the ROMs where the command
@@ -39,7 +30,7 @@ object FirewallChain {
      * rather than opening onto switches that cannot do anything.
      */
     fun isAvailable(): Boolean {
-        if (!supportsFirewall() || !Shizuku.pingBinder()) return false
+        if (!Shizuku.pingBinder()) return false
         return isOn() != null
     }
 
@@ -70,7 +61,7 @@ object FirewallChain {
         // The binder, not the state machine: a tile or a widget runs in a process of its own, and
         // one that has just started has not been told anything yet. The binder is the truth about
         // whether a command can be run right now, and the state machine catches up to it.
-        if (!supportsFirewall() || !Shizuku.pingBinder()) return null
+        if (!Shizuku.pingBinder()) return null
 
         parse(runShellCommand("cmd connectivity get-chain3-enabled"))?.let {
             return it
@@ -90,19 +81,11 @@ object FirewallChain {
      * does nothing.
      */
     fun setOn(on: Boolean): Boolean {
-        if (!supportsFirewall() || !Shizuku.pingBinder()) return false
+        if (!Shizuku.pingBinder()) return false
 
-        runShellCommand("cmd connectivity set-chain3-enabled ${if (on) "true" else "false"}")
-        if (isOn() == on) return true
-
-        if (!FirewallApi.setChainEnabled(on)) return false
+        runShellCommand("cmd connectivity set-chain3-enabled $on")
         // Android 13 can write the chain but cannot read it back; the write is the answer there.
-        return FirewallApi.writeApplied(wrote = true, requested = on, observed = isOn())
-    }
-
-    /** Switches the chain to the other state, answering the new one, or null when it could not. */
-    fun toggle(): Boolean? {
-        val current = isOn() ?: return null
-        return if (setOn(!current)) !current else null
+        return isOn() == on ||
+            FirewallApi.setChainEnabled(on) && FirewallApi.writeApplied(wrote = true, requested = on, observed = isOn())
     }
 }

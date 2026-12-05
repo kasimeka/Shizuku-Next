@@ -29,8 +29,7 @@ import rikka.shizuku.Shizuku
  *     pm grant <package> android.permission.WRITE_SECURE_SETTINGS     the setting writes
  *
  * The third is also granted when a server starts, but a stealth copy is a new package and starts without any of the
- * three. This helper used to grant the first two, see them in place, and return without ever asking for the third - so
- * hiding could do nothing at all on a renamed install.
+ * three, so all three are checked here.
  *
  * The first is the one the watch cannot do without: with it the foreground comes from the platform, which is what makes
  * a list that hides a debugging transport survivable. Without it the watch falls back to reading the foreground through
@@ -43,7 +42,7 @@ object HidingGrants {
     private const val TAG = AppConstants.TAG
 
     /** Whether the app may ask the platform which app is in front. */
-    fun usageAccess(): Boolean = Hiding.hasUsageAccess()
+    fun usageAccess(): Boolean = HidingForeground.hasUsageAccess()
 
     /** Whether the app may ask the platform why another app was closed. */
     fun dump(): Boolean = granted(Manifest.permission.DUMP)

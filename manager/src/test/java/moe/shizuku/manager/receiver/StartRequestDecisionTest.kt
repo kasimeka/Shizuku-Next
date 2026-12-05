@@ -10,7 +10,7 @@ class StartRequestDecisionTest {
     fun `a plain start during another one joins it`() {
         assertEquals(
             StartDecision.JOIN_IN_FLIGHT,
-            decideStart(binderAlive = false, forceStart = false, userInitiated = false, startInFlight = true),
+            decideStart(binderAlive = false, forceStart = false, replacesInFlight = false, startInFlight = true),
         )
     }
 
@@ -18,7 +18,7 @@ class StartRequestDecisionTest {
     fun `a forced start nobody tapped joins it too`() {
         assertEquals(
             StartDecision.JOIN_IN_FLIGHT,
-            decideStart(binderAlive = false, forceStart = true, userInitiated = false, startInFlight = true),
+            decideStart(binderAlive = false, forceStart = true, replacesInFlight = false, startInFlight = true),
         )
     }
 
@@ -26,7 +26,7 @@ class StartRequestDecisionTest {
     fun `a restart somebody tapped replaces it`() {
         assertEquals(
             StartDecision.START,
-            decideStart(binderAlive = false, forceStart = true, userInitiated = true, startInFlight = true),
+            decideStart(binderAlive = false, forceStart = true, replacesInFlight = true, startInFlight = true),
         )
     }
 
@@ -34,7 +34,7 @@ class StartRequestDecisionTest {
     fun `a start somebody tapped replaces it without a restart`() {
         assertEquals(
             StartDecision.START,
-            decideStart(binderAlive = false, forceStart = false, userInitiated = true, startInFlight = true),
+            decideStart(binderAlive = false, forceStart = false, replacesInFlight = true, startInFlight = true),
         )
     }
 
@@ -42,13 +42,7 @@ class StartRequestDecisionTest {
     fun `a completed pairing replaces it`() {
         assertEquals(
             StartDecision.START,
-            decideStart(
-                binderAlive = false,
-                forceStart = false,
-                userInitiated = false,
-                startInFlight = true,
-                replaceInFlight = true,
-            ),
+            decideStart(binderAlive = false, forceStart = false, replacesInFlight = true, startInFlight = true),
         )
     }
 
@@ -56,7 +50,7 @@ class StartRequestDecisionTest {
     fun `a running server ignores a plain start`() {
         assertEquals(
             StartDecision.IGNORE_RUNNING,
-            decideStart(binderAlive = true, forceStart = false, userInitiated = true, startInFlight = true),
+            decideStart(binderAlive = true, forceStart = false, replacesInFlight = true, startInFlight = true),
         )
     }
 
@@ -64,11 +58,11 @@ class StartRequestDecisionTest {
     fun `a start with nothing in flight goes ahead`() {
         assertEquals(
             StartDecision.START,
-            decideStart(binderAlive = false, forceStart = false, userInitiated = false, startInFlight = false),
+            decideStart(binderAlive = false, forceStart = false, replacesInFlight = false, startInFlight = false),
         )
         assertEquals(
             StartDecision.START,
-            decideStart(binderAlive = true, forceStart = true, userInitiated = false, startInFlight = false),
+            decideStart(binderAlive = true, forceStart = true, replacesInFlight = false, startInFlight = false),
         )
     }
 
@@ -79,7 +73,7 @@ class StartRequestDecisionTest {
         for (forced in listOf(false, true)) {
             assertEquals(
                 StartDecision.JOIN_IN_FLIGHT,
-                decideStart(binderAlive = false, forceStart = forced, userInitiated = false, startInFlight = true),
+                decideStart(binderAlive = false, forceStart = forced, replacesInFlight = false, startInFlight = true),
             )
         }
     }
@@ -91,10 +85,9 @@ class StartRequestDecisionTest {
             decideStart(
                 binderAlive = false,
                 forceStart = false,
-                userInitiated = false,
+                replacesInFlight = false,
                 startInFlight = false,
-                userUnlocked = false,
-                canStartLocked = true,
+                unlock = UnlockState.LOCKED_STARTABLE,
             ),
         )
     }
@@ -106,26 +99,24 @@ class StartRequestDecisionTest {
             decideStart(
                 binderAlive = false,
                 forceStart = false,
-                userInitiated = false,
+                replacesInFlight = false,
                 startInFlight = false,
-                userUnlocked = false,
-                canStartLocked = false,
+                unlock = UnlockState.LOCKED,
             ),
         )
     }
 
     @Test
     fun `a binder request before the unlock joins the start the service has under way`() {
-        // The request that used to reach WorkManager and take the process down.
+        // A request that reached WorkManager here would take the process down.
         assertEquals(
             StartDecision.JOIN_IN_FLIGHT,
             decideStart(
                 binderAlive = false,
                 forceStart = false,
-                userInitiated = false,
+                replacesInFlight = false,
                 startInFlight = true,
-                userUnlocked = false,
-                canStartLocked = true,
+                unlock = UnlockState.LOCKED_STARTABLE,
             ),
         )
     }
@@ -137,10 +128,9 @@ class StartRequestDecisionTest {
             decideStart(
                 binderAlive = true,
                 forceStart = false,
-                userInitiated = false,
+                replacesInFlight = false,
                 startInFlight = false,
-                userUnlocked = false,
-                canStartLocked = true,
+                unlock = UnlockState.LOCKED_STARTABLE,
             ),
         )
     }
@@ -149,14 +139,7 @@ class StartRequestDecisionTest {
     fun `once unlocked the service's route is not used`() {
         assertEquals(
             StartDecision.START,
-            decideStart(
-                binderAlive = false,
-                forceStart = false,
-                userInitiated = false,
-                startInFlight = false,
-                userUnlocked = true,
-                canStartLocked = true,
-            ),
+            decideStart(binderAlive = false, forceStart = false, replacesInFlight = false, startInFlight = false),
         )
     }
 }

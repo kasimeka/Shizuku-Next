@@ -43,9 +43,9 @@ class PrivilegedFileProvider : ContentProvider() {
         } catch (e: IOException) {
             // The platform's own refusal is the message worth passing on: "permission denied" says
             // what happened, where a generic failure would not.
-            throw FileNotFoundException(e.message)
+            throw FileNotFoundException(e.message).apply { initCause(e) }
         } catch (e: SecurityException) {
-            throw FileNotFoundException(e.message)
+            throw FileNotFoundException(e.message).apply { initCause(e) }
         }
     }
 

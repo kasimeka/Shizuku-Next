@@ -4,6 +4,9 @@ import android.os.Process;
 import android.os.SystemClock;
 import android.util.Log;
 
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
+
 import java.io.File;
 import java.io.FileWriter;
 import java.text.SimpleDateFormat;
@@ -22,7 +25,7 @@ import java.util.Locale;
  *
  * Best effort throughout: this cannot be allowed to affect a start.
  */
-public class ServerLog {
+public final class ServerLog {
 
     private static final String TAG = "ShizukuServerLog";
 
@@ -32,9 +35,9 @@ public class ServerLog {
      *
      * Templates rather than bare directories, because the two are not the same shape: the data
      * one keeps the file in `files`, which is the directory the starter writes to. Without that
-     * segment this looked for a `starter.log` beside the package directory, where nothing ever
-     * is, decided there was none and made one under media instead - one start's account split
-     * across two files, which is exactly what the lookup below exists to prevent.
+     * segment the lookup would miss the starter's file and make one under media instead - one
+     * start's account split across two files, which is exactly what the lookup below exists to
+     * prevent.
      */
     private static final String[] DIRECTORIES = {
             "/storage/emulated/0/Android/media/%s",
@@ -49,6 +52,9 @@ public class ServerLog {
     /** When this class was first used, which is the first line of [main]: the zero of [phase]. */
     private static final long STARTED_AT = SystemClock.uptimeMillis();
 
+    private ServerLog() {
+    }
+
     /**
      * A line saying how far into start-up the server is, in milliseconds since it entered main.
      *
@@ -56,7 +62,7 @@ public class ServerLog {
      * phases, and the manager's log only has wall-clock time for the lines it writes itself. One
      * short line per phase is the measurement.
      */
-    public static void phase(String what) {
+    public static void phase(@NonNull String what) {
         mark("+" + (SystemClock.uptimeMillis() - STARTED_AT) + " ms " + what);
     }
 
@@ -65,11 +71,11 @@ public class ServerLog {
      * reached.
      *
      * The logcat first and always: a server started before the first unlock cannot write the file
-     * (the storage it lives in is not there yet), and this used to return before logging at all,
-     * so such a server left no account of itself anywhere. The file is tried again at the next
-     * line rather than given up on, since the same server can reach it a minute later.
+     * (the storage it lives in is not there yet), and would otherwise leave no account of itself
+     * anywhere. The file is tried again at the next line rather than given up on, since the same
+     * server can reach it a minute later.
      */
-    public static void mark(String message) {
+    public static void mark(@NonNull String message) {
         Log.i(TAG, message);
 
         try {
@@ -96,9 +102,10 @@ public class ServerLog {
      * when neither can be reached yet.
      *
      * Only a file that was reached is remembered. A directory that cannot be made now (the storage
-     * is locked until the first unlock) is not a decision, and remembering it as one left a server
-     * started in that window without a file for the rest of its life.
+     * is locked until the first unlock) is not a decision, and remembering it as one would leave a
+     * server started in that window without a file for the rest of its life.
      */
+    @Nullable
     private static synchronized File target() {
         if (file != null) {
             return file;

@@ -1,5 +1,6 @@
 package moe.shizuku.manager.manage
 
+import android.annotation.SuppressLint
 import android.os.Build
 import android.os.IBinder
 import moe.shizuku.manager.utils.Diag
@@ -108,7 +109,7 @@ object FirewallApi {
         } == true
 
     /** The rule set for [uid] on [chain], or null when the platform cannot be asked. */
-    fun blockedRule(uid: Int, chain: Int = CHAIN): Int? = withService { service ->
+    fun blockedRule(uid: Int, chain: Int): Int? = withService { service ->
         service.javaClass
             .getMethod(
                 "getUidFirewallRule",
@@ -125,7 +126,7 @@ object FirewallApi {
      * it as one did. The metered chain has no per-uid setter before Android 15, so older releases use its deny-list
      * call instead.
      */
-    fun setBlocked(uid: Int, blocked: Boolean, chain: Int = CHAIN): Boolean =
+    fun setBlocked(uid: Int, blocked: Boolean, chain: Int): Boolean =
         withService { service ->
             if (chain == CHAIN_METERED && Build.VERSION.SDK_INT < Build.VERSION_CODES.VANILLA_ICE_CREAM) {
                 service.javaClass
@@ -155,11 +156,12 @@ object FirewallApi {
      * beside a shell command, and a cached proxy would be a cached set of assumptions about a service that can be
      * restarted underneath it.
      */
+    // The interface is hidden, so reflection is the only way to reach it.
+    @SuppressLint("PrivateApi")
     private fun <T> withService(block: (Any) -> T): T? {
         val service =
             runCatching {
-                    val binder: IBinder =
-                        checkNotNull(SystemServices.get("connectivity")) { "no connectivity service" } ?: return null
+                    val binder: IBinder = checkNotNull(SystemServices.get("connectivity")) { "no connectivity service" }
 
                     Class.forName("android.net.IConnectivityManager\$Stub")
                         .getMethod("asInterface", IBinder::class.java)

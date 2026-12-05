@@ -1,9 +1,12 @@
 package moe.shizuku.manager.shell
 
+import android.annotation.SuppressLint
 import android.util.Log
 import java.io.BufferedReader
+import java.io.IOException
 import java.util.concurrent.atomic.AtomicLong
 import moe.shizuku.manager.AppConstants
+import moe.shizuku.manager.BuildConfig
 import moe.shizuku.manager.utils.ShizukuStateMachine
 import rikka.shizuku.Shizuku
 
@@ -76,6 +79,9 @@ class ShellSession {
      * Blocking: callers run it off the main thread. Returns the exit code, or -1 when the command could not be run at
      * all (or was stopped).
      */
+    // Shizuku.newProcess rethrows remote failures as RuntimeException, and any failure belongs
+    // in the transcript rather than in a crash.
+    @Suppress("TooGenericExceptionCaught")
     fun run(command: String, sink: (ShellLine) -> Unit): Int {
         if (!ShizukuStateMachine.isRunning()) {
             sink(ShellLine("Shizuku is not running.", ShellLine.Kind.ERROR))
@@ -98,7 +104,7 @@ class ShellSession {
             runCatching { process.destroy() }
             running = null
             if (stopped) -1 else code
-        } catch (e: Throwable) {
+        } catch (e: Exception) {
             Log.w(AppConstants.TAG, "Shell command failed", e)
             sink(ShellLine(e.message ?: e.javaClass.simpleName, ShellLine.Kind.ERROR))
             running = null
@@ -117,15 +123,15 @@ class ShellSession {
      * because a file named after this app in a directory every app can list is one of the things other apps look for to
      * decide a device runs Shizuku. What the user's own commands leave there is the user's doing.
      */
-    fun openInPreferredDirectory(sink: (ShellLine) -> Unit): String {
-        if (!ShizukuStateMachine.isRunning()) return cwd
-        if (cd("/sdcard", sink)) return cwd
-        cd(DEFAULT_CWD, sink)
+    // The path is resolved by the shell, as the shell user, not by this app.
+    @SuppressLint("SdCardPath")
+    fun openInPreferredDirectory(): String {
+        if (ShizukuStateMachine.isRunning() && !cd("/sdcard")) cd(DEFAULT_CWD)
         return cwd
     }
 
     /** `cd`, resolved and verified by the shell itself so `..`, `~` and symlinks stay its business rather than ours. */
-    fun cd(target: String, sink: (ShellLine) -> Unit): Boolean {
+    fun cd(target: String): Boolean {
         val printed = StringBuilder()
         val code =
             run("cd $target && pwd") { line ->
@@ -167,9 +173,9 @@ class ShellSession {
         Thread {
                 try {
                     reader.useLines { lines -> lines.forEach { sink(ShellLine(it, kind)) } }
-                } catch (e: Throwable) {
+                } catch (e: IOException) {
                     // The stream ends when the process does, and when Stop destroys it.
-                    Log.d(AppConstants.TAG, "Shell stream ended: ${e.message}")
+                    if (BuildConfig.DEBUG) Log.d(AppConstants.TAG, "Shell stream ended: ${e.message}")
                 }
             }
             .apply {

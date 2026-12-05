@@ -43,7 +43,9 @@ public class StubAutomationReceiver extends BroadcastReceiver {
             return;
         }
 
-        Log.i(StubForwarding.TAG, "Passing " + action + " on to " + target + " as " + translated);
+        if (Log.isLoggable(StubForwarding.TAG, Log.INFO)) {
+            Log.i(StubForwarding.TAG, "Passing " + action + " on to " + target + " as " + translated);
+        }
 
         Intent forwarded = StubForwarding.forwarded(intent, target)
                 .setAction(translated)

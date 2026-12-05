@@ -2,9 +2,14 @@ package rikka.shizuku.server.util;
 
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
-import android.os.IBinder;
+import android.content.pm.IPackageManager;
+import android.content.pm.PackageManager;
 import android.os.ServiceManager;
+import android.permission.IPermissionManager;
 import android.util.Log;
+
+import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
@@ -19,9 +24,8 @@ import rikka.shizuku.server.ServerLog;
  * The hidden calls that Android 17 changed, with every signature we know of tried in turn.
  *
  * Android 17 inserted a device id into the permission manager's methods, and the platforms
- * since have not agreed on where: this project passed the permission before the package for
- * `checkPermission` where the fork it was compared against passes the package first, and
- * `revokeRuntimePermission` takes an int device id on one and a string on the other. Guessing
+ * since have not agreed on where: `revokeRuntimePermission` takes an int device id on one and a
+ * string on the other, and `checkPermission` takes it before the uid or not at all. Guessing
  * one spelling and swallowing the failure is how a permission grant goes missing without a
  * word, which is the worst of the outcomes: the app is told the permission was granted, the
  * platform was never asked, and nothing anywhere says so.
@@ -32,7 +36,7 @@ import rikka.shizuku.server.ServerLog;
  * being asked wrongly. And when nothing matches, the server says so in the log the manager
  * shows, so the grant is not lost silently.
  */
-public class Android17Compat {
+public final class Android17Compat {
 
     private static final String TAG = "ShizukuAndroid17Compat";
     private static final int DEVICE_ID_DEFAULT = 0;
@@ -42,21 +46,22 @@ public class Android17Compat {
     /** What the platform records as the caller of a permission change made from here. */
     private static final String CALLER = "shizuku";
 
-    private static volatile Object sPackageManager;
+    private static volatile IPackageManager sPackageManager;
     private static volatile boolean sPackageManagerFailed;
 
-    private static volatile Object sPermissionManager;
+    private static volatile IPermissionManager sPermissionManager;
     private static volatile boolean sPermissionManagerFailed;
 
-    private static Object packageManager() {
+    private Android17Compat() {
+    }
+
+    @Nullable
+    private static IPackageManager packageManager() {
         if (sPackageManager == null && !sPackageManagerFailed) {
             synchronized (Android17Compat.class) {
                 if (sPackageManager == null && !sPackageManagerFailed) {
                     try {
-                        IBinder binder = ServiceManager.getService("package");
-                        Class<?> stub = Class.forName("android.content.pm.IPackageManager$Stub");
-                        sPackageManager = stub.getDeclaredMethod("asInterface", IBinder.class)
-                                .invoke(null, binder);
+                        sPackageManager = IPackageManager.Stub.asInterface(ServiceManager.getService("package"));
                     } catch (Throwable tr) {
                         sPackageManagerFailed = true;
                         Log.w(TAG, "no package manager to fall back on", tr);
@@ -67,15 +72,14 @@ public class Android17Compat {
         return sPackageManager;
     }
 
-    private static Object permissionManager() {
+    @Nullable
+    private static IPermissionManager permissionManager() {
         if (sPermissionManager == null && !sPermissionManagerFailed) {
             synchronized (Android17Compat.class) {
                 if (sPermissionManager == null && !sPermissionManagerFailed) {
                     try {
-                        IBinder binder = ServiceManager.getService("permissionmgr");
-                        Class<?> stub = Class.forName("android.permission.IPermissionManager$Stub");
-                        sPermissionManager = stub.getDeclaredMethod("asInterface", IBinder.class)
-                                .invoke(null, binder);
+                        sPermissionManager = IPermissionManager.Stub.asInterface(
+                                ServiceManager.getService("permissionmgr"));
                     } catch (Throwable tr) {
                         sPermissionManagerFailed = true;
                         Log.w(TAG, "no permission manager to fall back on", tr);
@@ -86,13 +90,14 @@ public class Android17Compat {
         return sPermissionManager;
     }
 
-    public static PackageInfo getPackageInfo(String packageName, long flags, int userId) {
+    @Nullable
+    public static PackageInfo getPackageInfo(@NonNull String packageName, long flags, int userId) {
         try {
             return PackageManagerApis.getPackageInfoNoThrow(packageName, flags, userId);
         } catch (NoSuchMethodError e) {
-            Object pm = packageManager();
+            IPackageManager pm = packageManager();
             if (pm != null) {
-                for (Method method : overloads(pm, "getPackageInfo")) {
+                for (Method method : overloads(IPackageManager.class, "getPackageInfo")) {
                     Invocation outcome = invokeFirst(method, pm,
                             new Object[]{packageName, flags, userId},
                             new Object[]{packageName, flags, DEVICE_ID_DEFAULT, userId});
@@ -107,13 +112,14 @@ public class Android17Compat {
         }
     }
 
-    public static ApplicationInfo getApplicationInfo(String packageName, long flags, int userId) {
+    @Nullable
+    public static ApplicationInfo getApplicationInfo(@NonNull String packageName, long flags, int userId) {
         try {
             return PackageManagerApis.getApplicationInfoNoThrow(packageName, flags, userId);
         } catch (NoSuchMethodError e) {
-            Object pm = packageManager();
+            IPackageManager pm = packageManager();
             if (pm != null) {
-                for (Method method : overloads(pm, "getApplicationInfo")) {
+                for (Method method : overloads(IPackageManager.class, "getApplicationInfo")) {
                     Invocation outcome = invokeFirst(method, pm,
                             new Object[]{packageName, flags, userId},
                             new Object[]{packageName, flags, DEVICE_ID_DEFAULT, userId});
@@ -128,47 +134,18 @@ public class Android17Compat {
         }
     }
 
-    /**
-     * Whether [packageName] holds [permissionName].
-     *
-     * Both orders of the first two arguments are tried, because the two do not read the same
-     * and getting it wrong answers "denied" for a permission that is held, which looks like a
-     * permission problem rather than a programming one.
-     */
-    public static int checkPermission(String permissionName, String packageName, int userId) {
-        try {
-            return PermissionManagerApis.checkPermission(permissionName, packageName, userId);
-        } catch (NoSuchMethodError e) {
-            Object pm = permissionManager();
-            if (pm == null) return android.content.pm.PackageManager.PERMISSION_DENIED;
-
-            for (Method method : overloads(pm, "checkPermission")) {
-                Invocation outcome = invokeFirst(method, pm,
-                        new Object[]{permissionName, packageName, userId},
-                        new Object[]{packageName, permissionName, userId});
-                if (outcome.ran && outcome.result instanceof Integer) {
-                    return (Integer) outcome.result;
-                }
-            }
-            return android.content.pm.PackageManager.PERMISSION_DENIED;
-        } catch (Throwable tr) {
-            Log.w(TAG, "checkPermission failed", tr);
-            return android.content.pm.PackageManager.PERMISSION_DENIED;
-        }
-    }
-
     /** Whether the process with [uid] holds [permissionName]. */
-    public static int checkPermission(String permissionName, int uid) {
+    public static int checkPermission(@NonNull String permissionName, int uid) {
         try {
             return PermissionManagerApis.checkPermission(permissionName, uid);
         } catch (NoSuchMethodError e) {
-            Object pm = permissionManager();
-            if (pm == null) return android.content.pm.PackageManager.PERMISSION_DENIED;
+            IPermissionManager pm = permissionManager();
+            if (pm == null) return PackageManager.PERMISSION_DENIED;
 
             // The permission manager spells this one checkPermission(permission, deviceId, uid)
             // and the package manager spells it checkUidPermission(uid, permission); both are
             // tried because the one that exists is the one that answers.
-            for (Method method : overloads(pm, "checkPermission")) {
+            for (Method method : overloads(IPermissionManager.class, "checkPermission")) {
                 Invocation outcome = invokeFirst(method, pm,
                         new Object[]{permissionName, DEVICE_ID_DEFAULT, uid},
                         new Object[]{permissionName, uid});
@@ -177,9 +154,9 @@ public class Android17Compat {
                 }
             }
 
-            Object npm = packageManager();
+            IPackageManager npm = packageManager();
             if (npm != null) {
-                for (Method method : overloads(npm, "checkUidPermission")) {
+                for (Method method : overloads(IPackageManager.class, "checkUidPermission")) {
                     Invocation outcome = invokeFirst(method, npm,
                             new Object[]{uid, permissionName},
                             new Object[]{permissionName, uid});
@@ -188,24 +165,24 @@ public class Android17Compat {
                     }
                 }
             }
-            return android.content.pm.PackageManager.PERMISSION_DENIED;
+            return PackageManager.PERMISSION_DENIED;
         } catch (Throwable tr) {
             Log.w(TAG, "checkPermission for a uid failed", tr);
-            return android.content.pm.PackageManager.PERMISSION_DENIED;
+            return PackageManager.PERMISSION_DENIED;
         }
     }
 
     /** Grants a runtime permission, and says whether the platform was reached. */
-    public static boolean grantRuntimePermission(String packageName, String permissionName,
+    public static boolean grantRuntimePermission(@NonNull String packageName, @NonNull String permissionName,
                                                  int userId) {
         try {
             PermissionManagerApis.grantRuntimePermission(packageName, permissionName, userId);
             return true;
         } catch (NoSuchMethodError e) {
-            Object pm = permissionManager();
+            IPermissionManager pm = permissionManager();
             if (pm == null) return false;
 
-            for (Method method : overloads(pm, "grantRuntimePermission")) {
+            for (Method method : overloads(IPermissionManager.class, "grantRuntimePermission")) {
                 if (invokeFirst(method, pm,
                         new Object[]{packageName, permissionName, DEVICE_ID_DEFAULT, userId},
                         new Object[]{packageName, permissionName, userId},
@@ -226,16 +203,16 @@ public class Android17Compat {
     }
 
     /** Revokes a runtime permission, and says whether the platform was reached. */
-    public static boolean revokeRuntimePermission(String packageName, String permissionName,
+    public static boolean revokeRuntimePermission(@NonNull String packageName, @NonNull String permissionName,
                                                   int userId) {
         try {
             PermissionManagerApis.revokeRuntimePermission(packageName, permissionName, userId);
             return true;
         } catch (NoSuchMethodError e) {
-            Object pm = permissionManager();
+            IPermissionManager pm = permissionManager();
             if (pm == null) return false;
 
-            for (Method method : overloads(pm, "revokeRuntimePermission")) {
+            for (Method method : overloads(IPermissionManager.class, "revokeRuntimePermission")) {
                 if (invokeFirst(method, pm,
                         new Object[]{packageName, permissionName, DEVICE_ID_DEFAULT, userId, CALLER},
                         new Object[]{packageName, permissionName, DEVICE_ID_DEFAULT_STRING, userId, CALLER},
@@ -255,10 +232,15 @@ public class Android17Compat {
         }
     }
 
-    /** Every overload of [name], whatever its parameters: the shapes are tried, not guessed. */
-    private static List<Method> overloads(Object target, String name) {
+    /**
+     * Every overload of [name] on the interface [owner], whatever its parameters: the shapes are tried, not guessed.
+     *
+     * Looked up on the public interface rather than on the binder proxy, whose class is package-private: ART refuses
+     * to invoke a method found on the proxy class from here.
+     */
+    private static List<Method> overloads(Class<?> owner, String name) {
         List<Method> found = new ArrayList<>();
-        for (Method method : target.getClass().getMethods()) {
+        for (Method method : owner.getMethods()) {
             if (name.equals(method.getName())) found.add(method);
         }
         return found;
@@ -270,7 +252,7 @@ public class Android17Compat {
      * [ran] rather than a null result, because a call that ran and returned null is an answer
      * (a package that is not installed) and not the same thing as a call that was never made.
      */
-    private static final class Invocation {
+    static final class Invocation {
         boolean ran;
         Object result;
     }

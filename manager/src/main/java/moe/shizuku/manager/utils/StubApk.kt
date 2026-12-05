@@ -61,6 +61,8 @@ private const val ANDROID_ATTR_VALUE = 0x01010024
  * Pure ARSCLib on purpose, with no context or other Android type in reach, so a test can build the whole APK, write it
  * out, load it again and read back what a device would.
  */
+// Each is one field of the stub's manifest, named at the call site; a holder type would only repeat them.
+@Suppress("LongParameterList")
 fun stubApkModule(
     dex: ByteArray,
     pkgName: String,

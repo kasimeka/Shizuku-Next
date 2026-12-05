@@ -1,6 +1,7 @@
 package moe.shizuku.manager.module
 
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -72,30 +73,34 @@ object ModuleWebUi {
         val json =
             optionsJson?.takeIf { it.isNotBlank() } ?: return Options.Supported(ModuleRunLimits.SCRIPT_TIMEOUT_SECONDS)
 
-        unsupportedOption(json)?.let { name ->
-            return Options.Refused("This bridge does not support the $name option.")
+        val unsupported = unsupportedOption(json)
+        return if (unsupported != null) {
+            Options.Refused("This bridge does not support the $unsupported option.")
+        } else {
+            optionsIn(json)
         }
+    }
 
+    private fun optionsIn(json: String): Options {
         val element =
             runCatching { Json.parseToJsonElement(json) }.getOrNull()
                 ?: return Options.Refused("The options are not a JSON object this bridge can read.")
 
+        return timeoutFrom((element as? JsonObject)?.get("timeoutSeconds"))
+    }
+
+    private fun timeoutFrom(requested: JsonElement?): Options {
         // A page that sent options but no timeout is asking for nothing in particular.
-        val requested = (element as? JsonObject)?.get("timeoutSeconds")
-        if (requested == null || requested is JsonNull) {
-            return Options.Supported(ModuleRunLimits.SCRIPT_TIMEOUT_SECONDS)
-        }
+        if (requested == null || requested is JsonNull) return Options.Supported(ModuleRunLimits.SCRIPT_TIMEOUT_SECONDS)
 
-        val seconds =
-            (requested as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull
-                ?: return Options.Refused("The timeoutSeconds option must be a whole number of seconds.")
-
-        return Options.Supported(
-            seconds.coerceIn(
-                ModuleRunLimits.MIN_WEB_UI_TIMEOUT_SECONDS,
-                ModuleRunLimits.MAX_WEB_UI_TIMEOUT_SECONDS,
+        val seconds = (requested as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull
+        return if (seconds == null) {
+            Options.Refused("The timeoutSeconds option must be a whole number of seconds.")
+        } else {
+            Options.Supported(
+                seconds.coerceIn(ModuleRunLimits.MIN_WEB_UI_TIMEOUT_SECONDS, ModuleRunLimits.MAX_WEB_UI_TIMEOUT_SECONDS)
             )
-        )
+        }
     }
 
     /**

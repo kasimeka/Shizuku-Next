@@ -4,11 +4,13 @@ import android.util.Log
 import java.io.Closeable
 import java.io.DataInputStream
 import java.io.DataOutputStream
+import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Socket
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import javax.net.ssl.SSLSocket
+import moe.shizuku.manager.BuildConfig
 import moe.shizuku.manager.adb.AdbProtocol.ADB_AUTH_RSAPUBLICKEY
 import moe.shizuku.manager.adb.AdbProtocol.ADB_AUTH_SIGNATURE
 import moe.shizuku.manager.adb.AdbProtocol.ADB_AUTH_TOKEN
@@ -22,62 +24,44 @@ import moe.shizuku.manager.adb.AdbProtocol.A_STLS
 import moe.shizuku.manager.adb.AdbProtocol.A_STLS_VERSION
 import moe.shizuku.manager.adb.AdbProtocol.A_VERSION
 import moe.shizuku.manager.adb.AdbProtocol.A_WRTE
-import rikka.core.util.BuildUtils
 
 private const val TAG = "AdbClient"
 
+private const val CONNECT_TIMEOUT_MS = 5000
+
+/** The id this client gives the one stream it opens per command. */
+private const val LOCAL_ID = 1
+
 class AdbClient(private val host: String, private val port: Int, private val key: AdbKey) : Closeable {
 
-    private lateinit var socket: Socket
-    private lateinit var plainInputStream: DataInputStream
-    private lateinit var plainOutputStream: DataOutputStream
+    private val socket = Socket()
+    private var tlsSocket: SSLSocket? = null
 
-    private var useTls = false
-
-    private lateinit var tlsSocket: SSLSocket
-    private lateinit var tlsInputStream: DataInputStream
-    private lateinit var tlsOutputStream: DataOutputStream
-
-    private val inputStream
-        get() = if (useTls) tlsInputStream else plainInputStream
-
-    private val outputStream
-        get() = if (useTls) tlsOutputStream else plainOutputStream
+    private lateinit var inputStream: DataInputStream
+    private lateinit var outputStream: DataOutputStream
 
     fun connect() {
-        val socket = Socket()
-        val address = InetSocketAddress(host, port)
-        socket.connect(address, 5000)
-
+        socket.connect(InetSocketAddress(host, port), CONNECT_TIMEOUT_MS)
         socket.tcpNoDelay = true
-        plainInputStream = DataInputStream(socket.getInputStream())
-        plainOutputStream = DataOutputStream(socket.getOutputStream())
+        inputStream = DataInputStream(socket.getInputStream())
+        outputStream = DataOutputStream(socket.getOutputStream())
 
         write(A_CNXN, A_VERSION, A_MAXDATA, "host::")
 
         var message = read()
         if (message.command == A_STLS) {
-            if (!BuildUtils.atLeast29) {
-                error("Connect to adb with TLS is not supported before Android 9")
-            }
             write(A_STLS, A_STLS_VERSION, 0)
 
-            val sslContext = key.sslContext
-            tlsSocket = sslContext.socketFactory.createSocket(socket, host, port, true) as SSLSocket
-            tlsSocket.startHandshake()
-            Log.d(TAG, "Handshake succeeded.")
+            val tls = key.sslContext.socketFactory.createSocket(socket, host, port, true) as SSLSocket
+            tlsSocket = tls
+            tls.startHandshake()
+            if (BuildConfig.DEBUG) Log.d(TAG, "Handshake succeeded.")
 
-            tlsInputStream = DataInputStream(tlsSocket.inputStream)
-            tlsOutputStream = DataOutputStream(tlsSocket.outputStream)
-            useTls = true
+            inputStream = DataInputStream(tls.inputStream)
+            outputStream = DataOutputStream(tls.outputStream)
 
             message = read()
         } else if (message.command == A_AUTH) {
-            // Only the auth type is worth asking about, because the command was answered by the
-            // branch this sits in. The guard that was here asked about both, and joined them with
-            // &&: the command half could never be true inside a branch that had just matched it,
-            // so the whole test was dead and any A_AUTH reply was signed - including one whose
-            // arg0 was not the token request at all.
             if (message.arg0 != ADB_AUTH_TOKEN) error("not A_AUTH ADB_AUTH_TOKEN")
             write(A_AUTH, ADB_AUTH_SIGNATURE, 0, key.sign(message.data))
 
@@ -92,34 +76,33 @@ class AdbClient(private val host: String, private val port: Int, private val key
     }
 
     fun command(cmd: String, listener: ((ByteArray) -> Unit)? = null) {
-        val localId = 1
-        write(A_OPEN, localId, 0, cmd)
+        write(A_OPEN, LOCAL_ID, 0, cmd)
 
-        var message = read()
+        val message = read()
         when (message.command) {
-            A_OKAY -> {
-                while (true) {
-                    message = read()
-                    val remoteId = message.arg0
-                    if (message.command == A_WRTE) {
-                        if (message.data_length > 0) {
-                            listener?.invoke(message.data!!)
-                        }
-                        write(A_OKAY, localId, remoteId)
-                    } else if (message.command == A_CLSE) {
-                        write(A_CLSE, localId, remoteId)
-                        break
-                    } else {
-                        error("not A_WRTE or A_CLSE")
+            A_OKAY -> relayUntilClosed(listener)
+            A_CLSE -> write(A_CLSE, LOCAL_ID, message.arg0)
+            else -> error("not A_OKAY or A_CLSE")
+        }
+    }
+
+    /** Hands each write on the open stream to [listener] until adbd closes the stream. */
+    private fun relayUntilClosed(listener: ((ByteArray) -> Unit)?) {
+        while (true) {
+            val message = read()
+            val remoteId = message.arg0
+            when (message.command) {
+                A_WRTE -> {
+                    if (message.dataLength > 0) {
+                        listener?.invoke(message.data!!)
                     }
+                    write(A_OKAY, LOCAL_ID, remoteId)
                 }
-            }
-            A_CLSE -> {
-                val remoteId = message.arg0
-                write(A_CLSE, localId, remoteId)
-            }
-            else -> {
-                error("not A_OKAY or A_CLSE")
+                A_CLSE -> {
+                    write(A_CLSE, LOCAL_ID, remoteId)
+                    return
+                }
+                else -> error("not A_WRTE or A_CLSE")
             }
         }
     }
@@ -132,13 +115,13 @@ class AdbClient(private val host: String, private val port: Int, private val key
     private fun write(message: AdbMessage) {
         outputStream.write(message.toByteArray())
         outputStream.flush()
-        Log.d(TAG, "write ${message.toStringShort()}")
+        if (BuildConfig.DEBUG) Log.d(TAG, "write ${message.toStringShort()}")
     }
 
     private fun read(): AdbMessage {
         val buffer = ByteBuffer.allocate(AdbMessage.HEADER_LENGTH).order(ByteOrder.LITTLE_ENDIAN)
 
-        inputStream.readFully(buffer.array(), 0, 24)
+        inputStream.readFully(buffer.array(), 0, AdbMessage.HEADER_LENGTH)
 
         val command = buffer.int
         val arg0 = buffer.int
@@ -146,40 +129,32 @@ class AdbClient(private val host: String, private val port: Int, private val key
         val dataLength = buffer.int
         val checksum = buffer.int
         val magic = buffer.int
-        val data: ByteArray?
-        if (dataLength >= 0) {
-            data = ByteArray(dataLength)
-            inputStream.readFully(data, 0, dataLength)
-        } else {
-            data = null
+        val data =
+            if (dataLength >= 0) {
+                ByteArray(dataLength).also { inputStream.readFully(it, 0, dataLength) }
+            } else {
+                null
+            }
+        val message = AdbMessage(command, arg0, arg1, data)
+        require(message.matchesHeader(dataLength, checksum, magic)) {
+            "bad message ${message.toStringShort()} (data_length=$dataLength, data_crc32=$checksum, magic=$magic)"
         }
-        val message = AdbMessage(command, arg0, arg1, dataLength, checksum, magic, data)
-        message.validateOrThrow()
-        Log.d(TAG, "read ${message.toStringShort()}")
+        if (BuildConfig.DEBUG) Log.d(TAG, "read ${message.toStringShort()}")
         return message
     }
 
+    /** Closes the socket, and with it the streams and the TLS layer over it, in the order the connection made them. */
     override fun close() {
-        try {
-            plainInputStream.close()
-        } catch (e: Throwable) {}
-        try {
-            plainOutputStream.close()
-        } catch (e: Throwable) {}
-        try {
-            socket.close()
-        } catch (e: Exception) {}
+        closeQuietly(socket)
+        tlsSocket?.let(::closeQuietly)
+    }
+}
 
-        if (useTls) {
-            try {
-                tlsInputStream.close()
-            } catch (e: Throwable) {}
-            try {
-                tlsOutputStream.close()
-            } catch (e: Throwable) {}
-            try {
-                tlsSocket.close()
-            } catch (e: Exception) {}
-        }
+/** Closes [closeable], for a connection being dropped: one that fails to close leaves nothing more to do. */
+internal fun closeQuietly(closeable: Closeable) {
+    try {
+        closeable.close()
+    } catch (e: IOException) {
+        Log.w(TAG, "Closing the connection failed", e)
     }
 }

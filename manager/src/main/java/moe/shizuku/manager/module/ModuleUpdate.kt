@@ -12,10 +12,8 @@ import kotlinx.serialization.Serializable
  */
 @Serializable
 data class ModuleUpdate(
-    val version: String = "",
     val versionCode: Long = 0,
     val zipUrl: String = "",
-    val changelog: String = "",
 ) {
     /**
      * Whether this is newer than [module].

@@ -17,8 +17,8 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.launch
 import moe.shizuku.manager.ShizukuApplication
 import moe.shizuku.manager.ShizukuSettings
-import moe.shizuku.manager.manage.Hiding
 import moe.shizuku.manager.manage.HidingGrants
+import moe.shizuku.manager.manage.HidingLists
 import moe.shizuku.manager.manage.LabsReapply
 import moe.shizuku.manager.receiver.ShizukuReceiverStarter
 import moe.shizuku.manager.start.StartConfigPolicy
@@ -31,22 +31,6 @@ import rikka.shizuku.Shizuku
 
 private val appContext = ShizukuApplication.appContext
 private val afterStartScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-
-/**
- * The same one-time handing over, for the two grants the hiding lists need.
- *
- * Only while a list is actually in use, which is where this deliberately differs from the permission granted beside it:
- * that one is needed by the start flow itself, while these two are only ever read by the hiding watch - and usage
- * access is a real special-access grant, not one of the harmless ones. Somebody who has never made a hiding list should
- * not be handing it out.
- *
- * It exists because the permission above it is granted here, on the server being seen running, and hiding's two have no
- * better trigger: this is the moment the shell becomes available, and without a shell there is nothing to ask with.
- */
-private fun grantHidingAccessIfListsAreInUse() {
-    if (!Hiding.hasAnyApp()) return
-    HidingGrants.ensureQuietly()
-}
 
 object ShizukuStateMachine {
 
@@ -76,6 +60,22 @@ object ShizukuStateMachine {
     }
 
     fun get(): State = state.get()
+
+    /**
+     * The same one-time handing over, for the two grants the hiding lists need.
+     *
+     * Only while a list is actually in use, which is where this deliberately differs from the permission granted beside
+     * it: that one is needed by the start flow itself, while these two are only ever read by the hiding watch - and
+     * usage access is a real special-access grant, not one of the harmless ones. Somebody who has never made a hiding
+     * list should not be handing it out.
+     *
+     * Granted on the server being seen running, because hiding's two have no better trigger: this is the moment the
+     * shell becomes available, and without a shell there is nothing to ask with.
+     */
+    private fun grantHidingAccessIfListsAreInUse() {
+        if (!HidingLists.hasAnyApp()) return
+        HidingGrants.ensureQuietly()
+    }
 
     private fun transition(transform: (State) -> State) {
         val oldState = state.getAndUpdate(transform)
@@ -129,19 +129,13 @@ object ShizukuStateMachine {
                 disableDebuggingTogglesIfAsked()
             }
 
-            // Deliberately NOT clearing the recorded transport when the server stops.
-            // It describes how the server was launched, so it stays true after the
-            // launch ends and clearing it here also wiped it on every transient
-            // STOPPED while a start was still coming up (the binder is not up yet),
-            // which left a running server being reported as "Unknown".
-            // The broadcast goes out first, and the listeners are each guarded.
+            // The recorded transport is not cleared when the server stops: it describes how the
+            // server was launched, and a transient STOPPED while a start is still coming up would
+            // otherwise leave a running server reported as "Unknown".
             //
-            // This is the one piece of news that leaves the app, and it used to sit after the
-            // listener loop, so a listener that threw took it with it. Measured on the device
-            // while answering issue #80: the transitions were logged from this very block and no
-            // broadcast reached the system for any of them, while the same action sent from a
-            // shell was recorded. A status broadcast is not something a listener gets to cancel,
-            // and neither is a listener's own failure the state machine's problem.
+            // The broadcast goes out first, and the listeners are each guarded: this is the one
+            // piece of news that leaves the app (issue #80), and neither a listener's own failure
+            // nor its ordering gets to cancel it.
             when (newState) {
                 State.RUNNING,
                 State.STOPPED,
@@ -152,7 +146,6 @@ object ShizukuStateMachine {
                 runCatching { listener(newState) }
                     .onFailure { Diag.warn("ShizukuStateMachine", "A state listener failed", it) }
             }
-            Log.d("ShizukuStateMachine", newState.toString())
         }
     }
 
@@ -191,8 +184,8 @@ object ShizukuStateMachine {
     /**
      * Turns the debugging toggles off after a deliberate stop, when the user asked for that in settings.
      *
-     * Called from the transition rather than from [setDead] because the binder dying can be noticed by [update] first
-     * which reaches STOPPED from STOPPING just the same, and used to skip this entirely.
+     * Called from the transition rather than from [setDead] because the binder dying can be noticed by [update] first,
+     * which reaches STOPPED from STOPPING just the same.
      */
     private fun disableDebuggingTogglesIfAsked() {
         try {
@@ -210,7 +203,7 @@ object ShizukuStateMachine {
             if (ShizukuSettings.getAutoDisableWirelessDebugging() && !ShizukuSettings.startsOverLoopback()) {
                 Settings.Global.putInt(appContext.contentResolver, "adb_wifi_enabled", 0)
             }
-        } catch (e: Exception) {
+        } catch (e: SecurityException) {
             Log.w("ShizukuStateMachine", "Failed to disable the debugging toggles", e)
         }
     }
@@ -239,35 +232,28 @@ object ShizukuStateMachine {
             ShizukuSettings.getAdbWithoutDeveloperOptions() && ShizukuSettings.getAdbWithoutDeveloperOptionsAfterStart()
         if (!usb && !wireless && !developer) return
 
-        afterStartScope.launch {
-            try {
-                // Developer options first: turning them off keeps the active ADB transport(s)
-                // on, and the two below may then turn off any non-essential toggle.
-                if (developer && !applyAdbWithoutDeveloperOptions(appContext)) {
-                    Diag.warn(
-                        "ShizukuStateMachine",
-                        "Could not hide Developer options after the start",
-                    )
-                }
-                if (usb && !appContext.writeGlobalSetting(Settings.Global.ADB_ENABLED, 0)) {
-                    Diag.warn(
-                        "ShizukuStateMachine",
-                        "Could not disable USB debugging after the start",
-                    )
-                }
-                if (wireless && !appContext.writeGlobalSetting("adb_wifi_enabled", 0)) {
-                    Diag.warn(
-                        "ShizukuStateMachine",
-                        "Could not disable wireless debugging after the start",
-                    )
-                }
-            } catch (e: Exception) {
-                Log.w(
-                    "ShizukuStateMachine",
-                    "Failed to disable the debugging toggles after the start",
-                    e,
-                )
+        afterStartScope.launch { disableDebuggingToggles(usb = usb, wireless = wireless, developer = developer) }
+    }
+
+    // The writes fall back to the server, whose binder calls rethrow anything, and an escape here would take the
+    // process
+    // down: the scope has no handler.
+    @Suppress("TooGenericExceptionCaught")
+    private fun disableDebuggingToggles(usb: Boolean, wireless: Boolean, developer: Boolean) {
+        try {
+            // Developer options first: turning them off keeps the active ADB transport(s)
+            // on, and the two below may then turn off any non-essential toggle.
+            if (developer && !applyAdbWithoutDeveloperOptions(appContext)) {
+                Diag.warn("ShizukuStateMachine", "Could not hide Developer options after the start")
             }
+            if (usb && !appContext.writeGlobalSetting(Settings.Global.ADB_ENABLED, 0)) {
+                Diag.warn("ShizukuStateMachine", "Could not disable USB debugging after the start")
+            }
+            if (wireless && !appContext.writeGlobalSetting("adb_wifi_enabled", 0)) {
+                Diag.warn("ShizukuStateMachine", "Could not disable wireless debugging after the start")
+            }
+        } catch (e: Exception) {
+            Log.w("ShizukuStateMachine", "Failed to disable the debugging toggles after the start", e)
         }
     }
 
@@ -284,8 +270,8 @@ object ShizukuStateMachine {
      * Brings the state in line with the binder.
      *
      * A failed ping does not end a start that is still inside [STARTING_GRACE_MS]: the server is expected to be
-     * unreachable then, and calling it STOPPED announced a stop that had not happened. A start that really failed says
-     * so itself, through [markStartFailed].
+     * unreachable then, and calling it STOPPED would announce a stop that has not happened. A start that really failed
+     * says so itself, through [markStartFailed].
      */
     fun update(): State {
         val alive = Shizuku.pingBinder()
@@ -304,16 +290,13 @@ object ShizukuStateMachine {
     /**
      * A start that failed for real: STOPPED, unless the server turns out to be up after all.
      *
-     * [update] no longer turns a failed ping during STARTING into STOPPED, so the places that know a start is over say
-     * so here instead. Not for a cancelled start, which usually means another start took over the work.
+     * [update] does not turn a failed ping during STARTING into STOPPED, so the places that know a start is over say so
+     * here instead. Not for a cancelled start, which usually means another start took over the work.
      */
     fun markStartFailed(): State {
-        if (Shizuku.pingBinder()) {
-            set(State.RUNNING)
-            return State.RUNNING
-        }
-        set(State.STOPPED)
-        return State.STOPPED
+        val resolved = if (Shizuku.pingBinder()) State.RUNNING else State.STOPPED
+        set(resolved)
+        return resolved
     }
 
     fun isRunning(): Boolean {

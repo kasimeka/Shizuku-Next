@@ -1,6 +1,5 @@
 package moe.shizuku.manager.authorization
 
-import android.os.Build
 import android.widget.Toast
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
@@ -16,8 +15,8 @@ import moe.shizuku.manager.ShizukuSettings
  *
  * A grant is the one action here that lets another app borrow the shell, so it should not be possible with only an
  * unlocked phone. The tile gate already asks whether the phone is locked; this asks the user to prove who they are.
- * Android's biometric prompt is used through androidx.biometric so the same path works below Android 10 as well. The
- * setting can turn the check off for people who do not want it.
+ * Android's biometric prompt is used through androidx.biometric. The setting can turn the check off for people who do
+ * not want it.
  */
 object GrantAuthenticator {
 
@@ -26,11 +25,7 @@ object GrantAuthenticator {
         if (activity.isFinishing) return false
 
         val allowed =
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL
-            } else {
-                BiometricManager.Authenticators.BIOMETRIC_WEAK
-            }
+            BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.DEVICE_CREDENTIAL
 
         if (BiometricManager.from(activity).canAuthenticate(allowed) != BiometricManager.BIOMETRIC_SUCCESS) {
             Toast.makeText(activity, R.string.grant_auth_unavailable, Toast.LENGTH_LONG).show()
@@ -61,15 +56,10 @@ object GrantAuthenticator {
                 BiometricPrompt.PromptInfo.Builder()
                     .setTitle(activity.getString(R.string.grant_auth_title))
                     .setSubtitle(activity.getString(R.string.grant_auth_subtitle))
+                    .setAllowedAuthenticators(allowed)
+                    .build()
 
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                info.setAllowedAuthenticators(allowed)
-            } else {
-                info.setAllowedAuthenticators(allowed)
-                info.setNegativeButtonText(activity.getString(android.R.string.cancel))
-            }
-
-            prompt.authenticate(info.build())
+            prompt.authenticate(info)
             continuation.invokeOnCancellation { prompt.cancelAuthentication() }
         }
     }

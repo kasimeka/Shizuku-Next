@@ -1,12 +1,12 @@
 package moe.shizuku.manager.home
 
 import android.Manifest.permission.WRITE_SECURE_SETTINGS
+import android.annotation.SuppressLint
 import android.app.Dialog
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.graphics.drawable.ColorDrawable
-import android.os.Build
+import android.graphics.Color
 import android.provider.Settings
 import android.text.Spannable
 import android.text.SpannableString
@@ -16,6 +16,7 @@ import android.view.LayoutInflater
 import android.view.Window
 import android.widget.TextView
 import android.widget.Toast
+import androidx.core.graphics.drawable.toDrawable
 import androidx.core.view.isVisible
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
@@ -93,7 +94,7 @@ private fun Context.showEnableDialog() {
             message = getString(R.string.dialog_adb_pairing_accessibility_enable_watch),
             positive = WatchAction(R.string.enable) { SettingsPage.Accessibility.launch(this) },
             neutral =
-                WatchAction(R.string.dialog_adb_pairing_open_app_info) {
+                WatchAction(R.string.app_info) {
                     SettingsPage.ApplicationDetails.launch(this)
                 },
             negative = WatchAction(R.string.auto_pair_manual) { startManualPairing() },
@@ -111,7 +112,7 @@ private fun Context.showEnableDialog() {
             // The way out that needs none of this: type the code yourself.
             .setNegativeButton(R.string.auto_pair_manual) { _, _ -> startManualPairing() }
     if (!television) {
-        builder.setNeutralButton(R.string.dialog_adb_pairing_open_app_info) { _, _ ->
+        builder.setNeutralButton(R.string.app_info) { _, _ ->
             SettingsPage.ApplicationDetails.launch(this)
         }
     }
@@ -170,7 +171,7 @@ private fun Context.showNavigateDialog() {
         showWatchPairingDialog(
             title = getString(R.string.dialog_adb_pairing_title),
             message = getString(R.string.auto_pair_instructions_watch),
-            positive = WatchAction(R.string.development_settings) { startAutomaticPairing() },
+            positive = WatchAction(R.string.automatic) { startAutomaticPairing() },
             negative = WatchAction(R.string.auto_pair_manual) { startManualPairing() },
         )
         return
@@ -181,7 +182,7 @@ private fun Context.showNavigateDialog() {
         .setMessage(
             if (isTelevision) R.string.dialog_adb_pairing_accessibility_navigate else R.string.auto_pair_instructions
         )
-        .setPositiveButton(R.string.development_settings) { _, _ -> startAutomaticPairing() }
+        .setPositiveButton(R.string.automatic) { _, _ -> startAutomaticPairing() }
         .setNegativeButton(R.string.auto_pair_manual) { _, _ -> startManualPairing() }
         .show()
 }
@@ -215,10 +216,8 @@ private fun Context.startAutomaticPairing() {
 /** The manual branch: type the code in the app, or in the notification. */
 private fun Context.startManualPairing() {
     // The setting is about this choice: with it on, the code is entered in a dialog in
-    // the app instead of the notification flow. The tutorial that hosts the dialog is an
-    // Android 11 activity (wireless pairing arrived with it), so below that the call is not
-    // made at all and the notification flow below is the way in, as it always was.
-    if (ShizukuSettings.getLegacyPairing() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+    // the app instead of the notification flow.
+    if (ShizukuSettings.getLegacyPairing()) {
         // The tutorial activity is still the way in: it asks for the permissions discovery
         // needs, then shows the code dialog instead of starting the notification flow.
         runCatching {
@@ -245,6 +244,8 @@ private class WatchAction(val labelRes: Int, val onClick: () -> Unit)
  * "Manual" is half off the screen. This uses a square smaller than the screen so text stays inside the round edge, and
  * scrolls the whole content, so every line and every button can be reached.
  */
+// A dialog's content view has no parent to inflate against.
+@SuppressLint("InflateParams")
 private fun Context.showWatchPairingDialog(
     title: String,
     message: String,
@@ -284,7 +285,7 @@ private fun Context.showWatchPairingDialog(
     val metrics = resources.displayMetrics
     val side = (minOf(metrics.widthPixels, metrics.heightPixels) - 48 * metrics.density).toInt()
     dialog.window?.apply {
-        setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
+        setBackgroundDrawable(Color.TRANSPARENT.toDrawable())
         setGravity(Gravity.CENTER)
         setLayout(side, side)
     }

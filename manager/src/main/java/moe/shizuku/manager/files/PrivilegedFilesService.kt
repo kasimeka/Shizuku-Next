@@ -92,13 +92,9 @@ class PrivilegedFilesService() : IPrivilegedFiles.Stub() {
     override fun delete(path: String, recursive: Boolean): Boolean {
         val file = File(path)
         if (!file.exists()) return false
-        if (file.isDirectory) {
-            if (!recursive) return file.delete()
-            file.listFiles()?.forEach { child ->
-                if (!delete(child.path, true)) return false
-            }
-        }
-        return file.delete()
+        val childrenGone =
+            !file.isDirectory || !recursive || file.listFiles()?.all { child -> delete(child.path, true) } ?: true
+        return childrenGone && file.delete()
     }
 
     /**

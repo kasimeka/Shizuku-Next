@@ -60,7 +60,7 @@ import rikka.shizuku.Shizuku
  * tap rather than the phone.
  */
 enum class LabSwitch(
-    @StringRes val label: Int,
+    @param:StringRes val label: Int,
     val image: ImageVector,
     /**
      * The platform setting this switch is, for the three that are a setting rather than this app's own state. Null for
@@ -71,39 +71,39 @@ enum class LabSwitch(
 
     /** The service itself: starting it, or stopping it the way the app's own stop does. */
     SERVICE(R.string.lab_switch_service, Icons.Outlined.PowerSettingsNew),
-    FIREWALL(R.string.firewall_tile_label, Icons.Outlined.Shield),
+    FIREWALL(R.string.firewall, Icons.Outlined.Shield),
     AUTOSTART(R.string.tab_autostart, Icons.Outlined.RestartAlt),
 
     // The three settings themselves, on and off, which is not the same question as hiding them
     // from an app: these are the platform's own switches, and turning one off here turns it off.
     DEVELOPER_OPTIONS(
-        R.string.lab_switch_developer_options,
+        R.string.developer_options,
         Icons.Outlined.BugReport,
         "development_settings_enabled",
     ),
-    USB_DEBUGGING(R.string.lab_switch_usb_debugging, Icons.Outlined.Cable, "adb_enabled"),
+    USB_DEBUGGING(R.string.usb_debugging, Icons.Outlined.Cable, "adb_enabled"),
     WIRELESS_DEBUGGING(
-        R.string.lab_switch_wireless_debugging,
+        R.string.wireless_debugging,
         Icons.Outlined.Wifi,
         "adb_wifi_enabled",
     ),
 
     /** All six hiding settings at once, for a phone that should stop hiding everything. */
-    HIDING(R.string.lab_switch_hiding, Icons.Outlined.VisibilityOff),
+    HIDING(R.string.hiding, Icons.Outlined.VisibilityOff),
     HIDE_DEVELOPER_OPTIONS(
-        R.string.lab_switch_hide_developer_options,
+        R.string.hide_developer_options,
         Icons.Outlined.DeveloperMode,
     ),
-    HIDE_USB_DEBUGGING(R.string.lab_switch_hide_usb_debugging, Icons.Outlined.Usb),
+    HIDE_USB_DEBUGGING(R.string.hide_usb_debugging, Icons.Outlined.Usb),
     HIDE_WIRELESS_DEBUGGING(
-        R.string.lab_switch_hide_wireless_debugging,
+        R.string.hide_wireless_debugging,
         Icons.Outlined.WifiOff,
     ),
-    HIDE_ACCESSIBILITY(R.string.hiding_signal_accessibility, Icons.Outlined.AccessibilityNew),
+    HIDE_ACCESSIBILITY(R.string.accessibility_services, Icons.Outlined.AccessibilityNew),
     HIDE_PRIVATE_DNS(R.string.hiding_signal_private_dns, Icons.Outlined.Dns),
     HIDE_VPN(R.string.hiding_signal_vpn, Icons.Outlined.VpnKey),
     FORCE_DARK(R.string.tab_force_dark, Icons.Outlined.DarkMode),
-    WATCHDOG(R.string.lab_switch_watchdog, Icons.Outlined.MonitorHeart);
+    WATCHDOG(R.string.watchdog, Icons.Outlined.MonitorHeart);
 
     /**
      * The last write this process made to a redacted setting, or null before one.
@@ -146,7 +146,7 @@ enum class LabSwitch(
             // Any of the six being on counts, because the switch is about the feature doing
             // something: turning it off is how a phone stops hiding, and that is the direction
             // somebody reaches for this in a hurry.
-            HIDING -> Signal.entries.any { Hiding.isSignalEnabled(it) }
+            HIDING -> Signal.entries.any { HidingLists.isSignalEnabled(it) }
 
             FORCE_DARK -> ForceDark.isEnabled()
 
@@ -155,10 +155,10 @@ enum class LabSwitch(
             // The platform's own settings. Android 17 redacts the raw read, so ask the shell for
             // the value it actually holds; where that cannot answer, the state is unknown.
             DEVELOPER_OPTIONS -> readPlatformSwitch(EnvironmentUtils.isDeveloperOptionsSwitchOn())
-            USB_DEBUGGING -> readPlatformSwitch(EnvironmentUtils.isUsbDebuggingEnabled())
+            USB_DEBUGGING -> readPlatformSwitch(EnvironmentUtils.isAdbEnabled())
             WIRELESS_DEBUGGING -> readPlatformSwitch(EnvironmentUtils.isWirelessDebuggingEnabled())
 
-            else -> signal?.let { Hiding.isSignalEnabled(it) } ?: settingKey?.let { readGlobal(it) }
+            else -> signal?.let { HidingLists.isSignalEnabled(it) } ?: settingKey?.let { readGlobal(it) }
         }
 
     /**
@@ -183,10 +183,10 @@ enum class LabSwitch(
 
             FIREWALL -> if (FirewallChain.setOn(on)) on else FirewallChain.isOn()
 
-            AUTOSTART -> if (AutoStartGate.setOn(context, on)) on else isOn()
+            AUTOSTART -> if (AutoStartGate.setOn(on)) on else isOn()
 
             HIDING -> {
-                Signal.entries.forEach { Hiding.setSignalEnabled(it, on) }
+                Signal.entries.forEach { HidingLists.setSignalEnabled(it, on) }
                 HidingWatchService.refresh(context)
                 on
             }
@@ -206,24 +206,24 @@ enum class LabSwitch(
 
             else -> {
                 val hiding = signal
-                when {
-                    hiding != null -> {
-                        Hiding.setSignalEnabled(hiding, on)
-                        HidingWatchService.refresh(context)
-                        on
-                    }
-
-                    else ->
-                        settingKey?.let { key ->
-                            val result = writeGlobal(context, key, on)
-                            if (EnvironmentUtils.isDebugSwitchReadRedacted(key)) {
-                                redactedWrite = result
-                            }
-                            result
-                        }
-                }
+                if (hiding != null) applyHiding(context, hiding, on)
+                else settingKey?.let { applySetting(context, it, on) }
             }
         }
+
+    private fun applyHiding(context: Context, hiding: Signal, on: Boolean): Boolean {
+        HidingLists.setSignalEnabled(hiding, on)
+        HidingWatchService.refresh(context)
+        return on
+    }
+
+    private fun applySetting(context: Context, key: String, on: Boolean): Boolean? {
+        val result = writeGlobal(context, key, on)
+        if (EnvironmentUtils.isDebugSwitchReadRedacted(key)) {
+            redactedWrite = result
+        }
+        return result
+    }
 
     /**
      * The switch's actual state.
@@ -280,21 +280,22 @@ enum class LabSwitch(
                 }
                 .isSuccess
 
-        if (EnvironmentUtils.isDebugSwitchReadRedacted(key)) return if (direct) on else null
-
-        if (readGlobal(key) == on) return on
-
-        if (Looper.myLooper() == Looper.getMainLooper()) {
-            Diag.warn(
-                AppConstants.TAG,
-                "Could not write the $key setting, and the shell fallback cannot run on the main thread",
-            )
-            return null
+        return when {
+            EnvironmentUtils.isDebugSwitchReadRedacted(key) -> if (direct) on else null
+            readGlobal(key) == on -> on
+            Looper.myLooper() == Looper.getMainLooper() -> {
+                Diag.warn(
+                    AppConstants.TAG,
+                    "Could not write the $key setting, and the shell fallback cannot run on the main thread",
+                )
+                null
+            }
+            // The same fallback the Labs switches use: the server is shell, and shell writes these.
+            else -> {
+                runShellCommand("settings put global $key $value")
+                if (readGlobal(key) == on) on else null
+            }
         }
-
-        // The same fallback the Labs switches use: the server is shell, and shell writes these.
-        runShellCommand("settings put global $key $value")
-        return if (readGlobal(key) == on) on else null
     }
 
     /**
@@ -340,9 +341,9 @@ enum class LabSwitch(
      * answer, and it has a label of its own, because a state that could not be read is not the same thing as a feature
      * that is off.
      */
-    enum class Look(@StringRes val label: Int) {
-        ON(R.string.lab_state_on),
-        OFF(R.string.lab_state_off),
+    enum class Look(@param:StringRes val label: Int) {
+        ON(R.string.on),
+        OFF(R.string.off),
         UNKNOWN(R.string.lab_state_unavailable);
 
         companion object {

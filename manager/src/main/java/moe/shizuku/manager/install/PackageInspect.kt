@@ -1,9 +1,7 @@
 package moe.shizuku.manager.install
 
 import android.content.Context
-import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
-import android.os.Build
 import android.os.ParcelFileDescriptor
 import java.io.File
 import java.io.FileOutputStream
@@ -42,7 +40,6 @@ object PackageInspect {
         val versionName: String?,
         val versionCode: Long,
         val targetSdk: Int,
-        val minSdk: Int,
         val permissions: List<String>,
     )
 
@@ -79,6 +76,7 @@ object PackageInspect {
     private fun quoted(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 
     /** Reads [path], or null when it cannot be read as a package at all. */
+    @Suppress("TooGenericExceptionCaught") // A binder copy and a parse of an untrusted file can fail any way.
     suspend fun read(context: Context, path: String): Details? =
         withContext(Dispatchers.IO) {
             val manager = context.packageManager
@@ -115,12 +113,11 @@ object PackageInspect {
                     label = runCatching { application?.loadLabel(manager)?.toString() }.getOrNull(),
                     packageName = info.packageName.orEmpty(),
                     versionName = info.versionName,
-                    versionCode = versionCodeOf(info),
+                    versionCode = info.longVersionCode,
                     targetSdk = application?.targetSdkVersion ?: 0,
-                    minSdk = application?.minSdkVersion ?: 0,
                     permissions = info.requestedPermissions?.toList().orEmpty(),
                 )
-            } catch (t: Throwable) {
+            } catch (t: Exception) {
                 Diag.warn(TAG, "reading ${path.substringAfterLast('/')} failed", t)
                 null
             } finally {
@@ -138,16 +135,7 @@ object PackageInspect {
                     // An apk has its own manifest at the root. A bundle does not: its apks do.
                     if (zip.getEntry("AndroidManifest.xml") != null) return false
 
-                    val entries = zip.entries()
-                    var found = false
-                    while (entries.hasMoreElements()) {
-                        val entry = entries.nextElement()
-                        if (!entry.isDirectory && entry.name.endsWith(".apk", ignoreCase = true)) {
-                            found = true
-                            break
-                        }
-                    }
-                    found
+                    zip.entries().asSequence().any { !it.isDirectory && it.name.endsWith(".apk", ignoreCase = true) }
                 }
             }
             .getOrDefault(false)
@@ -170,12 +158,11 @@ object PackageInspect {
     }
 
     private fun baseEntry(zip: ZipFile): ZipEntry? {
-        val apks = ArrayList<ZipEntry>()
-        val entries = zip.entries()
-        while (entries.hasMoreElements()) {
-            val entry = entries.nextElement()
-            if (!entry.isDirectory && entry.name.endsWith(".apk", ignoreCase = true)) apks.add(entry)
-        }
+        val apks =
+            zip.entries()
+                .asSequence()
+                .filter { !it.isDirectory && it.name.endsWith(".apk", ignoreCase = true) }
+                .toList()
 
         fun name(entry: ZipEntry): String = entry.name.substringAfterLast('/').lowercase(Locale.ROOT)
 
@@ -189,16 +176,6 @@ object PackageInspect {
             ?: apks.firstOrNull()
     }
 
-    /**
-     * The version code, which stopped being an int in Android 9.
-     *
-     * Read the new way where it exists and the old way where it does not, rather than the new way everywhere: this app
-     * runs back to Android 7, and the call that would be a one-liner here would be a NoSuchMethodError on those phones.
-     */
-    @Suppress("DEPRECATION")
-    private fun versionCodeOf(info: PackageInfo): Long =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode else info.versionCode.toLong()
-
     /** Streams the package from its own path, wherever that path can only be read as the shell. */
     private fun copyThroughDescriptor(path: String, into: File) {
         PrivilegedFiles.openRead(path).use { descriptor ->
@@ -211,25 +188,25 @@ object PackageInspect {
     private const val COPY_CHUNK = 256 * 1024
 
     /** Android's version numbering beside the number itself, for the one line that wants both. */
-    fun androidName(sdk: Int): String =
-        when (sdk) {
-            0 -> ""
-            24,
-            25 -> "Nougat"
-            26,
-            27 -> "Oreo"
-            28 -> "Pie"
-            29 -> "10"
-            30 -> "11"
-            31,
-            32 -> "12"
-            33 -> "13"
-            34 -> "14"
-            35 -> "15"
-            36 -> "16"
-            37 -> "17"
-            else -> ""
-        }
+    fun androidName(sdk: Int): String = ANDROID_NAMES[sdk].orEmpty()
+
+    private val ANDROID_NAMES =
+        mapOf(
+            24 to "Nougat",
+            25 to "Nougat",
+            26 to "Oreo",
+            27 to "Oreo",
+            28 to "Pie",
+            29 to "10",
+            30 to "11",
+            31 to "12",
+            32 to "12",
+            33 to "13",
+            34 to "14",
+            35 to "15",
+            36 to "16",
+            37 to "17",
+        )
 
     /** The label, or the package name when the package has no name of its own to show. */
     fun title(details: Details, fallback: String): String =

@@ -2,6 +2,7 @@ package moe.shizuku.manager.stealth
 
 import android.app.Application
 import android.util.Log
+import androidx.annotation.PluralsRes
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
@@ -10,8 +11,11 @@ import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import moe.shizuku.manager.R
-import moe.shizuku.manager.utils.ApkUtils.*
 import moe.shizuku.manager.utils.Diag
+import moe.shizuku.manager.utils.ORIGINAL_PACKAGE_NAME
+import moe.shizuku.manager.utils.changePackageName
+import moe.shizuku.manager.utils.createStubApk
+import moe.shizuku.manager.utils.workDir
 
 sealed class UiState {
     data class Idle(val action: Action) : UiState()
@@ -64,15 +68,17 @@ class StealthTutorialViewModel(application: Application) : AndroidViewModel(appl
         _uiState.value = UiState.Idle(action)
     }
 
-    fun setPackageName(packageName: String? = null) {
+    fun setPackageName(packageName: String?) {
         _packageName = packageName ?: app.packageName.appendRandomSuffix()
     }
 
     /** The name the copy is listed under, or null for the one it already has. */
-    fun setDisplayName(displayName: String? = null) {
+    fun setDisplayName(displayName: String?) {
         _displayName = displayName
     }
 
+    // The repackaging libraries throw whatever their parsers meet; every failure is shown and logged alike.
+    @Suppress("TooGenericExceptionCaught")
     fun createApk(apkType: ApkType) {
         viewModelScope.launch(Dispatchers.IO) {
             try {
@@ -117,14 +123,10 @@ class StealthTutorialViewModel(application: Application) : AndroidViewModel(appl
  */
 const val MAX_DISPLAY_NAME_LENGTH = 30
 
-/** The problem with [this] as a launcher name, or null when there is none. */
+/** The problem with [this] as a launcher name, or null when there is none. Blank keeps the copy's current name. */
+@PluralsRes
 fun String.validateDisplayName(): Int? =
-    when {
-        // Blank is not a problem: it means the copy keeps the name it has.
-        trim().length > MAX_DISPLAY_NAME_LENGTH -> R.string.stealth_error_display_name_too_long
-
-        else -> null
-    }
+    if (trim().length > MAX_DISPLAY_NAME_LENGTH) R.plurals.stealth_error_display_name_too_long else null
 
 fun String.validatePackageName(): Int? =
     when {
@@ -141,7 +143,7 @@ fun String.validatePackageName(): Int? =
         else -> null
     }
 
-private fun String.appendRandomSuffix(): String {
+internal fun String.appendRandomSuffix(): String {
     val letters = ('a'..'z')
     val chars = letters + ('0'..'9')
 

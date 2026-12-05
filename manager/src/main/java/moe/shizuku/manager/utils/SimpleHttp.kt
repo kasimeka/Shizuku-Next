@@ -18,6 +18,16 @@ import java.net.URL
 internal object SimpleHttp {
 
     private const val MAX_REDIRECTS = 5
+    private const val HTTP_TEMPORARY_REDIRECT = 307
+    private const val HTTP_PERMANENT_REDIRECT = 308
+    private val REDIRECT_CODES =
+        setOf(
+            HttpURLConnection.HTTP_MOVED_PERM,
+            HttpURLConnection.HTTP_MOVED_TEMP,
+            HttpURLConnection.HTTP_SEE_OTHER,
+            HTTP_TEMPORARY_REDIRECT,
+            HTTP_PERMANENT_REDIRECT,
+        )
 
     class Response(
         private val connection: HttpURLConnection,
@@ -49,7 +59,7 @@ internal object SimpleHttp {
         readTimeoutMs: Int = 30_000,
     ): Response {
         var current = url
-        repeat(MAX_REDIRECTS + 1) { hop ->
+        repeat(MAX_REDIRECTS + 1) {
             val conn =
                 (URL(current).openConnection() as HttpURLConnection).apply {
                     requestMethod = "GET"
@@ -58,24 +68,22 @@ internal object SimpleHttp {
                     readTimeout = readTimeoutMs
                     for ((k, v) in headers) setRequestProperty(k, v)
                 }
-            val code =
-                try {
-                    conn.responseCode
-                } catch (e: IOException) {
-                    conn.disconnect()
-                    throw e
-                }
-            if (code in setOf(301, 302, 303, 307, 308)) {
-                val location = conn.getHeaderField("Location")
-                conn.disconnect()
-                if (location.isNullOrBlank() || hop == MAX_REDIRECTS) {
-                    throw IOException("HTTP $code redirect without valid Location for $current")
-                }
-                current = URI(current).resolve(location).toString()
-            } else {
-                return Response(conn, code)
-            }
+            val code = conn.responseCodeOrDisconnect()
+            if (code !in REDIRECT_CODES) return Response(conn, code)
+
+            val location = conn.getHeaderField("Location")
+            conn.disconnect()
+            if (location.isNullOrBlank()) throw IOException("HTTP $code redirect without a Location for $current")
+            current = URI(current).resolve(location).toString()
         }
         throw IOException("Too many redirects for $url")
     }
+
+    private fun HttpURLConnection.responseCodeOrDisconnect(): Int =
+        try {
+            responseCode
+        } catch (e: IOException) {
+            disconnect()
+            throw e
+        }
 }

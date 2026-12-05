@@ -50,16 +50,16 @@ object PrivilegedFiles {
     /** How long a bind is given before the caller is told there is no service. */
     private const val BIND_TIMEOUT_SECONDS = 10L
 
+    /** Name, kind, size and modification time: what one record of [IPrivilegedFiles.list] holds. */
+    private const val LISTING_FIELDS = 4
+
     /** One entry of a directory, as the filesystem holds it. */
     data class Entry(
         val name: String,
         val directory: Boolean,
         val size: Long,
         val modified: Long,
-    ) {
-        val path: String
-            get() = name
-    }
+    )
 
     private val args by lazy {
         UserServiceOptions(
@@ -67,9 +67,7 @@ object PrivilegedFiles {
                 UserServiceId(
                     // The app's own package as it is *now*, not as it was built: Stealth mode renames the
                     // package, and a component named by the build-time id then points at a package that no
-                    // longer exists - which is what made the file browser and the installer fail on a
-                    // hidden copy while everything else worked. The service class keeps its name, so only
-                    // the package half of this needed to change.
+                    // longer exists. The service class keeps its name.
                     ComponentName(
                         ShizukuApplication.appContext.packageName,
                         PrivilegedFilesService::class.java.name,
@@ -85,56 +83,7 @@ object PrivilegedFiles {
         )
     }
 
-    private val lock = Any()
-    private var service: IPrivilegedFiles? = null
-    private var binder: IBinder? = null
-    private var deathRecipient: IBinder.DeathRecipient? = null
-
-    /** Set while a bind is in flight, so callers racing each other wait on the same one. */
-    private var binding: CountDownLatch? = null
-
-    private val connection =
-        object : ServiceConnection {
-            override fun onServiceConnected(name: ComponentName, newBinder: IBinder) {
-                val connected = IPrivilegedFiles.Stub.asInterface(newBinder)
-                val recipient = IBinder.DeathRecipient { drop(newBinder) }
-                if (runCatching { newBinder.linkToDeath(recipient, 0) }.isFailure) {
-                    // Without the death watch a stale interface would be handed out after Shizuku's
-                    // process is gone, so this connection is refused rather than kept.
-                    complete(null)
-                    return
-                }
-
-                val latch =
-                    synchronized(lock) {
-                        val previousBinder = binder
-                        val previousRecipient = deathRecipient
-                        binder = newBinder
-                        deathRecipient = recipient
-                        service = connected
-                        val pending = binding
-                        binding = null
-                        if (previousBinder != null && previousRecipient != null && previousBinder !== newBinder) {
-                            runCatching { previousBinder.unlinkToDeath(previousRecipient, 0) }
-                        }
-                        pending
-                    }
-                latch?.countDown()
-            }
-
-            override fun onServiceDisconnected(name: ComponentName) = drop(null)
-
-            override fun onBindingDied(name: ComponentName) {
-                drop(null)
-                complete(null)
-            }
-
-            override fun onNullBinding(name: ComponentName) {
-                // A null binding can never answer a call; let whoever is waiting stop waiting.
-                drop(null)
-                complete(null)
-            }
-        }
+    private val connection = Connection()
 
     /**
      * True when there is a server to ask.
@@ -183,129 +132,148 @@ object PrivilegedFiles {
     }
 
     @Throws(IOException::class)
-    fun open(path: String, mode: Int): ParcelFileDescriptor =
-        try {
-            call { it.open(path, mode) } ?: throw IOException("no descriptor for $path")
-        } catch (e: IllegalStateException) {
-            throw IOException(e.message ?: "cannot open $path", e)
-        }
+    private fun open(path: String, mode: Int): ParcelFileDescriptor =
+        call { it.open(path, mode) } ?: throw IOException("no descriptor for $path")
 
     /** Opens a file for reading, which is what every caller so far wants. */
     @Throws(IOException::class)
     fun openRead(path: String): ParcelFileDescriptor = open(path, ParcelFileDescriptor.MODE_READ_ONLY)
 
-    /**
-     * Unbinds the service and tells it to stop.
-     *
-     * Called when the app is done with it - the service is not a daemon, so leaving it behind would leave a process
-     * running that nothing is going to use.
-     */
-    fun close() {
-        val current =
-            synchronized(lock) {
-                val held = service
-                service = null
-                binder = null
-                deathRecipient = null
-                binding = null
-                held
-            }
-
-        runCatching { current?.destroy() }
-        runCatching { UserServices.unbind(args.id) }
-    }
-
     /** Runs [call] against the service, binding first if there is nothing to run it against. */
     private fun <T> call(call: (IPrivilegedFiles) -> T): T {
-        val connected = connect() ?: throw IOException("the privileged file service is not running")
+        val connected = connected()
         return try {
             call(connected)
         } catch (e: RemoteException) {
             // The binder died mid-call. Forgotten so the next call binds a new one rather than
             // replaying against a corpse; the call itself is not retried, because a retry of a
             // command that already ran is how a write happens twice.
-            drop(connected.asBinder())
+            connection.drop(connected.asBinder())
             throw IOException("the privileged file service disconnected", e)
         } catch (e: IllegalStateException) {
             throw IOException(e.message ?: "the privileged file service refused", e)
         }
     }
 
-    private fun connect(): IPrivilegedFiles? {
-        service
-            ?.takeIf { it.asBinder().isBinderAlive }
-            ?.let {
-                return it
-            }
-        if (!isAvailable()) return null
+    private fun connected(): IPrivilegedFiles {
+        val service = connection.alive() ?: if (isAvailable()) connection.connect(args) else null
+        return service ?: throw IOException("the privileged file service is not running")
+    }
 
-        val latch: CountDownLatch
-        var startBinding = false
-        synchronized(lock) {
-            service
-                ?.takeIf { it.asBinder().isBinderAlive }
-                ?.let {
-                    return it
-                }
-            var pending = binding
-            if (pending == null) {
-                pending = CountDownLatch(1)
-                binding = pending
-                startBinding = true
+    /** A bind in flight, and whether the caller that found it is the one that has to ask for it. */
+    private class PendingBind(val latch: CountDownLatch, val starts: Boolean)
+
+    /** The bound service and the bind in flight, kept under one lock. */
+    private class Connection : ServiceConnection {
+        private val lock = Any()
+        private var service: IPrivilegedFiles? = null
+        private var binder: IBinder? = null
+        private var deathRecipient: IBinder.DeathRecipient? = null
+
+        /** Set while a bind is in flight, so callers racing each other wait on the same one. */
+        private var binding: CountDownLatch? = null
+
+        fun alive(): IPrivilegedFiles? = service?.takeIf { it.asBinder().isBinderAlive }
+
+        /** Binds [options], or joins a bind already in flight, and answers the service once it is there. */
+        fun connect(options: UserServiceOptions): IPrivilegedFiles? {
+            val pending =
+                synchronized(lock) {
+                    if (alive() != null) {
+                        null
+                    } else {
+                        binding?.let { PendingBind(it, starts = false) }
+                            ?: PendingBind(CountDownLatch(1).also { binding = it }, starts = true)
+                    }
+                } ?: return alive()
+
+            if (pending.starts) {
+                runCatching { UserServices.bind(options, this) }
+                    .onFailure {
+                        Diag.warn(TAG, "binding the privileged file service failed", it)
+                        complete(pending.latch)
+                    }
             }
-            latch = pending
+
+            // Shizuku delivers the connection callbacks on the main looper, so a caller on that
+            // thread would be waiting for the thread that has to end the wait.
+            return if (Looper.myLooper() == Looper.getMainLooper()) service else await(pending.latch)
         }
 
-        if (startBinding) {
-            val asked = runCatching { UserServices.bind(args, connection) }
-            if (asked.isFailure) {
-                Diag.warn(TAG, "binding the privileged file service failed", asked.exceptionOrNull())
+        private fun await(latch: CountDownLatch): IPrivilegedFiles? {
+            val connected = runCatching { latch.await(BIND_TIMEOUT_SECONDS, TimeUnit.SECONDS) }.getOrDefault(false)
+            if (!connected) {
+                Diag.warn(TAG, "the privileged file service did not bind in ${BIND_TIMEOUT_SECONDS}s")
                 complete(latch)
             }
+            return alive()
         }
 
-        // Shizuku delivers the connection callbacks on the main looper, so a caller on that
-        // thread would be waiting for the thread that has to end the wait.
-        if (Looper.myLooper() == Looper.getMainLooper()) return service
-
-        val connected = runCatching { latch.await(BIND_TIMEOUT_SECONDS, TimeUnit.SECONDS) }.getOrDefault(false)
-        if (!connected) {
-            Diag.warn(TAG, "the privileged file service did not bind in ${BIND_TIMEOUT_SECONDS}s")
-            complete(latch)
-        }
-
-        return service?.takeIf { it.asBinder().isBinderAlive }
-    }
-
-    private fun complete(expected: CountDownLatch?) {
-        val latch =
-            synchronized(lock) {
-                if (expected != null && binding !== expected) return
-                val pending = binding
-                binding = null
-                pending
+        override fun onServiceConnected(name: ComponentName, newBinder: IBinder) {
+            val connected = IPrivilegedFiles.Stub.asInterface(newBinder)
+            val recipient = IBinder.DeathRecipient { drop(newBinder) }
+            if (runCatching { newBinder.linkToDeath(recipient, 0) }.isFailure) {
+                // Without the death watch a stale interface would be handed out after Shizuku's
+                // process is gone, so this connection is refused rather than kept.
+                complete(null)
+                return
             }
-        latch?.countDown()
-    }
 
-    private fun drop(expected: IBinder?) {
-        val held: IBinder?
-        val recipient: IBinder.DeathRecipient?
-        val latch: CountDownLatch?
-        synchronized(lock) {
-            if (expected != null && binder !== expected) return
-            held = binder
-            recipient = deathRecipient
-            service = null
-            binder = null
-            deathRecipient = null
-            latch = binding
-            binding = null
+            val latch =
+                synchronized(lock) {
+                    val previousBinder = binder
+                    val previousRecipient = deathRecipient
+                    binder = newBinder
+                    deathRecipient = recipient
+                    service = connected
+                    val pending = binding
+                    binding = null
+                    if (previousBinder != null && previousRecipient != null && previousBinder !== newBinder) {
+                        runCatching { previousBinder.unlinkToDeath(previousRecipient, 0) }
+                    }
+                    pending
+                }
+            latch?.countDown()
         }
-        if (held != null && recipient != null) {
-            runCatching { held.unlinkToDeath(recipient, 0) }
+
+        override fun onServiceDisconnected(name: ComponentName) = drop(null)
+
+        override fun onBindingDied(name: ComponentName) = drop(null)
+
+        // A null binding can never answer a call; let whoever is waiting stop waiting.
+        override fun onNullBinding(name: ComponentName) = drop(null)
+
+        private fun complete(expected: CountDownLatch?) {
+            val latch =
+                synchronized(lock) {
+                    if (expected != null && binding !== expected) return
+                    val pending = binding
+                    binding = null
+                    pending
+                }
+            latch?.countDown()
         }
-        latch?.countDown()
+
+        /** Forgets the service, when [expected] is the binder it is on or null for whichever it is. */
+        fun drop(expected: IBinder?) {
+            val held: IBinder?
+            val recipient: IBinder.DeathRecipient?
+            val latch: CountDownLatch?
+            synchronized(lock) {
+                if (expected != null && binder !== expected) return
+                held = binder
+                recipient = deathRecipient
+                service = null
+                binder = null
+                deathRecipient = null
+                latch = binding
+                binding = null
+            }
+            if (held != null && recipient != null) {
+                runCatching { held.unlinkToDeath(recipient, 0) }
+            }
+            latch?.countDown()
+        }
     }
 
     /**
@@ -314,12 +282,12 @@ object PrivilegedFiles {
      * A record that is not one is dropped rather than guessed at: the service writes these, so a malformed one means
      * something is very wrong and inventing an entry from it would hide that.
      */
-    internal fun parse(listing: String): List<Entry> =
+    private fun parse(listing: String): List<Entry> =
         listing
             .lineSequence()
             .mapNotNull { line ->
-                val fields = line.split('\t', limit = 4)
-                if (fields.size != 4) return@mapNotNull null
+                val fields = line.split('\t', limit = LISTING_FIELDS)
+                if (fields.size != LISTING_FIELDS) return@mapNotNull null
                 val size = fields[2].toLongOrNull() ?: return@mapNotNull null
                 val modified = fields[3].toLongOrNull() ?: return@mapNotNull null
                 Entry(

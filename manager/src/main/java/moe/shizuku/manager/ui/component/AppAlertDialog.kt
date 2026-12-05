@@ -25,7 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -77,14 +77,15 @@ fun AppAlertDialog(
         return
     }
 
+    // A Dialog window measures to its content, so the height is explicit, read from the activity's window before the
+    // dialog's own replaces it. The panel is the screen, with its content inset rather than squeezed by a small panel:
+    // a
+    // watch has no room for a title, a body and two buttons inside a phone-sized dialog.
+    val watchHeight = LocalWindowInfo.current.containerDpSize.height - WatchDialogInset
     Dialog(
         onDismissRequest = onDismissRequest,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        // A Dialog window measures to its content, so the height is explicit. The panel is the
-        // screen, with its content inset rather than squeezed by a small panel: a watch has no
-        // room for a title, a body and two buttons inside a phone-sized dialog.
-        val watchHeight = (LocalConfiguration.current.screenHeightDp - 16).dp
         Surface(
             modifier = Modifier.fillMaxWidth().height(watchHeight),
             color = containerColor,
@@ -133,3 +134,6 @@ fun AppAlertDialog(
         }
     }
 }
+
+/** What the watch panel leaves of the screen's height. */
+private val WatchDialogInset = 16.dp

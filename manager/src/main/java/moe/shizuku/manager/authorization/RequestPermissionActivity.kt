@@ -6,6 +6,7 @@ import android.os.Bundle
 import android.text.method.LinkMovementMethod
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
+import androidx.core.content.IntentCompat
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.TimeoutCancellationException
@@ -31,8 +32,15 @@ import rikka.shizuku.protocol.PermissionDecision
 
 class RequestPermissionActivity : AppActivity() {
 
+    private companion object {
+        const val BINDER_WAIT_MS = 5000L
+        const val SHELL_UID = 2000
+    }
+
     private lateinit var dialog: Dialog
 
+    // A binder call rethrows whatever the server threw; the request is then left to time out on the client.
+    @Suppress("TooGenericExceptionCaught")
     private fun setResult(requestUid: Int, requestPid: Int, requestCode: Int, allowed: Boolean, onetime: Boolean) {
         val decision =
             PermissionDecision(
@@ -41,15 +49,15 @@ class RequestPermissionActivity : AppActivity() {
             )
         try {
             ShizukuManager.dispatchPermissionConfirmationResult(requestUid, requestPid, requestCode, decision)
-        } catch (e: Throwable) {
-            LOGGER.e("dispatchPermissionConfirmationResult")
+        } catch (e: Exception) {
+            LOGGER.e(e, "dispatchPermissionConfirmationResult")
         }
     }
 
     private fun checkSelfPermission(): Boolean {
         // A server that is not the adb shell (one left running by an older build) is not limited
         // the way adb is: it can grant runtime permissions itself, whatever this check answers.
-        val notAdbShell = runCatching { Shizuku.requireServer().uid }.getOrDefault(2000) != 2000
+        val notAdbShell = runCatching { Shizuku.requireServer().uid }.getOrDefault(SHELL_UID) != SHELL_UID
         val permission = ShizukuPermission.checkRemote("android.permission.GRANT_RUNTIME_PERMISSIONS") == Grant.Allowed
         if (permission || notAdbShell) return true
 
@@ -80,7 +88,7 @@ class RequestPermissionActivity : AppActivity() {
     private fun waitForBinder(): Boolean {
         return runBlocking {
             try {
-                withTimeout(5000) {
+                withTimeout(BINDER_WAIT_MS) {
                     ShizukuStateMachine.asFlow().first { it == ShizukuStateMachine.State.RUNNING }
                 }
                 true
@@ -102,7 +110,7 @@ class RequestPermissionActivity : AppActivity() {
         val uid = intent.getIntExtra("uid", -1)
         val pid = intent.getIntExtra("pid", -1)
         val requestCode = intent.getIntExtra("requestCode", -1)
-        val ai = intent.getParcelableExtra<ApplicationInfo>("applicationInfo")
+        val ai = IntentCompat.getParcelableExtra(intent, "applicationInfo", ApplicationInfo::class.java)
         if (uid == -1 || pid == -1 || ai == null) {
             finish()
             return
@@ -112,12 +120,7 @@ class RequestPermissionActivity : AppActivity() {
             return
         }
 
-        val label =
-            try {
-                ai.loadLabel(packageManager)
-            } catch (e: Exception) {
-                ai.packageName
-            }
+        val label = loadLabel(ai)
 
         val binding =
             ConfirmationDialogBinding.inflate(layoutInflater).apply {
@@ -163,4 +166,13 @@ class RequestPermissionActivity : AppActivity() {
         dialog.setCanceledOnTouchOutside(false)
         dialog.show()
     }
+
+    // Reads another app's resources, which a broken APK can fail in any way; its package name will do.
+    @Suppress("TooGenericExceptionCaught", "SwallowedException")
+    private fun loadLabel(ai: ApplicationInfo): CharSequence =
+        try {
+            ai.loadLabel(packageManager)
+        } catch (e: Exception) {
+            ai.packageName
+        }
 }

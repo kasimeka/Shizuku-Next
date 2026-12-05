@@ -92,23 +92,21 @@ internal fun AndroidManifestBlock.renamePackage(
  */
 private fun AndroidManifestBlock.rewritePackageReferences(oldPackage: String, newPackage: String): Int {
     fun walk(element: ResXmlElement): Int {
-        var count = 0
-
-        for (index in 0 until element.attributeCount) {
-            val attribute = element.getAttributeAt(index)
-            val value = attribute.valueAsString ?: continue
-
-            val rewritten = rewrittenPackageReference(value, oldPackage, newPackage) ?: continue
-            attribute.setValueAsString(rewritten)
-            count++
-        }
+        val rewrites =
+            (0 until element.attributeCount).mapNotNull { index ->
+                val attribute = element.getAttributeAt(index)
+                attribute.valueAsString
+                    ?.let { rewrittenPackageReference(it, oldPackage, newPackage) }
+                    ?.let { attribute to it }
+            }
+        rewrites.forEach { (attribute, value) -> attribute.setValueAsString(value) }
 
         // The generic child iterator is the only one that can name what it returns, because the base
         // class holding the no-argument version is not public; a predicate that accepts everything
         // says the same thing.
         val children = ArrayList<ResXmlElement>()
         element.getElements(Predicate { true }).forEachRemaining { children.add(it) }
-        return children.fold(count) { total, child -> total + walk(child) }
+        return children.fold(rewrites.size) { total, child -> total + walk(child) }
     }
 
     // `getElements()` yields the document element itself, the `<manifest>`, and not what it holds -

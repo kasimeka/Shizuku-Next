@@ -11,10 +11,8 @@ import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
-import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
@@ -51,10 +49,6 @@ class RingerLockService : Service() {
         /** Fast while locked, so a change is put back before the shade is even closed. */
         private const val LOCKED_POLL_MS = 300L
 
-        private val running = AtomicBoolean(false)
-
-        fun isRunning(): Boolean = running.get()
-
         /** Starts the watch when the feature is on, or stops it and clears the held mode. */
         fun refresh(context: Context) {
             val intent = Intent(context, RingerLockService::class.java)
@@ -83,7 +77,6 @@ class RingerLockService : Service() {
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private var watching: Job? = null
 
     /** The mode the notification currently describes, so it is not posted on every pass. */
     private var shownMode = RingerLock.NO_MODE
@@ -92,13 +85,14 @@ class RingerLockService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        running.set(true)
         channel()
 
         // Posted before the first pass: a foreground service without its notification is one the
         // platform is free to kill.
         val notification = notification(RingerLock.NO_MODE)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+        // The type is named where its constant exists; before that the two-argument call takes
+        // the types the manifest declares.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(
                 NOTIFICATION_ID,
                 notification,
@@ -108,7 +102,7 @@ class RingerLockService : Service() {
             startForeground(NOTIFICATION_ID, notification)
         }
 
-        watching = scope.launch { watch() }
+        scope.launch { watch() }
     }
 
     /**
@@ -118,7 +112,6 @@ class RingerLockService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
 
     override fun onDestroy() {
-        running.set(false)
         scope.cancel()
         super.onDestroy()
     }
@@ -175,7 +168,7 @@ class RingerLockService : Service() {
         getSystemService(NotificationManager::class.java)
             .createChannelCompat(
                 CHANNEL_ID,
-                getString(R.string.ringer_lock_notification_channel),
+                getString(R.string.sound_lock),
                 NotificationManager.IMPORTANCE_LOW,
                 showBadge = false,
             )
@@ -219,7 +212,7 @@ class RingerLockService : Service() {
         getString(
             when (mode) {
                 android.media.AudioManager.RINGER_MODE_NORMAL -> R.string.ringer_lock_mode_normal
-                android.media.AudioManager.RINGER_MODE_VIBRATE -> R.string.ringer_lock_mode_vibrate
+                android.media.AudioManager.RINGER_MODE_VIBRATE -> R.string.vibrate
                 else -> R.string.ringer_lock_mode_silent
             }
         )

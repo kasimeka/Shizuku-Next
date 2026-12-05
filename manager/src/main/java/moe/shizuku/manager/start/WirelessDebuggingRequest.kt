@@ -3,16 +3,16 @@ package moe.shizuku.manager.start
 import android.content.ContentResolver
 import android.content.Context
 import android.net.wifi.WifiManager
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
-import androidx.annotation.RequiresApi
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -134,31 +134,29 @@ object WirelessDebuggingRequest {
      */
     suspend fun nudge(
         context: Context,
-        log: (String) -> Unit = {},
+        log: (String) -> Unit,
         /**
-         * Give up when the hotspot is refused, instead of asking again and carrying on without one.
+         * Gives up when the hotspot is refused, instead of asking again and carrying on without one; null to carry on.
          *
          * For a start that began before the unlock, where the refusal is likely to be the lock's: one request, no
-         * retries, and the reason handed to [onFailFast] with nothing else done - neither discovery nor the asking for
-         * wireless debugging is started, since the caller is about to end the attempt.
+         * retries, and the reason handed over with nothing else done - neither discovery nor the asking for wireless
+         * debugging is started, since the caller is about to end the attempt.
          */
-        failFast: Boolean = false,
-        onFailFast: (String) -> Unit = {},
+        onFailFast: ((String) -> Unit)?,
         /**
          * Called when the interface discovery runs over has changed under it, which is Wi-Fi connecting while a start
          * that left the hotspot out waits for it. A search registered before the interface existed is one the platform
          * may never send a query for, so the caller starts it again.
          */
-        onNetworkChanged: () -> Unit = {},
+        onNetworkChanged: () -> Unit,
         /**
          * Called once the hotspot attempt is over, whether it came up or not.
          *
          * The caller uses it to wait before asking for discovery: a request registered before the interface exists is
-         * one NsdManager keeps without ever sending a query on it, which is how an offline start sat out its whole
-         * deadline on a phone whose port was there. Called after a failure as well, because a start that could not have
-         * a hotspot still gets the discovery attempt it would have had anyway.
+         * one NsdManager keeps without ever sending a query on it. Called after a failure as well, because a start that
+         * could not have a hotspot still gets the discovery attempt it would have had anyway.
          */
-        onHotspotSettled: () -> Unit = {},
+        onHotspotSettled: () -> Unit,
     ) =
         withContext(Dispatchers.IO) {
             val cr = context.contentResolver
@@ -174,9 +172,8 @@ object WirelessDebuggingRequest {
             // takes the car's internet away for as long as it is held. So no hotspot at all: the start
             // waits for Wi-Fi, which on a head unit is the phone joining a few seconds after the radio
             // comes up. A start without any network is the persistent TCP port's job there.
-            val wifiWanted = ClientWifi.wantsWifi(context)
             val displaces = ClientWifi.hotspotDisplacesClient(context)
-            if (shouldAvoidHotspot(wifiWanted, displaces)) {
+            if (shouldAvoidHotspot(ClientWifi.wantsWifi(context), displaces)) {
                 log(
                     "this device cannot hold a hotspot next to Wi-Fi and Wi-Fi is on: waiting for Wi-Fi instead of raising a hotspot"
                 )
@@ -186,8 +183,8 @@ object WirelessDebuggingRequest {
             }
 
             val wifiEnabledBefore = ClientWifi.isEnabled(context)
-            val hotspotUp = startHotspot(context, log, if (failFast) 1 else HOTSPOT_ATTEMPTS)
-            if (!hotspotUp && failFast) {
+            val hotspotUp = startHotspot(context, log, if (onFailFast != null) 1 else HOTSPOT_ATTEMPTS)
+            if (!hotspotUp && onFailFast != null) {
                 onFailFast(lastRefusal ?: "no hotspot")
                 return@withContext
             }
@@ -201,68 +198,79 @@ object WirelessDebuggingRequest {
             val watch =
                 if (hotspotUp && wifiEnabledBefore == true && displaces != true) {
                     launch { if (watchForDisplacement(context)) displaced.set(true) }
-                } else null
+                } else {
+                    null
+                }
             onHotspotSettled()
 
-            // Every pass reads before it writes, which is the whole of what issue #79 needed: a write
-            // of 1 while the setting already reads 1 does nothing to the daemon (SettingsProvider does
-            // not notify on the same value), so a start whose wireless debugging was already up - the
-            // phone that reported this spammed the setting on itself with a macro first - asked two
-            // thousand times anyway and announced from its notification the whole time that it was
-            // switching wireless debugging on. What the asking is for is the framework turning it back
-            // off, so the read is what decides whether there is anything to ask for.
-            var passes = 0
-            var writes = 0
-
-            fun pass(): Boolean {
-                passes++
-                if (isEnabled(cr)) return true
-                writes++
-                return writeOnce(cr)
-            }
-
-            if (!pass()) {
-                watch?.cancel()
-                log("the wireless debugging setting could not be written")
-                return@withContext
-            }
-            log(if (writes == 0) "wireless debugging is already on" else "asking for wireless debugging")
-
-            val deadline = System.currentTimeMillis() + WINDOW_MS
-
-            var burst = 1
-            while (burst < BURST_COUNT && !displaced.get()) {
-                if (!isActive) return@withContext
-                pass()
-                delay(BURST_INTERVAL_MS)
-                burst++
-            }
-
-            while (isActive && System.currentTimeMillis() < deadline && !displaced.get()) {
-                pass()
-                delay(INTERVAL_MS)
-            }
+            val asked = ask(cr, log, displaced)
             watch?.cancel()
 
-            if (displaced.get()) {
-                ClientWifi.rememberDisplacement()
-                releaseHotspot()
-                // Now rather than when the attempt ends: the Wi-Fi this start goes on to wait for has
-                // to be there to connect.
-                restoreClientWifi(context)
-                log(
-                    "the hotspot switched Wi-Fi off although the platform says the radio can do both: giving it up and waiting for Wi-Fi (remembered for this build)"
-                )
-                awaitWifiAndAsk(context, cr, log, onNetworkChanged)
-                return@withContext
+            when {
+                asked == null -> Unit
+                displaced.get() -> {
+                    ClientWifi.rememberDisplacement()
+                    releaseHotspot()
+                    // Now rather than when the attempt ends: the Wi-Fi this start goes on to wait for has
+                    // to be there to connect.
+                    restoreClientWifi(context)
+                    log(
+                        "the hotspot switched Wi-Fi off although the platform says the radio can do both: giving it up and waiting for Wi-Fi (remembered for this build)"
+                    )
+                    awaitWifiAndAsk(context, cr, log, onNetworkChanged)
+                }
+                else ->
+                    Diag.info(
+                        AppConstants.TAG,
+                        "Requesting wireless debugging: asked ${asked.writes} times over ${asked.passes} passes, " +
+                            "hotspot ${if (reservation == null) "not running" else "running"}",
+                    )
             }
-
-            Diag.info(
-                AppConstants.TAG,
-                "Requesting wireless debugging: asked $writes times over $passes passes, " +
-                    "hotspot ${if (reservation == null) "not running" else "running"}",
-            )
         }
+
+    /** How often the setting was read, and how often it had to be written. */
+    private class Asked(val passes: Int, val writes: Int)
+
+    /**
+     * Asks for wireless debugging for the whole window, or until the hotspot is found to have displaced Wi-Fi; null
+     * when the setting could not be written at all.
+     *
+     * Every pass reads before it writes: a write of 1 while the setting already reads 1 does nothing to the daemon
+     * (SettingsProvider does not notify on the same value), so asking anyway would only flood the setting and announce
+     * a request that is not needed (issue #79). What the asking is for is the framework turning it back off, so the
+     * read is what decides whether there is anything to ask for.
+     */
+    private suspend fun ask(cr: ContentResolver, log: (String) -> Unit, displaced: AtomicBoolean): Asked? {
+        var passes = 0
+        var writes = 0
+
+        fun pass(): Boolean {
+            passes++
+            if (isEnabled(cr)) return true
+            writes++
+            return writeOnce(cr)
+        }
+
+        if (!pass()) {
+            log("the wireless debugging setting could not be written")
+            return null
+        }
+        log(if (writes == 0) "wireless debugging is already on" else "asking for wireless debugging")
+
+        val deadline = System.currentTimeMillis() + WINDOW_MS
+        var burst = 1
+        while (burst < BURST_COUNT && !displaced.get()) {
+            currentCoroutineContext().ensureActive()
+            pass()
+            delay(BURST_INTERVAL_MS)
+            burst++
+        }
+        while (currentCoroutineContext().isActive && System.currentTimeMillis() < deadline && !displaced.get()) {
+            pass()
+            delay(INTERVAL_MS)
+        }
+        return Asked(passes, writes)
+    }
 
     /**
      * The forced start on a device where a hotspot would take Wi-Fi down: no hotspot, no stream of writes - without a
@@ -310,26 +318,28 @@ object WirelessDebuggingRequest {
      */
     private suspend fun watchForDisplacement(context: Context): Boolean {
         val start = System.currentTimeMillis()
-        var offSince = -1L
+        var offSince: Long? = null
         while (true) {
             val now = System.currentTimeMillis()
-            if (displacementObserved(true, ClientWifi.isEnabled(context))) {
-                if (offSince < 0) offSince = now
-                if (now - offSince >= DISPLACEMENT_CONFIRM_MS) return true
-            } else {
-                offSince = -1L
-                if (now - start >= DISPLACEMENT_WATCH_MS) return false
+            offSince = if (displacementObserved(true, ClientWifi.isEnabled(context))) offSince ?: now else null
+            displacementVerdict(now - start, offSince?.let { now - it })?.let {
+                return it
             }
-            if (now - start >= DISPLACEMENT_WATCH_MS + DISPLACEMENT_CONFIRM_MS) return false
             delay(DISPLACEMENT_POLL_MS)
         }
     }
 
+    /** Whether a watch [elapsed] in, with the client off for [offFor] (null while it is on), has its answer yet. */
+    private fun displacementVerdict(elapsed: Long, offFor: Long?): Boolean? =
+        when {
+            offFor != null && offFor >= DISPLACEMENT_CONFIRM_MS -> true
+            offFor == null && elapsed >= DISPLACEMENT_WATCH_MS -> false
+            elapsed >= DISPLACEMENT_WATCH_MS + DISPLACEMENT_CONFIRM_MS -> false
+            else -> null
+        }
+
     /** Stops the hotspot. Safe to call when there is none. */
     fun releaseHotspot() {
-        // The reservation's own class does not exist below Android 8, which is also the only
-        // platform where there is never a reservation to release.
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         runCatching { reservation?.close() }
             .onFailure { Diag.warn(AppConstants.TAG, "Could not close the local-only hotspot", it) }
         reservation = null
@@ -364,40 +374,24 @@ object WirelessDebuggingRequest {
      * The reservation has to be held for the hotspot to exist, so it is parked in this object; it also dies with the
      * process, which is a fair fallback.
      */
-    private suspend fun startHotspot(
-        context: Context,
-        log: (String) -> Unit,
-        attempts: Int = HOTSPOT_ATTEMPTS,
-    ): Boolean {
-        // The local-only hotspot arrived with Android 8 (API 26) and the class it is held in
-        // does not exist below it. A Loopback start that reaches this is only ever useful on a
-        // modern platform anyway, so on an older one there is nothing to try, and that is what
-        // is reported rather than a NoClassDefFoundError.
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
-            log("the local-only hotspot needs Android 8")
-            return false
-        }
-        if (reservation != null) return true
-
+    private suspend fun startHotspot(context: Context, log: (String) -> Unit, attempts: Int): Boolean {
         val wifi = context.applicationContext.getSystemService(Context.WIFI_SERVICE) as? WifiManager
-        if (wifi == null) {
-            log("no Wi-Fi service to bring a hotspot up with")
-            return false
+        return when {
+            reservation != null -> true
+            wifi == null -> {
+                log("no Wi-Fi service to bring a hotspot up with")
+                false
+            }
+            else -> requestHotspot(wifi, log, attempts)
         }
+    }
 
+    private suspend fun requestHotspot(wifi: WifiManager, log: (String) -> Unit, attempts: Int): Boolean {
         lastRefusal = null
         lastFailure = HotspotFailure.NONE
-        repeat(attempts) { attempt ->
+        for (attempt in 0 until attempts) {
             val result = attemptHotspot(wifi, attempt, attempts)
-            if (result.reservation != null) {
-                reservation = result.reservation
-                log("local-only hotspot is up")
-                return true
-            }
-            if (!result.retryable) {
-                log("the local-only hotspot was refused; not asking again")
-                return false
-            }
+            if (result.reservation != null || !result.retryable) return settle(result, log)
             if (attempt < attempts - 1) delay(HOTSPOT_RETRY_DELAY_MS)
         }
 
@@ -405,8 +399,19 @@ object WirelessDebuggingRequest {
         return false
     }
 
+    private fun settle(result: HotspotAttempt, log: (String) -> Unit): Boolean {
+        val held = result.reservation
+        if (held == null) {
+            log("the local-only hotspot was refused; not asking again")
+        } else {
+            reservation = held
+            log("local-only hotspot is up")
+        }
+        return held != null
+    }
+
     /** One request, with the refusal reason said in words rather than a number. */
-    @RequiresApi(Build.VERSION_CODES.O)
+    @Suppress("TooGenericExceptionCaught") // Whatever the platform throws at the request ends that attempt.
     private suspend fun attemptHotspot(
         wifi: WifiManager,
         attempt: Int,
@@ -416,6 +421,14 @@ object WirelessDebuggingRequest {
         var answered = false
         var threw = false
         var retryable = true
+
+        fun refused(e: Exception) {
+            threw = true
+            Diag.warn(AppConstants.TAG, "Could not start a local-only hotspot", e)
+            lastRefusal = "${e.javaClass.simpleName}: ${e.message}"
+            lastFailure = HotspotFailure.OTHER
+        }
+
         val started =
             withTimeoutOrNull(HOTSPOT_TIMEOUT_MS) {
                 withContext(Dispatchers.Main) {
@@ -441,18 +454,16 @@ object WirelessDebuggingRequest {
                                 },
                                 Handler(Looper.getMainLooper()),
                             )
-                        } catch (e: Throwable) {
-                            // SecurityException when the Wi-Fi permission is not granted, and
-                            // anything else the platform throws at this: the start carries on
-                            // without the interface. A permission refusal will not change by
-                            // asking again, so it is the one that ends the attempts.
-                            threw = true
-                            retryable = e !is SecurityException
-                            Diag.warn(AppConstants.TAG, "Could not start a local-only hotspot", e)
-                            lastRefusal = "${e.javaClass.simpleName}: ${e.message}"
-                            lastFailure = HotspotFailure.OTHER
-                            if (cont.isActive) cont.resume(null)
+                        } catch (e: SecurityException) {
+                            // The Wi-Fi permission is not granted: the start carries on without the
+                            // interface, and a permission refusal will not change by asking again,
+                            // so it is the one that ends the attempts.
+                            retryable = false
+                            refused(e)
+                        } catch (e: Exception) {
+                            refused(e)
                         }
+                        if (threw && cont.isActive) cont.resume(null)
                     }
                 }
             }
@@ -479,10 +490,10 @@ object WirelessDebuggingRequest {
                 lastFailure = HotspotFailure.OTHER
                 Diag.warn(
                         AppConstants.TAG,
-                        "Local-only hotspot did not answer within ${HOTSPOT_TIMEOUT_MS / 1000}s " +
+                        "Local-only hotspot did not answer within ${HOTSPOT_TIMEOUT_MS.milliseconds.inWholeSeconds}s " +
                             "(attempt ${attempt + 1} of $attempts)",
                     )
-                    .also { lastRefusal = "no answer within ${HOTSPOT_TIMEOUT_MS / 1000}s" }
+                    .also { lastRefusal = "no answer within ${HOTSPOT_TIMEOUT_MS.milliseconds.inWholeSeconds}s" }
             }
         }
         return HotspotAttempt(started, retryable)

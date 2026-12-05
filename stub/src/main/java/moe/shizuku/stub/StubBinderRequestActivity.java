@@ -1,9 +1,12 @@
 package moe.shizuku.stub;
 
+import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Intent;
 import android.os.Bundle;
 import android.util.Log;
+
+import androidx.annotation.Nullable;
 
 /**
  * The same forwarding, for the callers that ask by starting an activity.
@@ -13,15 +16,18 @@ import android.util.Log;
  * That request arrives here, and this passes it on the same way and closes: the answer belongs to
  * the caller, not to a screen.
  */
+@SuppressLint("Registered") // Declared in the manifest generated on device for the stub APK.
 public class StubBinderRequestActivity extends Activity {
 
     @Override
-    protected void onCreate(Bundle savedInstanceState) {
+    protected void onCreate(@Nullable Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
         String target = StubForwarding.target(this);
         if (target != null) {
-            Log.i(StubForwarding.TAG, "Passing " + getIntent().getAction() + " on to " + target);
+            if (Log.isLoggable(StubForwarding.TAG, Log.INFO)) {
+                Log.i(StubForwarding.TAG, "Passing " + getIntent().getAction() + " on to " + target);
+            }
             try {
                 startActivity(
                         StubForwarding.forwarded(getIntent(), target)

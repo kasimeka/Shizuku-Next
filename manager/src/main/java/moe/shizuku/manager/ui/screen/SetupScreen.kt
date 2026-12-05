@@ -1,6 +1,5 @@
 package moe.shizuku.manager.ui.screen
 
-import android.Manifest.permission.POST_NOTIFICATIONS
 import android.content.Context
 import android.os.Build
 import androidx.activity.compose.BackHandler
@@ -75,9 +74,7 @@ import moe.shizuku.manager.utils.SettingsPage
  * afterwards, where it was before.
  *
  * One decision per page, and each page written to be understood on its own - the notification permission is asked here
- * with the sentence that says what it is for, which is the whole reason this screen exists. It used to be asked from
- * `MainActivity.onCreate`, before anything had been drawn, and the first thing the app then showed was a battery
- * warning in error colours.
+ * with the sentence that says what it is for, which is the whole reason this screen exists.
  */
 @Composable
 fun SetupScreen(onFinish: () -> Unit) {
@@ -88,7 +85,7 @@ fun SetupScreen(onFinish: () -> Unit) {
 
     val wireless = remember { ShizukuSettings.getStartMethod() == ShizukuSettings.StartMethod.WIRELESS }
 
-    var notifications by remember { mutableStateOf(context.hasPermission(POST_NOTIFICATIONS)) }
+    var notifications by remember { mutableStateOf(context.notificationsAllowed()) }
     var battery by remember {
         mutableStateOf(SettingsHelper.isIgnoringBatteryOptimizations(context))
     }
@@ -97,7 +94,7 @@ fun SetupScreen(onFinish: () -> Unit) {
     }
 
     fun refresh() {
-        notifications = context.hasPermission(POST_NOTIFICATIONS)
+        notifications = context.notificationsAllowed()
         battery = SettingsHelper.isIgnoringBatteryOptimizations(context)
         nearby = localNetworkPermission()?.let { context.hasPermission(it) } ?: true
     }
@@ -172,9 +169,9 @@ fun SetupScreen(onFinish: () -> Unit) {
                             notifications = notifications,
                             battery = battery,
                             nearby = nearby,
-                            notificationsStuck = POST_NOTIFICATIONS in stuck,
+                            notificationsStuck = NOTIFICATIONS_PERMISSION in stuck,
                             nearbyStuck = localNetworkPermission() in stuck,
-                            onNotifications = { ask(POST_NOTIFICATIONS) },
+                            onNotifications = { ask(NOTIFICATIONS_PERMISSION) },
                             onBattery = {
                                 SettingsHelper.requestIgnoreBatteryOptimizationsPrivileged(context) {
                                     battery = SettingsHelper.isIgnoringBatteryOptimizations(context)
@@ -187,45 +184,47 @@ fun SetupScreen(onFinish: () -> Unit) {
                 }
             }
 
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.Center,
-            ) {
-                repeat(PAGES) { index ->
-                    val selected = index == pager.currentPage
-                    Box(
-                        modifier =
-                            Modifier.padding(horizontal = 4.dp)
-                                .height(8.dp)
-                                .width(if (selected) 24.dp else 8.dp)
-                                .clip(CircleShape)
-                                .background(
-                                    if (selected) MaterialTheme.colorScheme.primary
-                                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
-                                )
-                    )
-                }
-            }
+            PageDots(pager.currentPage)
 
-            PillButton(
-                onClick = {
-                    if (pager.currentPage < PAGES - 1) {
-                        scope.launch { pager.animateScrollToPage(pager.currentPage + 1) }
-                    } else {
-                        onFinish()
-                    }
-                },
-                modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 16.dp),
-            ) {
-                Text(
-                    text =
-                        if (pager.currentPage < PAGES - 1) {
-                            stringResource(R.string.setup_action_continue)
-                        } else {
-                            stringResource(R.string.setup_action_done)
-                        }
-                )
-            }
+            NextButton(
+                last = pager.currentPage >= PAGES - 1,
+                onNext = { scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } },
+                onFinish = onFinish,
+            )
+        }
+    }
+}
+
+@Composable
+private fun NextButton(last: Boolean, onNext: () -> Unit, onFinish: () -> Unit) {
+    PillButton(
+        onClick = if (last) onFinish else onNext,
+        modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 16.dp),
+    ) {
+        Text(text = stringResource(if (last) R.string.done else R.string.continue_label))
+    }
+}
+
+/** Where the pager is, as a row of dots with the current one drawn long. */
+@Composable
+private fun PageDots(current: Int) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.Center,
+    ) {
+        repeat(PAGES) { index ->
+            val selected = index == current
+            Box(
+                modifier =
+                    Modifier.padding(horizontal = 4.dp)
+                        .height(8.dp)
+                        .width(if (selected) 24.dp else 8.dp)
+                        .clip(CircleShape)
+                        .background(
+                            if (selected) MaterialTheme.colorScheme.primary
+                            else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
+                        )
+            )
         }
     }
 }
@@ -289,19 +288,16 @@ private fun PermissionsPage(
             headline = stringResource(R.string.permissions_notifications),
             reason = stringResource(R.string.permissions_notifications_summary),
             granted = notifications,
-            actionLabel =
-                stringResource(
-                    if (notificationsStuck) R.string.permissions_action_settings else R.string.permissions_action_allow
-                ),
+            actionLabel = stringResource(if (notificationsStuck) R.string.settings else R.string.allow),
             onAction = onNotifications,
         )
 
         PermissionRow(
             icon = Icons.Rounded.BatterySaver,
-            headline = stringResource(R.string.tools_battery),
+            headline = stringResource(R.string.battery_optimization),
             reason = stringResource(R.string.permissions_battery_summary),
             granted = battery,
-            actionLabel = stringResource(R.string.permissions_action_allow),
+            actionLabel = stringResource(R.string.allow),
             onAction = onBattery,
         )
 
@@ -313,10 +309,7 @@ private fun PermissionsPage(
                 headline = stringResource(R.string.permissions_nearby),
                 reason = stringResource(R.string.permissions_nearby_summary),
                 granted = nearby,
-                actionLabel =
-                    stringResource(
-                        if (nearbyStuck) R.string.permissions_action_settings else R.string.permissions_action_allow
-                    ),
+                actionLabel = stringResource(if (nearbyStuck) R.string.settings else R.string.allow),
                 onAction = onNearby,
             )
         }
@@ -339,11 +332,7 @@ private fun PermissionsPage(
                         }
                     ),
                 granted = accessibilityOn,
-                actionLabel =
-                    stringResource(
-                        if (visitedAccessibility) R.string.permissions_action_settings
-                        else R.string.permissions_action_allow
-                    ),
+                actionLabel = stringResource(if (visitedAccessibility) R.string.settings else R.string.allow),
                 onAction = {
                     if (visitedAccessibility) {
                         SettingsPage.ApplicationDetails.launch(context)
@@ -362,15 +351,7 @@ private fun PermissionsPage(
  * installed by adb or a browser has the accessibility switch blocked until the user allows it by hand.
  */
 private fun Context.isSideloaded(): Boolean {
-    val installer =
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            runCatching {
-                    packageManager.getInstallSourceInfo(packageName).installingPackageName
-                }
-                .getOrNull()
-        } else {
-            @Suppress("DEPRECATION") packageManager.getInstallerPackageName(packageName)
-        }
+    val installer = runCatching { packageManager.getInstallSourceInfo(packageName).installingPackageName }.getOrNull()
     return installer != "com.android.vending"
 }
 

@@ -1,16 +1,19 @@
 package moe.shizuku.manager.utils
 
 import android.content.pm.PackageManager
-import android.os.Build
 import com.android.apksig.ApkSigner
+import com.android.apksig.KeyConfig
 import java.io.File
 import java.io.IOException
 import java.math.BigInteger
-import java.security.*
+import java.security.KeyPairGenerator
+import java.security.KeyStore
 import java.security.KeyStore.PrivateKeyEntry
+import java.security.PrivateKey
+import java.security.SecureRandom
 import java.security.cert.CertificateFactory
 import java.security.cert.X509Certificate
-import java.util.*
+import java.util.Date
 import moe.shizuku.manager.ShizukuApplication
 
 private val appContext = ShizukuApplication.appContext
@@ -29,7 +32,7 @@ object ApkSigner {
                 listOf(
                     ApkSigner.SignerConfig.Builder(
                             "ShizukuSigner",
-                            key.privateKey,
+                            KeyConfig.Jca(key.privateKey),
                             listOf(cert),
                         )
                         .build()
@@ -44,15 +47,16 @@ object ApkSigner {
             .sign()
     }
 
-    fun getSigningKey(createIfNeeded: Boolean = false): PrivateKeyEntry =
+    fun getSigningKey(createIfNeeded: Boolean): PrivateKeyEntry =
         if (keystoreFile.exists()) {
             loadKey()
-        } else
+        } else {
             try {
                 getSelfSigningKey()
             } catch (e: IOException) {
-                if (createIfNeeded) createSigningKey() else throw IllegalStateException("Signing key does not exist")
+                if (createIfNeeded) createSigningKey() else throw IllegalStateException("Signing key does not exist", e)
             }
+        }
 
     private fun getSelfSigningKey(): PrivateKeyEntry {
         appContext.assets.open(KEYSTORE_NAME).use { input ->
@@ -62,9 +66,7 @@ object ApkSigner {
         }
 
         val key = loadKey()
-        if (!key.matchesAppCert()) {
-            throw IllegalStateException("Signing key does not match app certificate")
-        }
+        check(key.matchesAppCert()) { "Signing key does not match app certificate" }
         return key
     }
 
@@ -133,25 +135,10 @@ object ApkSigner {
         val certificate: X509Certificate,
     )
 
-    @Suppress("DEPRECATION")
     private fun getAppCertificate(): X509Certificate {
-        // `signingInfo` and GET_SIGNING_CERTIFICATES both arrived with Android 9 (API 28);
-        // reading the field on an older platform is a NoSuchFieldError, not a null. The
-        // deprecated `signatures` is the same certificate the newer field reports - this app
-        // has never been through a signing-key rotation - so it is the correct fallback.
-        val legacy = Build.VERSION.SDK_INT < Build.VERSION_CODES.P
         val info =
-            appContext.packageManager.getPackageInfo(
-                appContext.packageName,
-                if (legacy) PackageManager.GET_SIGNATURES else PackageManager.GET_SIGNING_CERTIFICATES,
-            )
-
-        val signers =
-            if (legacy) {
-                info.signatures ?: emptyArray()
-            } else {
-                info.signingInfo?.apkContentsSigners ?: emptyArray()
-            }
+            appContext.packageManager.getPackageInfo(appContext.packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+        val signers = info.signingInfo?.apkContentsSigners ?: emptyArray()
         require(signers.isNotEmpty()) { "No signing certificates found" }
 
         val certBytes = signers[0].toByteArray()

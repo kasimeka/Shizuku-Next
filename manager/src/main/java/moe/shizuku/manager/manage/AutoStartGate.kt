@@ -1,7 +1,5 @@
 package moe.shizuku.manager.manage
 
-import android.content.Context
-
 /**
  * The whole autostart list as one switch: on means its apps are denied the op, off means every one of them is allowed
  * again and the list is kept for when it goes back on.
@@ -26,17 +24,17 @@ object AutoStartGate {
      *
      * Called off the main thread: every app on the list is one shell call.
      */
-    fun setOn(context: Context, on: Boolean): Boolean {
+    fun setOn(on: Boolean): Boolean {
         if (on) {
             BlockedGates.kept(KEY).forEach { app ->
-                PackageTools.setOpBlocked(context, app, OP, true)
+                AppOps.setOpBlocked(app, OP, true)
             }
             BlockedGates.setEnabled(KEY, true)
             return true
         }
 
-        val denied = PackageTools.readOpDeniedInstalled(OP)
-        val stayed = denied.filterNot { app -> PackageTools.setOpBlocked(context, app, OP, false) }
+        val denied = AppOps.readOpDeniedInstalled(OP)
+        val stayed = denied.filterNot { app -> AppOps.setOpBlocked(app, OP, false) }
         return if (stayed.isEmpty()) {
             BlockedGates.setKept(KEY, denied)
             BlockedGates.setEnabled(KEY, false)

@@ -2,6 +2,7 @@ package moe.shizuku.manager.manage
 
 import android.content.Context
 import java.io.File
+import java.io.IOException
 import java.io.Writer
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -46,6 +47,7 @@ object Logcat {
     /** What a capture will not grow past, whichever comes first. */
     private const val MAX_MILLIS = 60 * 60 * 1000L
     private const val MAX_BYTES = 24L * 1024 * 1024
+    private const val BYTES_PER_KB = 1024
 
     /** Under the app's own directory on shared storage, where a file manager can reach it. */
     private const val DIRECTORY = "logcat"
@@ -104,7 +106,6 @@ object Logcat {
     /** A capture that is on disk, running or finished. */
     data class Session(
         val file: File,
-        val scope: String,
         val packageName: String,
         val startedAt: Long,
         val bytes: Long,
@@ -118,7 +119,6 @@ object Logcat {
         val running: Boolean = false,
         val scopeLabel: String = "",
         val lines: List<Line> = emptyList(),
-        val crashes: Int = 0,
         val bytes: Long = 0L,
         val file: File? = null,
         /** Set when a capture stopped for a reason nobody asked for. */
@@ -143,7 +143,6 @@ object Logcat {
     private val ring = ArrayDeque<Line>()
     private var startedAt = 0L
     private var written = 0L
-    private var crashes = 0
     private var lastPublish = 0L
     private var outFile: File? = null
 
@@ -160,11 +159,9 @@ object Logcat {
      */
     fun start(context: Context, scope: Scope): Boolean {
         if (job != null) return false
-
-        val app = context.applicationContext
         val process = newShellProcess(command(scope)) ?: return false
 
-        val dir = File(app.getExternalFilesDir(null) ?: app.filesDir, DIRECTORY)
+        val dir = directory(context)
         runCatching { dir.mkdirs() }
         val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
         val file = File(dir, "$stamp-${scope.label}.log")
@@ -179,7 +176,6 @@ object Logcat {
         this.outFile = file
         startedAt = started
         written = 0
-        crashes = 0
         lastPublish = 0
         ring.clear()
         _state.value = State(running = true, scopeLabel = scope.label, file = file)
@@ -202,7 +198,7 @@ object Logcat {
                 }
                 // The stream ended on its own, which happens when the shell goes away under it.
                 if (job != null) stop(StopReason.ENDED)
-            } catch (tr: Throwable) {
+            } catch (tr: IOException) {
                 Diag.warn(TAG, "the capture stopped reading", tr)
                 if (job != null) stop(StopReason.ENDED)
             } finally {
@@ -229,7 +225,7 @@ object Logcat {
             )
         Diag.info(
             TAG,
-            "stopped the capture after ${written / 1024} kB" + (reason?.let { " ($it)" } ?: ""),
+            "stopped the capture after ${written / BYTES_PER_KB} kB" + (reason?.let { " ($it)" } ?: ""),
         )
 
         // Nothing else uses the job; it ends when the process dies, which is what destroying it
@@ -253,6 +249,11 @@ object Logcat {
      * than one that shows them unparsed. The tag is taken up to the first ": " because that is what separates it from
      * the message, and tags are padded with spaces rather than truncated.
      */
+    private const val PID_GROUP = 3
+    private const val LEVEL_GROUP = 5
+    private const val TAG_GROUP = 6
+    private const val MESSAGE_GROUP = 7
+
     private val LINE =
         Regex(
             "^(\\d{2}-\\d{2})\\s+(\\d{2}:\\d{2}:\\d{2}\\.\\d{3})\\s+(\\d+)\\s+(\\d+)\\s+" +
@@ -261,17 +262,18 @@ object Logcat {
 
     fun parse(raw: String, at: Long): Line {
         val match = LINE.matchEntire(raw) ?: return Line(at, 'I', 0, "", raw, crash = isCrash(raw), raw = raw)
+        val message = match.groupValues[MESSAGE_GROUP]
 
         return Line(
             at = at,
-            level = match.groupValues[5].firstOrNull() ?: 'I',
-            pid = match.groupValues[3].toIntOrNull() ?: 0,
+            level = match.groupValues[LEVEL_GROUP].firstOrNull() ?: 'I',
+            pid = match.groupValues[PID_GROUP].toIntOrNull() ?: 0,
             // Trimmed because logcat pads a tag out to a fixed width before the colon, so
             // "Tag" arrives as "Tag     " - and a tag with trailing spaces is a tag that will
             // not match the filter somebody typed.
-            tag = match.groupValues[6].trim(),
-            message = match.groupValues[7],
-            crash = isCrash(match.groupValues[7]),
+            tag = match.groupValues[TAG_GROUP].trim(),
+            message = message,
+            crash = isCrash(message),
             raw = raw,
         )
     }
@@ -344,7 +346,6 @@ object Logcat {
     private fun append(line: Line, writer: Writer?) {
         ring.addLast(line)
         while (ring.size > MAX_LINES) ring.removeFirst()
-        if (line.crash) crashes++
 
         // The file gets the line as logcat wrote it, not as this app parsed it: whoever reads it
         // afterwards may have a better parser, and its own stamp carries the date, which the one
@@ -365,14 +366,13 @@ object Logcat {
         _state.value =
             _state.value.copy(
                 lines = ring.toList(),
-                crashes = crashes,
                 bytes = written,
             )
     }
 
     // ---- what is on disk ---------------------------------------------------------
 
-    fun directory(context: Context): File {
+    private fun directory(context: Context): File {
         val app = context.applicationContext
         return File(app.getExternalFilesDir(null) ?: app.filesDir, DIRECTORY)
     }
@@ -387,13 +387,11 @@ object Logcat {
             .sortedByDescending { it.name }
             .map { file ->
                 val head = runCatching { file.bufferedReader().use { it.readLine() } }.getOrNull()
-                val scope = head?.substringAfter("scope=", "")?.substringBefore(' ') ?: ""
                 val packageName = head?.substringAfter("package=", "")?.substringBefore(' ') ?: ""
                 val started =
                     head?.substringAfter("started=", "")?.substringBefore(' ')?.toLongOrNull() ?: file.lastModified()
                 Session(
                     file = file,
-                    scope = scope.ifEmpty { "device" },
                     packageName = packageName,
                     startedAt = started,
                     bytes = file.length(),

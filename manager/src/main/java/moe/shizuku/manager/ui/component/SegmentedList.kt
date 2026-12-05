@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
@@ -105,6 +106,8 @@ fun SegmentedCard(
 class SegmentedColumnScope {
     private var count = 0
 
+    // Named after LazyListScope.item, the list DSL this mirrors at every call site.
+    @Suppress("ComposableNaming")
     @Composable
     fun item(content: @Composable () -> Unit) {
         if (count > 0) {
@@ -156,7 +159,7 @@ fun SegmentedListItem(
     val rowClick = onClick ?: toggle
     val stateText =
         if (switchState != null) {
-            stringResource(if (switchState) R.string.state_on else R.string.state_off)
+            stringResource(if (switchState) R.string.on else R.string.off)
         } else null
 
     // On a TV a row's focused fill spans the whole width, which says where the focus is without
@@ -169,10 +172,7 @@ fun SegmentedListItem(
     val focusShape = dimmed.televisionFocusShape(null)
     val clickable =
         when {
-            rowClick != null && stateText != null ->
-                focusShape.clickable(enabled = enabled, onClick = rowClick).semantics { stateDescription = stateText }
-
-            rowClick != null -> focusShape.clickable(enabled = enabled, onClick = rowClick)
+            rowClick != null -> focusShape.clickable(enabled = enabled, onClick = rowClick).withState(stateText)
             focusableOnTelevision -> focusShape.televisionFocusableRow()
             else -> dimmed
         }
@@ -190,24 +190,35 @@ fun SegmentedListItem(
             }
         } else trailingContent
 
-    if (!centerSlots) {
+    if (centerSlots) {
+        CenteredSlotsRow(clickable, headlineContent, supportingContent, leadingContent, resolvedTrailing)
+    } else {
         ListItem(
             modifier = clickable,
             headlineContent = headlineContent,
             supportingContent = supportingContent,
             leadingContent = leadingContent,
             trailingContent = resolvedTrailing,
-            colors =
-                androidx.compose.material3.ListItemDefaults.colors(
-                    containerColor = androidx.compose.ui.graphics.Color.Transparent
-                ),
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         )
-        return
     }
+}
 
+private fun Modifier.withState(stateText: String?): Modifier =
+    if (stateText == null) this else semantics { stateDescription = stateText }
+
+/** The row with every slot centred, providing the typography [ListItem] would otherwise have supplied. */
+@Composable
+private fun CenteredSlotsRow(
+    modifier: Modifier,
+    headlineContent: @Composable () -> Unit,
+    supportingContent: (@Composable () -> Unit)?,
+    leadingContent: (@Composable () -> Unit)?,
+    trailingContent: (@Composable () -> Unit)?,
+) {
     Row(
         modifier =
-            clickable.fillMaxWidth().defaultMinSize(minHeight = 56.dp).padding(horizontal = 16.dp, vertical = 12.dp),
+            modifier.fillMaxWidth().defaultMinSize(minHeight = 56.dp).padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (leadingContent != null) {
@@ -231,9 +242,9 @@ fun SegmentedListItem(
                 }
             }
         }
-        if (resolvedTrailing != null) {
+        if (trailingContent != null) {
             Spacer(modifier = Modifier.width(16.dp))
-            resolvedTrailing()
+            trailingContent()
         }
     }
 }

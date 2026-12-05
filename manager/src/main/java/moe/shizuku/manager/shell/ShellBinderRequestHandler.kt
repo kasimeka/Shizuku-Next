@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.IBinder
 import android.os.Parcel
+import android.os.RemoteException
 import moe.shizuku.manager.utils.Logger.LOGGER
 import rikka.shizuku.Shizuku
 
@@ -26,8 +27,8 @@ object ShellBinderRequestHandler {
             data.writeString(context.applicationInfo.sourceDir)
             binder.transact(1, data, null, IBinder.FLAG_ONEWAY)
             true
-        } catch (e: Throwable) {
-            e.printStackTrace()
+        } catch (e: RemoteException) {
+            LOGGER.w(e, "Failed to send the binder")
             false
         } finally {
             data.recycle()

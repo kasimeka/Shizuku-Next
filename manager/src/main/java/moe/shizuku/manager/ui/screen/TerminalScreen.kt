@@ -109,7 +109,7 @@ fun TerminalScreen(onBack: () -> Unit) {
                             SegmentedListItem(
                                 headlineContent = { Text(stringResource(R.string.settings_help)) },
                                 onClick = {
-                                    CustomTabsHelper.launchUrlOrCopy(context, Helps.KISH.get())
+                                    Helps.KISH.get()?.let { CustomTabsHelper.launchUrlOrCopy(context, it) }
                                 },
                             )
                         }

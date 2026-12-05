@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import androidx.core.app.NotificationCompat
+import kotlin.time.Duration.Companion.milliseconds
 import moe.shizuku.manager.MainActivity
 import moe.shizuku.manager.R
 import moe.shizuku.manager.ShizukuSettings
@@ -45,7 +46,7 @@ class WatchdogAlarmReceiver : BroadcastReceiver() {
         val now = System.currentTimeMillis()
         synchronized(FIRED_LOCK) {
             if (now - lastFiredAt < DEBOUNCE_MS) {
-                Diag.debug(TAG, "Re-arm fired again within ${DEBOUNCE_MS / 1000}s, ignored")
+                Diag.debug(TAG, "Re-arm fired again within ${DEBOUNCE_MS.milliseconds.inWholeSeconds}s, ignored")
                 return
             }
             lastFiredAt = now
@@ -139,7 +140,7 @@ class WatchdogAlarmReceiver : BroadcastReceiver() {
 
         @Volatile private var lastFiredAt = 0L
 
-        private fun pendingIntent(context: Context): PendingIntent =
+        internal fun pendingIntent(context: Context): PendingIntent =
             PendingIntent.getBroadcast(
                 context,
                 REQUEST_CODE,
@@ -173,10 +174,13 @@ class WatchdogAlarmReceiver : BroadcastReceiver() {
                 } else {
                     manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, pending)
                 }
-                Diag.debug(TAG, "Watchdog backstop armed for ${INTERVAL_MS / 60_000} minutes' time")
-            } catch (e: Exception) {
+                Diag.debug(TAG, "Watchdog backstop armed for ${INTERVAL_MS.milliseconds.inWholeMinutes} minutes' time")
+            } catch (e: SecurityException) {
                 // A backstop that cannot be armed is worth a line and not a crash: everything it
                 // covers is already covered by the watchdog whenever the watchdog is alive.
+                Diag.warn(TAG, "Could not arm the watchdog backstop", e)
+            } catch (e: IllegalStateException) {
+                // Thrown when the app holds too many alarms.
                 Diag.warn(TAG, "Could not arm the watchdog backstop", e)
             }
         }
@@ -184,12 +188,8 @@ class WatchdogAlarmReceiver : BroadcastReceiver() {
         /** Called when the watchdog is switched off, so a backstop cannot switch it back on. */
         @JvmStatic
         fun cancel(context: Context) {
-            try {
-                val manager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
-                manager.cancel(pendingIntent(context))
-            } catch (e: Exception) {
-                Diag.warn(TAG, "Could not cancel the watchdog backstop", e)
-            }
+            val manager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+            manager.cancel(pendingIntent(context))
         }
     }
 }

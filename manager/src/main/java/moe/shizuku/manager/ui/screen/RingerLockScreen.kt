@@ -45,7 +45,7 @@ fun RingerLockScreen(bottomPadding: Dp, onBack: () -> Unit) {
 
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
-            title = { Text(stringResource(R.string.tab_sound_lock)) },
+            title = { Text(stringResource(R.string.sound_lock)) },
             windowInsets = watchTopAppBarInsets(),
             navigationIcon = {
                 IconButton(onClick = onBack) {

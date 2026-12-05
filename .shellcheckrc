@@ -1,0 +1,2 @@
+# shellharden owns quoting style and writes "$x"; the brace-every-variable check fights it.
+disable=SC2250

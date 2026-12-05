@@ -14,15 +14,53 @@ subprojects { subproject ->
             buildToolsVersion = "36.0.0"
             ndkVersion = "29.0.14206865"
             defaultConfig {
-                minSdk = 24
+                minSdk = 30
                 targetSdk = 36
             }
             compileOptions {
                 sourceCompatibility = JavaVersion.VERSION_21
                 targetCompatibility = JavaVersion.VERSION_21
             }
+            lint {
+                warningsAsErrors = true
+                abortOnError = true
+                checkAllWarnings = true
+                checkReleaseBuilds = true
+                explainIssues = true
+                // Versions are pinned to the dev shell's toolchain (flake.lock), not to the newest release.
+                disable += ["AndroidGradlePluginVersion", "GradleDependency", "NewerVersionAvailable"]
+            }
         }
     }
+    tasks.withType(org.jetbrains.kotlin.gradle.tasks.KotlinCompilationTask).configureEach {
+        compilerOptions.allWarningsAsErrors = true
+        compilerOptions.progressiveMode = true
+    }
+    tasks.withType(JavaCompile).configureEach {
+        options.compilerArgs += ["-Xlint:all", "-Werror"]
+    }
+}
+
+// detekt (the dev shell's, configured by detekt.yml) over every Kotlin source and build script; any finding fails
+// `check`. The vendored kirizuku-api has its own.
+def detektSources = subprojects
+    .collect { "${it.projectDir}/src" }
+    .findAll { new File(it).exists() }
+def detekt = tasks.register("detekt", Exec) {
+    group = "verification"
+    def report = layout.buildDirectory.file("reports/detekt.txt")
+    inputs.files(detektSources.collect { fileTree(it) { include "**/*.kt", "**/*.kts" } }, file("detekt.yml"))
+    outputs.file(report)
+    workingDir = rootDir
+    commandLine("detekt", "--all-rules", "--build-upon-default-config", "--config", "detekt.yml",
+        "--input", detektSources.join(","), "--report", "txt:${report.get().asFile}")
+}
+
+tasks.register("check") {
+    group = "verification"
+    description = "Every module's lint and unit tests, and detekt"
+    dependsOn(detekt)
+    dependsOn(subprojects.collect { "${it.path}:check" })
 }
 
 def gitCommitCount = Integer.parseInt("git rev-list --count HEAD".execute([], project.rootDir).text.trim())

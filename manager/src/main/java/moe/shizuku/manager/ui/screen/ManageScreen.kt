@@ -1,11 +1,10 @@
 package moe.shizuku.manager.ui.screen
 
-import android.content.pm.ApplicationInfo
+import android.content.Context
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.util.Log
 import androidx.activity.compose.BackHandler
-import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -63,16 +62,18 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.shizuku.manager.AppConstants
+import moe.shizuku.manager.BuildConfig
 import moe.shizuku.manager.R
 import moe.shizuku.manager.manage.APP_OPS
 import moe.shizuku.manager.manage.AppOpChoice
+import moe.shizuku.manager.manage.AppOps
 import moe.shizuku.manager.manage.InstalledPackages
 import moe.shizuku.manager.manage.OpMode
-import moe.shizuku.manager.manage.PackageTools
 import moe.shizuku.manager.manage.PinnedApps
 import moe.shizuku.manager.ui.component.AppAlertDialog
 import moe.shizuku.manager.ui.component.AppFilterChip
@@ -94,39 +95,6 @@ import moe.shizuku.manager.ui.component.packageLine
 import moe.shizuku.manager.ui.component.rowKey
 import moe.shizuku.manager.ui.component.televisionTextInput
 import moe.shizuku.manager.ui.theme.LocalWatch
-
-/** Which slice of the installed apps to list. */
-enum class ManageFilter {
-    ALL,
-
-    /** Apps the user brought, which are the safe ones to change. */
-    USER,
-
-    /** Apps that came with the system image, where changing anything is riskier. */
-    SYSTEM,
-
-    /**
-     * Apps that are installed but not running: disabled with the package manager, or suspended. Both mean the same
-     * thing to whoever is looking for them here.
-     */
-    DISABLED,
-
-    /**
-     * Apps with no launcher entry, so they never appear in the app drawer services, system pieces and background
-     * components. The same meaning the Apps tab gives it.
-     */
-    HIDDEN,
-}
-
-@StringRes
-private fun ManageFilter.labelRes(): Int =
-    when (this) {
-        ManageFilter.ALL -> R.string.manage_filter_all
-        ManageFilter.USER -> R.string.manage_filter_user
-        ManageFilter.SYSTEM -> R.string.manage_filter_system
-        ManageFilter.DISABLED -> R.string.manage_filter_disabled
-        ManageFilter.HIDDEN -> R.string.manage_filter_hidden
-    }
 
 /** The next filter on a watch, where one chip takes the place of five. */
 private fun ManageFilter.next(): ManageFilter =
@@ -169,67 +137,48 @@ private sealed interface BulkState {
     data class Finished(val report: BulkReport) : BulkState
 }
 
-/**
- * The Manage tab: every installed app, and behind each one the things that are normally only reachable from a computer
- * system permissions, app ops, run state and battery policy.
- *
- * Unlike the Apps tab this list is read straight from the local package manager, so it works with Shizuku stopped; only
- * the rows that change something need the server, and they say so instead of failing.
- */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
-@Composable
-fun ManageScreen(
-    bottomPadding: Dp,
-    onBack: (() -> Unit)? = null,
-) {
-    val context = LocalContext.current
-    val pm = context.packageManager
-
-    var apps by remember { mutableStateOf<List<PackageInfo>>(emptyList()) }
-    var loading by remember { mutableStateOf(true) }
+/** What the Manage screen holds. Coroutines run in the screen's [scope]. */
+private class ManageState(private val context: Context, private val scope: CoroutineScope) {
+    var apps by mutableStateOf<List<PackageInfo>>(emptyList())
+    var loading by mutableStateOf(true)
     // Pull-to-refresh. While this is set the list is being read again behind the rows
     // already on screen, so the gesture's own indicator stands in for the page spinner
     // and the list never blinks back to blank.
-    var refreshing by remember { mutableStateOf(false) }
-    var refreshKey by remember { mutableIntStateOf(0) }
-    var query by remember { mutableStateOf("") }
-    var searchOpen by remember { mutableStateOf(false) }
-    // The order this list was last left in. Defaults to A-Z.
-    val sort = rememberAppSort("APP_OPS")
-    var sortMenu by remember { mutableStateOf(false) }
-    var filter by remember { mutableStateOf(ManageFilter.ALL) }
-    // The open app is remembered across rotation, like the tab itself: coming back should
-    // not drop you out of the app you were reading.
-    var openPackage by rememberSaveable { mutableStateOf<String?>(null) }
+    var refreshing by mutableStateOf(false)
+    var refreshKey by mutableIntStateOf(0)
+    var query by mutableStateOf("")
+    var searchOpen by mutableStateOf(false)
+    var sortMenu by mutableStateOf(false)
+    var filter by mutableStateOf(ManageFilter.ALL)
     // Bumped whenever something changed, to re-read the list (a removed app belongs under
     // a different filter afterwards).
-    var version by remember { mutableIntStateOf(0) }
+    var version by mutableIntStateOf(0)
     // Selecting apps is its own mode: while it is open the rows pick apps instead of
     // opening them, and the batch editor applies one app op to the whole set.
-    var selecting by remember { mutableStateOf(false) }
-    var selected by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var pinned by remember { mutableStateOf(PinnedApps.all()) }
-    var bulkPicker by remember { mutableStateOf(false) }
-    var bulkState by remember { mutableStateOf<BulkState?>(null) }
-    val scope = rememberCoroutineScope()
+    var selecting by mutableStateOf(false)
+    var selected by mutableStateOf<Set<String>>(emptySet())
+    var pinned by mutableStateOf(PinnedApps.all())
+    var bulkPicker by mutableStateOf(false)
+    var bulkState by mutableStateOf<BulkState?>(null)
 
     // Which version the list has been read for, so that opening this screen twice cannot read
     // it twice: the second read would put the cost back on a screen that already has an
     // answer.
-    var loadedFor by remember { mutableIntStateOf(-1) }
+    private var loadedFor by mutableIntStateOf(-1)
 
-    // Reading every installed package, and then asking about each one, is the most expensive
-    // thing this app does, which is why it happens on open rather than for a page nobody asked
-    // for: this screen is a tile on the Labs tab, so it exists only once somebody opened it,
-    // and the placeholder rows stand in while it reads.
-    LaunchedEffect(version, refreshKey) {
+    // Worked out off the main thread, and once per loaded list: it is a package manager
+    // question per app, and the chip needs its size before anyone picks it.
+    var launcherless by mutableStateOf(emptySet<String>())
+    private var derivedFor by mutableIntStateOf(-1)
+
+    suspend fun load() {
         // A pull starts from a list that is already on screen, so it is the one case that
         // skips the guard: reading again is the whole point of the gesture. Every other
         // trigger still waits until its version is the one that was read.
-        if (!refreshing && loadedFor == version) return@LaunchedEffect
+        if (!refreshing && loadedFor == version) return
 
         loading = true
-        Log.d(AppConstants.TAG, "Manage: reading the installed packages")
+        if (BuildConfig.DEBUG) Log.d(AppConstants.TAG, "Manage: reading the installed packages")
         apps =
             withContext(Dispatchers.IO) {
                 @Suppress("DEPRECATION") InstalledPackages.all(context, PackageManager.MATCH_UNINSTALLED_PACKAGES)
@@ -239,114 +188,52 @@ fun ManageScreen(
         refreshing = false
     }
 
-    // An app that is no longer installed keeps its row but has no application record, so it
-    // belongs to neither half it stays reachable through All, where its row says so.
-    val systemPackages =
-        remember(apps) {
-            apps
-                .filter { (it.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_SYSTEM != 0 }
-                .map { it.packageName }
-                .toSet()
-        }
-    val userPackages =
-        remember(apps, systemPackages) {
-            apps
-                .filter { it.applicationInfo != null && it.packageName !in systemPackages }
-                .map { it.packageName }
-                .toSet()
-        }
-    val disabledPackages =
-        remember(apps) {
-            apps
-                .filter {
-                    val ai = it.applicationInfo ?: return@filter false
-                    !ai.enabled || (ai.flags and ApplicationInfo.FLAG_SUSPENDED) != 0
-                }
-                .map { it.packageName }
-                .toSet()
-        }
-    val removedPackages =
-        remember(apps) {
-            apps.filter { it.applicationInfo == null }.map { it.packageName }.toSet()
-        }
-
-    // Worked out off the main thread, and once per loaded list: it is a package manager
-    // question per app, and the chip needs its size before anyone picks it.
-    var launcherless by remember { mutableStateOf(emptySet<String>()) }
-    var derivedFor by remember { mutableIntStateOf(-1) }
-    LaunchedEffect(apps, version) {
-        if (apps.isEmpty()) {
+    suspend fun loadLauncherless() {
+        val current = apps
+        if (current.isEmpty()) {
             launcherless = emptySet()
-            return@LaunchedEffect
+            return
         }
-        if (derivedFor == version) return@LaunchedEffect
-        launcherless =
-            withContext(Dispatchers.IO) {
-                InstalledPackages.launcherless(context, apps)
-            }
+        if (derivedFor == version) return
+        launcherless = withContext(Dispatchers.IO) { InstalledPackages.launcherless(context, current) }
         derivedFor = version
     }
 
-    val shown =
-        remember(
-            apps,
-            query,
-            sort.order,
-            filter,
-            systemPackages,
-            userPackages,
-            disabledPackages,
-            launcherless,
-            pinned,
-        ) {
-            val byFilter =
-                when (filter) {
-                    ManageFilter.ALL -> apps
-                    ManageFilter.USER -> apps.filter { it.packageName in userPackages }
-                    ManageFilter.SYSTEM -> apps.filter { it.packageName in systemPackages }
-                    ManageFilter.DISABLED -> apps.filter { it.packageName in disabledPackages }
-                    ManageFilter.HIDDEN -> apps.filter { it.packageName in launcherless }
-                }
-            val trimmed = query.trim()
-            val filtered =
-                if (trimmed.isBlank()) {
-                    byFilter
-                } else {
-                    byFilter.filter {
-                        appLabel(pm, it).contains(trimmed, ignoreCase = true) ||
-                            it.packageName.contains(trimmed, ignoreCase = true)
-                    }
-                }
-            // The chosen order first, then pinned apps on top of it with a stable sort, so the
-            // order inside each group is still the one that was asked for.
-            filtered.sortedForDisplay(sort.order) { appLabel(pm, it) }.sortedBy { it.packageName !in pinned }
-        }
-
-    if (selecting) {
-        BackHandler {
-            selecting = false
-            selected = emptySet()
-        }
-    }
-
-    val open = openPackage
-    if (open != null) {
-        BackHandler { openPackage = null }
-        AppDetailScreen(
-            packageName = open,
-            bottomPadding = bottomPadding,
-            onBack = { openPackage = null },
-            onChanged = { version++ },
-        )
-        return
-    }
-
-    val refresh: () -> Unit = {
+    fun refresh() {
         refreshing = true
         // The hidden set is worked out per list, so a re-read has to ask for it
         // again too: a pull is how you pick up an app installed elsewhere.
         derivedFor = -1
         refreshKey++
+    }
+
+    fun endSelection() {
+        selecting = false
+        selected = emptySet()
+    }
+
+    fun toggleSelected(packageName: String) {
+        selected = if (packageName in selected) selected - packageName else selected + packageName
+    }
+
+    fun togglePin(packageName: String) {
+        val nowPinned = PinnedApps.toggle(packageName)
+        pinned = if (nowPinned) pinned + packageName else pinned - packageName
+        if (nowPinned) selected = selected - packageName
+    }
+
+    fun beginBulk(choice: AppOpChoice, mode: OpMode, label: (PackageInfo) -> String) {
+        bulkPicker = false
+        val targets =
+            selected
+                .map { packageName ->
+                    val info = apps.firstOrNull { it.packageName == packageName }
+                    BulkTarget(packageName = packageName, label = info?.let(label) ?: packageName)
+                }
+                .sortedBy { it.label.lowercase() }
+        if (targets.isNotEmpty()) {
+            bulkState = BulkState.Confirm(BulkRequest(choice, mode, targets))
+        }
     }
 
     // Runs the reviewed batch one verified write at a time, updating progress after each
@@ -360,229 +247,94 @@ fun ManageScreen(
                 val changed =
                     withContext(Dispatchers.IO) {
                         runCatching {
-                                PackageTools.setOp(
-                                    context,
-                                    target.packageName,
-                                    request.choice.name,
-                                    request.mode,
-                                )
+                                AppOps.setOp(target.packageName, request.choice.name, request.mode)
                             }
                             .getOrDefault(false)
                     }
                 outcomes += BulkOutcome(target.packageName, target.label, changed)
                 bulkState = BulkState.Running(request, outcomes.size)
             }
-            selecting = false
-            selected = emptySet()
+            endSelection()
             bulkState = BulkState.Finished(BulkReport(request.choice, request.mode, outcomes))
         }
     }
+}
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        TopAppBar(
-            title = {
-                Text(
-                    if (selecting) {
-                        stringResource(R.string.manage_selected_count, selected.size)
-                    } else {
-                        stringResource(R.string.tab_manage)
-                    },
-                    style =
-                        if (LocalWatch.current) {
-                            MaterialTheme.typography.titleSmall
-                        } else {
-                            MaterialTheme.typography.titleLarge
-                        },
-                    maxLines = if (LocalWatch.current) 1 else Int.MAX_VALUE,
-                    overflow = if (LocalWatch.current) TextOverflow.Ellipsis else TextOverflow.Clip,
-                )
-            },
-            windowInsets = watchTopAppBarInsets(),
-            // Shown when this is opened from the Labs list rather than being the page: it is a
-            // detail over the tabs then, with no bar underneath to go back to.
-            navigationIcon = {
-                if (selecting) {
-                    IconButton(
-                        onClick = {
-                            selecting = false
-                            selected = emptySet()
-                        }
-                    ) {
-                        Icon(
-                            Icons.Filled.Close,
-                            contentDescription = stringResource(R.string.manage_selection_close),
-                        )
-                    }
-                } else if (onBack != null) {
-                    IconButton(onClick = onBack) {
-                        Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
-                            contentDescription = null,
-                        )
-                    }
-                }
-            },
-            actions = {
-                if (selecting) {
-                    // Select all is scoped to what is shown, so a search or filter is a way
-                    // to pick a subset instead of having to tap every row.
-                    val selectableNames = shown.mapTo(HashSet()) { it.packageName } - pinned
-                    val allShownSelected = selectableNames.isNotEmpty() && selected.containsAll(selectableNames)
-                    IconButton(
-                        onClick = {
-                            selected =
-                                if (allShownSelected) {
-                                    selected - selectableNames
-                                } else {
-                                    selected + selectableNames
-                                }
-                        },
-                        enabled = selectableNames.isNotEmpty(),
-                    ) {
-                        Icon(
-                            Icons.Filled.SelectAll,
-                            contentDescription =
-                                stringResource(
-                                    if (allShownSelected) R.string.manage_clear_selection
-                                    else R.string.manage_select_all
-                                ),
-                        )
-                    }
+/**
+ * The Manage tab: every installed app, and behind each one the things that are normally only reachable from a computer
+ * system permissions, app ops, run state and battery policy.
+ *
+ * Unlike the Apps tab this list is read straight from the local package manager, so it works with Shizuku stopped; only
+ * the rows that change something need the server, and they say so instead of failing.
+ */
+@Composable
+fun ManageScreen(
+    bottomPadding: Dp,
+    onBack: (() -> Unit)? = null,
+) {
+    val context = LocalContext.current
+    val pm = context.packageManager
+    val scope = rememberCoroutineScope()
+    val state = remember { ManageState(context, scope) }
+    // The order this list was last left in. Defaults to A-Z.
+    val sort = rememberAppSort("APP_OPS")
+    // The open app is remembered across rotation, like the tab itself: coming back should
+    // not drop you out of the app you were reading.
+    var openPackage by rememberSaveable { mutableStateOf<String?>(null) }
+
+    // Reading every installed package, and then asking about each one, is the most expensive
+    // thing this app does, which is why it happens on open rather than for a page nobody asked
+    // for: this screen is a tile on the Labs tab, so it exists only once somebody opened it,
+    // and the placeholder rows stand in while it reads.
+    LaunchedEffect(state.version, state.refreshKey) { state.load() }
+    LaunchedEffect(state.apps, state.version) { state.loadLauncherless() }
+
+    val kinds = remember(state.apps) { PackageKinds(state.apps) }
+    val removedPackages =
+        remember(state.apps) { state.apps.filter { it.applicationInfo == null }.map { it.packageName }.toSet() }
+
+    val shown =
+        remember(state.apps, state.query, sort.order, state.filter, kinds, state.launcherless, state.pinned) {
+            val byFilter = kinds.select(state.filter, state.launcherless)
+            val trimmed = state.query.trim()
+            val filtered =
+                if (trimmed.isBlank()) {
+                    byFilter
                 } else {
-                    IconButton(
-                        onClick = { selecting = true },
-                        enabled = shown.isNotEmpty(),
-                    ) {
-                        Icon(
-                            Icons.Filled.Checklist,
-                            contentDescription = stringResource(R.string.manage_select),
-                        )
-                    }
-                    TelevisionRefreshButton(refreshing, refresh)
-                    IconButton(onClick = { sortMenu = true }) {
-                        Icon(Icons.Filled.Sort, contentDescription = null)
-                    }
-                    DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.app_management_sort_alphabetical)) },
-                            onClick = {
-                                sort.order = SortOrder.ALPHABETICAL
-                                sortMenu = false
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.app_management_sort_last_added)) },
-                            onClick = {
-                                sort.order = SortOrder.RECENTLY_INSTALLED
-                                sortMenu = false
-                            },
-                        )
-                        DropdownMenuItem(
-                            text = { Text(stringResource(R.string.app_management_sort_updated)) },
-                            onClick = {
-                                sort.order = SortOrder.RECENTLY_UPDATED
-                                sortMenu = false
-                            },
-                        )
+                    byFilter.filter {
+                        appLabel(pm, it).contains(trimmed, ignoreCase = true) ||
+                            it.packageName.contains(trimmed, ignoreCase = true)
                     }
                 }
-            },
-        )
-
-        // Each chip gets an equal slot and shrinks its label to fit. A wide font changes the
-        // text size, not the number of rows. On a watch the five choices become one chip and a
-        // menu: five chips and a search button left the chosen one with no room for its name.
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (LocalWatch.current) {
-                AppFilterChip(
-                    modifier = Modifier.weight(1f),
-                    label = stringResource(filter.labelRes()),
-                    count =
-                        when (filter) {
-                            ManageFilter.ALL -> apps.size
-                            ManageFilter.USER -> userPackages.size
-                            ManageFilter.SYSTEM -> systemPackages.size
-                            ManageFilter.DISABLED -> disabledPackages.size
-                            ManageFilter.HIDDEN -> launcherless.size
-                        },
-                    selected = true,
-                    onClick = { filter = filter.next() },
-                )
-                IconButton(
-                    onClick = {
-                        searchOpen = !searchOpen
-                        if (!searchOpen) query = ""
-                    }
-                ) {
-                    Icon(
-                        if (searchOpen) Icons.Filled.Close else Icons.Filled.Search,
-                        contentDescription = stringResource(R.string.manage_search_hint),
-                    )
-                }
-            } else {
-                ManageFilter.entries.forEach { option ->
-                    val count =
-                        when (option) {
-                            ManageFilter.ALL -> apps.size
-                            ManageFilter.USER -> userPackages.size
-                            ManageFilter.SYSTEM -> systemPackages.size
-                            ManageFilter.DISABLED -> disabledPackages.size
-                            ManageFilter.HIDDEN -> launcherless.size
-                        }
-                    AppFilterChip(
-                        modifier = Modifier.weight(1f),
-                        label = stringResource(option.labelRes()),
-                        count = count,
-                        selected = filter == option,
-                        onClick = { filter = option },
-                    )
-                }
-            }
+            // The chosen order first, then pinned apps on top of it with a stable sort, so the
+            // order inside each group is still the one that was asked for.
+            filtered.sortedForDisplay(sort.order) { appLabel(pm, it) }.sortedBy { it.packageName !in state.pinned }
         }
 
-        if (LocalWatch.current) {
-            if (searchOpen) {
-                WatchSearchField(
-                    query = query,
-                    hint = stringResource(R.string.manage_search_hint),
-                    onQuery = { query = it },
-                )
-            }
-        } else
-            OutlinedTextField(
-                value = query,
-                onValueChange = { query = it },
-                modifier =
-                    Modifier.fillMaxWidth()
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
-                        .televisionTextInput(MaterialTheme.shapes.extraLarge),
-                placeholder = { Text(stringResource(R.string.manage_search_hint)) },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                trailingIcon = {
-                    if (query.isNotEmpty()) {
-                        IconButton(onClick = { query = "" }) {
-                            Icon(Icons.Filled.Close, contentDescription = stringResource(android.R.string.cancel))
-                        }
-                    }
-                },
-                singleLine = true,
-                shape = MaterialTheme.shapes.extraLarge,
-                colors =
-                    OutlinedTextFieldDefaults.colors(
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                    ),
-            )
+    if (state.selecting) BackHandler(onBack = state::endSelection)
+
+    val open = openPackage
+    if (open != null) {
+        BackHandler { openPackage = null }
+        AppDetailScreen(
+            packageName = open,
+            bottomPadding = bottomPadding,
+            onBack = { openPackage = null },
+            onChanged = { state.version++ },
+        )
+        return
+    }
+
+    Column(modifier = Modifier.fillMaxSize()) {
+        ManageTopBar(state, shown, sort, onBack)
+        FilterRow(state, kinds)
+        ManageSearch(state)
 
         Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
             val listState = rememberLazyListState()
             RefreshBox(
-                isRefreshing = refreshing,
-                onRefresh = refresh,
+                isRefreshing = state.refreshing,
+                onRefresh = state::refresh,
                 modifier = Modifier.fillMaxSize(),
             ) {
                 LazyColumn(
@@ -593,100 +345,17 @@ fun ManageScreen(
                             start = 16.dp,
                             top = 4.dp,
                             end = 16.dp,
-                            bottom = bottomPadding + if (selecting) 88.dp else 0.dp,
+                            bottom = bottomPadding + if (state.selecting) SelectionBarHeight else 0.dp,
                         ),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(shown, key = { it.rowKey() }) { pi ->
-                        val removed = pi.packageName in removedPackages
-
-                        SegmentedCard {
-                            SegmentedListItem(
-                                onClick = {
-                                    if (selecting) {
-                                        selected =
-                                            if (pi.packageName in selected) {
-                                                selected - pi.packageName
-                                            } else {
-                                                selected + pi.packageName
-                                            }
-                                    } else {
-                                        openPackage = pi.packageName
-                                    }
-                                },
-                                leadingContent = {
-                                    // A removed app has no icon to load the row keeps the
-                                    // space so the labels stay aligned with the rest.
-                                    if (removed) Box(modifier = Modifier.padding(20.dp)) else AppIcon(pi)
-                                },
-                                headlineContent = { Text(appLabel(pm, pi)) },
-                                // The name has the whole first line now; the package, the chips and
-                                // the arrow share the line under it, and the package gives way.
-                                supportingContent = {
-                                    AppRowLine(pi.packageLine()) {
-                                        // The same chips every app list carries, worked out in one
-                                        // place: what kind of app it is, and what is worth
-                                        // knowing about it.
-                                        AppStatusChips(
-                                            pi,
-                                            hidden = pi.packageName in launcherless,
-                                            removed = removed,
-                                        )
-                                        IconButton(
-                                            onClick = {
-                                                val nowPinned = PinnedApps.toggle(pi.packageName)
-                                                pinned =
-                                                    if (nowPinned) {
-                                                        pinned + pi.packageName
-                                                    } else {
-                                                        pinned - pi.packageName
-                                                    }
-                                                if (nowPinned) {
-                                                    selected = selected - pi.packageName
-                                                }
-                                            }
-                                        ) {
-                                            Icon(
-                                                Icons.Outlined.PushPin,
-                                                contentDescription =
-                                                    stringResource(
-                                                        if (pi.packageName in pinned) R.string.manage_unpin_app
-                                                        else R.string.manage_pin_app
-                                                    ),
-                                                tint =
-                                                    if (pi.packageName in pinned) {
-                                                        MaterialTheme.colorScheme.primary
-                                                    } else {
-                                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                                    },
-                                            )
-                                        }
-                                        if (!selecting) {
-                                            Icon(
-                                                Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                                contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            )
-                                        }
-                                    }
-                                },
-                                trailingContent =
-                                    if (selecting) {
-                                        {
-                                            Checkbox(
-                                                checked = pi.packageName in selected,
-                                                onCheckedChange = null,
-                                            )
-                                        }
-                                    } else {
-                                        null
-                                    },
-                                // Centred, so the chip and the arrow sit against the row rather than
-                                // level with its first line, and the row's own padding keeps them off
-                                // the card's edge.
-                                centerSlots = true,
-                            )
-                        }
+                        ManageRow(
+                            state,
+                            pi,
+                            removed = pi.packageName in removedPackages,
+                            onOpen = { openPackage = pi.packageName },
+                        )
                     }
                 }
 
@@ -694,34 +363,9 @@ fun ManageScreen(
                 // as a blank page with a spinner over it; the list keeps its shape and the wait
                 // is spent looking at where the content will be. A pull is not this case: the
                 // rows already there stay, which is why the skeleton asks for an empty list too.
-                if (loading && shown.isEmpty()) {
-                    CenteredMessage { LoadingIndicator() }
-                }
-
-                if (!loading && shown.isEmpty()) {
+                if (shown.isEmpty()) {
                     CenteredMessage {
-                        when {
-                            query.isNotBlank() ->
-                                Text(
-                                    text = stringResource(R.string.apps_no_match),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    textAlign = TextAlign.Center,
-                                )
-
-                            filter != ManageFilter.ALL ->
-                                Text(
-                                    text = stringResource(R.string.manage_filter_empty),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    textAlign = TextAlign.Center,
-                                )
-
-                            else ->
-                                Text(
-                                    text = stringResource(R.string.manage_empty),
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    textAlign = TextAlign.Center,
-                                )
-                        }
+                        if (state.loading) LoadingIndicator() else EmptyManageMessage(state)
                     }
                 }
             }
@@ -732,71 +376,328 @@ fun ManageScreen(
                 modifier = Modifier.align(Alignment.BottomEnd),
             )
 
-            if (selecting) {
-                Surface(
-                    modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
-                    tonalElevation = 4.dp,
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.manage_selected_count, selected.size),
-                            style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.weight(1f),
-                        )
-                        PillButton(
-                            onClick = { bulkPicker = true },
-                            enabled = selected.isNotEmpty(),
-                        ) {
-                            Text(stringResource(R.string.manage_bulk_action))
-                        }
-                    }
-                }
-            }
+            if (state.selecting) SelectionBar(state, Modifier.align(Alignment.BottomCenter))
         }
     }
 
-    if (bulkPicker) {
+    if (state.bulkPicker) {
         BulkOpDialog(
-            count = selected.size,
-            onDismiss = { bulkPicker = false },
-            onApply = { choice, mode ->
-                bulkPicker = false
-                val targets =
-                    selected
-                        .map { packageName ->
-                            val info = apps.firstOrNull { it.packageName == packageName }
-                            BulkTarget(
-                                packageName = packageName,
-                                label = info?.let { appLabel(pm, it) } ?: packageName,
-                            )
-                        }
-                        .sortedBy { it.label.lowercase() }
-                if (targets.isNotEmpty()) {
-                    bulkState = BulkState.Confirm(BulkRequest(choice, mode, targets))
-                }
-            },
+            count = state.selected.size,
+            onDismiss = { state.bulkPicker = false },
+            onApply = { choice, mode -> state.beginBulk(choice, mode) { appLabel(pm, it) } },
         )
     }
 
-    when (val state = bulkState) {
+    when (val bulk = state.bulkState) {
         is BulkState.Confirm ->
             BulkConfirmDialog(
-                request = state.request,
-                onDismiss = { bulkState = null },
-                onConfirm = { applyBulk(state.request) },
+                request = bulk.request,
+                onDismiss = { state.bulkState = null },
+                onConfirm = { state.applyBulk(bulk.request) },
             )
 
-        is BulkState.Running -> BulkProgressDialog(state)
+        is BulkState.Running -> BulkProgressDialog(bulk)
         is BulkState.Finished ->
             BulkResultDialog(
-                report = state.report,
-                onDismiss = { bulkState = null },
+                report = bulk.report,
+                onDismiss = { state.bulkState = null },
             )
 
         null -> Unit
+    }
+}
+
+/** Room left under the list for the selection bar. */
+private val SelectionBarHeight = 88.dp
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ManageTopBar(
+    state: ManageState,
+    shown: List<PackageInfo>,
+    sort: AppSortState,
+    onBack: (() -> Unit)?,
+) {
+    val watch = LocalWatch.current
+    TopAppBar(
+        title = {
+            Text(
+                if (state.selecting) {
+                    stringResource(R.string.batch_selected_count, state.selected.size)
+                } else {
+                    stringResource(R.string.app_ops)
+                },
+                style = if (watch) MaterialTheme.typography.titleSmall else MaterialTheme.typography.titleLarge,
+                maxLines = if (watch) 1 else Int.MAX_VALUE,
+                overflow = if (watch) TextOverflow.Ellipsis else TextOverflow.Clip,
+            )
+        },
+        windowInsets = watchTopAppBarInsets(),
+        // Shown when this is opened from the Labs list rather than being the page: it is a
+        // detail over the tabs then, with no bar underneath to go back to.
+        navigationIcon = {
+            if (state.selecting) {
+                IconButton(onClick = state::endSelection) {
+                    Icon(
+                        Icons.Filled.Close,
+                        contentDescription = stringResource(R.string.manage_selection_close),
+                    )
+                }
+            } else if (onBack != null) {
+                IconButton(onClick = onBack) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = null,
+                    )
+                }
+            }
+        },
+        actions = {
+            if (state.selecting) {
+                SelectAllButton(state, shown)
+            } else {
+                IconButton(
+                    onClick = { state.selecting = true },
+                    enabled = shown.isNotEmpty(),
+                ) {
+                    Icon(
+                        Icons.Filled.Checklist,
+                        contentDescription = stringResource(R.string.manage_select),
+                    )
+                }
+                TelevisionRefreshButton(state.refreshing, state::refresh)
+                SortMenu(state, sort)
+            }
+        },
+    )
+}
+
+/**
+ * Select all is scoped to what is shown, so a search or filter is a way to pick a subset instead of tapping every row.
+ */
+@Composable
+private fun SelectAllButton(state: ManageState, shown: List<PackageInfo>) {
+    val selectableNames = shown.mapTo(HashSet()) { it.packageName } - state.pinned
+    val allShownSelected = selectableNames.isNotEmpty() && state.selected.containsAll(selectableNames)
+    IconButton(
+        onClick = {
+            state.selected =
+                if (allShownSelected) state.selected - selectableNames else state.selected + selectableNames
+        },
+        enabled = selectableNames.isNotEmpty(),
+    ) {
+        Icon(
+            Icons.Filled.SelectAll,
+            contentDescription =
+                stringResource(if (allShownSelected) R.string.manage_clear_selection else R.string.manage_select_all),
+        )
+    }
+}
+
+@Composable
+private fun SortMenu(state: ManageState, sort: AppSortState) {
+    fun choose(order: SortOrder) {
+        sort.order = order
+        state.sortMenu = false
+    }
+    IconButton(onClick = { state.sortMenu = true }) { Icon(Icons.Filled.Sort, contentDescription = null) }
+    DropdownMenu(expanded = state.sortMenu, onDismissRequest = { state.sortMenu = false }) {
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.app_management_sort_alphabetical)) },
+            onClick = { choose(SortOrder.ALPHABETICAL) },
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.app_management_sort_last_added)) },
+            onClick = { choose(SortOrder.RECENTLY_INSTALLED) },
+        )
+        DropdownMenuItem(
+            text = { Text(stringResource(R.string.updated)) },
+            onClick = { choose(SortOrder.RECENTLY_UPDATED) },
+        )
+    }
+}
+
+/**
+ * Each chip gets an equal slot and shrinks its label to fit. A wide font changes the text size, not the number of rows.
+ * On a watch the five choices become one chip and a menu: five chips and a search button left the chosen one with no
+ * room for its name.
+ */
+@Composable
+private fun FilterRow(state: ManageState, kinds: PackageKinds) {
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (LocalWatch.current) {
+            AppFilterChip(
+                modifier = Modifier.weight(1f),
+                label = stringResource(state.filter.labelRes()),
+                count = kinds.count(state.filter, state.launcherless),
+                selected = true,
+                onClick = { state.filter = state.filter.next() },
+            )
+            IconButton(
+                onClick = {
+                    state.searchOpen = !state.searchOpen
+                    if (!state.searchOpen) state.query = ""
+                }
+            ) {
+                Icon(
+                    if (state.searchOpen) Icons.Filled.Close else Icons.Filled.Search,
+                    contentDescription = stringResource(R.string.search_apps),
+                )
+            }
+        } else {
+            ManageFilter.entries.forEach { option ->
+                AppFilterChip(
+                    modifier = Modifier.weight(1f),
+                    label = stringResource(option.labelRes()),
+                    count = kinds.count(option, state.launcherless),
+                    selected = state.filter == option,
+                    onClick = { state.filter = option },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ManageSearch(state: ManageState) {
+    if (LocalWatch.current) {
+        if (state.searchOpen) {
+            WatchSearchField(
+                query = state.query,
+                hint = stringResource(R.string.search_apps),
+                onQuery = { state.query = it },
+            )
+        }
+        return
+    }
+    OutlinedTextField(
+        value = state.query,
+        onValueChange = { state.query = it },
+        modifier =
+            Modifier.fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp)
+                .televisionTextInput(MaterialTheme.shapes.extraLarge),
+        placeholder = { Text(stringResource(R.string.search_apps)) },
+        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+        trailingIcon = {
+            if (state.query.isNotEmpty()) {
+                IconButton(onClick = { state.query = "" }) {
+                    Icon(Icons.Filled.Close, contentDescription = stringResource(android.R.string.cancel))
+                }
+            }
+        },
+        singleLine = true,
+        shape = MaterialTheme.shapes.extraLarge,
+        colors =
+            OutlinedTextFieldDefaults.colors(
+                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                focusedBorderColor = MaterialTheme.colorScheme.primary,
+            ),
+    )
+}
+
+@Composable
+private fun ManageRow(state: ManageState, pi: PackageInfo, removed: Boolean, onOpen: () -> Unit) {
+    val pm = LocalContext.current.packageManager
+    val isPinned = pi.packageName in state.pinned
+    SegmentedCard {
+        SegmentedListItem(
+            onClick = { if (state.selecting) state.toggleSelected(pi.packageName) else onOpen() },
+            leadingContent = {
+                // A removed app has no icon to load the row keeps the
+                // space so the labels stay aligned with the rest.
+                if (removed) Box(modifier = Modifier.padding(20.dp)) else AppIcon(pi)
+            },
+            headlineContent = { Text(appLabel(pm, pi)) },
+            // The name has the whole first line; the package, the chips and the arrow share the
+            // line under it, and the package gives way.
+            supportingContent = {
+                AppRowLine(pi.packageLine()) {
+                    // The same chips every app list carries, worked out in one
+                    // place: what kind of app it is, and what is worth
+                    // knowing about it.
+                    AppStatusChips(
+                        pi,
+                        hidden = pi.packageName in state.launcherless,
+                        removed = removed,
+                    )
+                    IconButton(onClick = { state.togglePin(pi.packageName) }) {
+                        Icon(
+                            Icons.Outlined.PushPin,
+                            contentDescription = stringResource(if (isPinned) R.string.unpin_app else R.string.pin_app),
+                            tint =
+                                if (isPinned) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                        )
+                    }
+                    if (!state.selecting) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            },
+            trailingContent =
+                if (state.selecting) {
+                    { Checkbox(checked = pi.packageName in state.selected, onCheckedChange = null) }
+                } else {
+                    null
+                },
+            // Centred, so the chip and the arrow sit against the row rather than
+            // level with its first line, and the row's own padding keeps them off
+            // the card's edge.
+            centerSlots = true,
+        )
+    }
+}
+
+@Composable
+private fun EmptyManageMessage(state: ManageState) {
+    Text(
+        text =
+            stringResource(
+                when {
+                    state.query.isNotBlank() -> R.string.apps_no_match
+                    state.filter != ManageFilter.ALL -> R.string.manage_filter_empty
+                    else -> R.string.manage_empty
+                }
+            ),
+        style = MaterialTheme.typography.bodyMedium,
+        textAlign = TextAlign.Center,
+    )
+}
+
+@Composable
+private fun SelectionBar(state: ManageState, modifier: Modifier) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        tonalElevation = 4.dp,
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = stringResource(R.string.batch_selected_count, state.selected.size),
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.weight(1f),
+            )
+            PillButton(
+                onClick = { state.bulkPicker = true },
+                enabled = state.selected.isNotEmpty(),
+            ) {
+                Text(stringResource(R.string.set_app_op))
+            }
+        }
     }
 }
 
@@ -812,11 +713,11 @@ private fun BulkOpDialog(
 
     AppAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.manage_bulk_title)) },
+        title = { Text(stringResource(R.string.set_app_op)) },
         text = {
             Column {
                 Text(
-                    text = stringResource(R.string.manage_selected_count, count),
+                    text = stringResource(R.string.batch_selected_count, count),
                     style = MaterialTheme.typography.labelLarge,
                 )
                 Spacer(modifier = Modifier.height(4.dp))
@@ -945,7 +846,7 @@ private fun BulkConfirmDialog(
         },
         confirmButton = {
             PillButton(onClick = onConfirm) {
-                Text(stringResource(R.string.manage_bulk_apply))
+                Text(stringResource(R.string.apply))
             }
         },
         dismissButton = {
@@ -988,7 +889,7 @@ private fun BulkProgressDialog(state: BulkState.Running) {
                     modifier = Modifier.fillMaxWidth(),
                 )
                 Spacer(modifier = Modifier.height(8.dp))
-                Text(stringResource(R.string.manage_bulk_progress, state.completed, total))
+                Text(stringResource(R.string.labs_bulk_progress, state.completed, total))
             }
         },
         confirmButton = {},
@@ -1007,7 +908,7 @@ private fun BulkResultDialog(report: BulkReport, onDismiss: () -> Unit) {
         text = {
             Column {
                 Text(
-                    text = stringResource(R.string.manage_bulk_result_summary, changed, failed),
+                    text = stringResource(R.string.labs_bulk_result_summary, changed, failed),
                     style = MaterialTheme.typography.titleSmall,
                 )
                 Spacer(modifier = Modifier.height(4.dp))
@@ -1095,7 +996,7 @@ private fun BulkResultDialog(report: BulkReport, onDismiss: () -> Unit) {
         },
         confirmButton = {
             PillButton(onClick = onDismiss) {
-                Text(stringResource(R.string.manage_bulk_done_action))
+                Text(stringResource(R.string.done))
             }
         },
     )
@@ -1105,9 +1006,9 @@ private fun BulkResultDialog(report: BulkReport, onDismiss: () -> Unit) {
 private fun opModeLabel(mode: OpMode): String =
     stringResource(
         when (mode) {
-            OpMode.DEFAULT -> R.string.app_op_mode_default
-            OpMode.ALLOW -> R.string.app_op_mode_allow
+            OpMode.DEFAULT -> R.string.default_label
+            OpMode.ALLOW -> R.string.allow
             OpMode.IGNORE -> R.string.app_op_mode_ignore
-            OpMode.DENY -> R.string.app_op_mode_deny
+            OpMode.DENY -> R.string.deny
         }
     )

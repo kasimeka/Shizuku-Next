@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Exceptions for files that cannot carry a suppression themselves. -->
+<lint>
+    <!-- An adaptive icon layer is 108dp, not the 48dp of a legacy icon lint measures it against. -->
+    <issue id="IconExpectedSize">
+        <ignore path="src/main/res/mipmap-*/ic_launcher_monochrome.webp" />
+    </issue>
+    <!-- The legacy square icon is the full-bleed artwork on purpose; round launchers use ic_launcher_round. -->
+    <issue id="IconLauncherShape">
+        <ignore path="src/main/res/mipmap-*/ic_launcher.webp" />
+    </issue>
+    <!-- Every component is declared in AndroidManifest.xml and present in the merged manifest lint's model names;
+         lint still reports all 32 as unregistered, with or without checkDependencies. -->
+    <issue id="Registered">
+        <ignore path="src/main/java/moe/shizuku/manager/**" />
+    </issue>
+</lint>

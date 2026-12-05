@@ -8,9 +8,6 @@ import android.os.Build
 import android.os.Environment
 import android.os.StatFs
 import android.os.SystemClock
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import kotlin.math.roundToInt
 import moe.shizuku.manager.ShizukuApplication
 import moe.shizuku.manager.ShizukuSettings
@@ -35,6 +32,21 @@ import rikka.shizuku.Shizuku
  * dash instead of a zero.
  */
 object DeviceInfo {
+
+    /** The platform reports temperatures in tenths of a degree. */
+    private const val TENTHS = 10.0
+
+    /** Milliamps from microamps. */
+    private const val MILLI = 1000.0
+
+    /** `mSavedBatteryUsage` counts hundredths of a cycle. */
+    private const val CYCLE_HUNDREDTHS = 100.0
+
+    private const val BYTES_PER_MB = 1024L * 1024
+    private const val PERCENT = 100
+
+    /** The most history points kept for the chart. */
+    private const val HISTORY_POINTS = 400
 
     /** The battery as it is now. Anything null could not be read on this device. */
     data class Battery(
@@ -77,13 +89,7 @@ object DeviceInfo {
     )
 
     /** One point of the platform's own battery history. */
-    data class Sample(
-        val at: Long,
-        val level: Int?,
-        val temperatureC: Double?,
-        val voltageMv: Int?,
-        val currentUa: Int?,
-    )
+    data class Sample(val level: Int?, val temperatureC: Double?)
 
     /**
      * Samsung's own figures, kept in the battery service's backup and printed by `dumpsys battery`.
@@ -106,20 +112,24 @@ object DeviceInfo {
             get() = asocPercent != null || bsohPercent != null || cycles != null
     }
 
-    fun samsung(dumpText: String? = null): Samsung {
+    private fun samsung(dumpText: String? = null): Samsung {
         val dump = dumpText ?: runShellCommand("dumpsys battery") ?: return Samsung(null, null, null, null, null, null)
 
         fun first(pattern: Regex): String? = pattern.find(dump)?.groupValues?.get(1)
 
-        val firstUse = first(Regex("""battery FirstUseDate:\s*\[(\d{8})]"""))
-
         return Samsung(
             asocPercent = first(Regex("""mSavedBatteryAsoc:\s*\[(\d+)]"""))?.toIntOrNull(),
             bsohPercent = first(Regex("""mSavedBatteryBsoh:\s*([0-9.]+)"""))?.toDoubleOrNull()?.roundToInt(),
-            cycles = first(Regex("""mSavedBatteryUsage:\s*\[(\d+)]"""))?.toDoubleOrNull()?.div(100.0),
-            firstUse = firstUse?.let { "${it.take(4)}-${it.substring(4, 6)}-${it.substring(6)}" },
-            maxTemperatureC = first(Regex("""mSavedBatteryMaxTemp:\s*(\d+)"""))?.toDoubleOrNull()?.div(10.0),
-            maxCurrentMa = first(Regex("""mSavedBatteryMaxCurrent:\s*(-?\d+)"""))?.toIntOrNull()?.div(1000),
+            cycles = first(Regex("""mSavedBatteryUsage:\s*\[(\d+)]"""))?.toDoubleOrNull()?.div(CYCLE_HUNDREDTHS),
+            firstUse =
+                Regex("""battery FirstUseDate:\s*\[(\d{4})(\d{2})(\d{2})]""")
+                    .find(dump)
+                    ?.groupValues
+                    ?.drop(1)
+                    ?.joinToString("-"),
+            maxTemperatureC = first(Regex("""mSavedBatteryMaxTemp:\s*(\d+)"""))?.toDoubleOrNull()?.div(TENTHS),
+            maxCurrentMa =
+                first(Regex("""mSavedBatteryMaxCurrent:\s*(-?\d+)"""))?.toDoubleOrNull()?.div(MILLI)?.toInt(),
         )
     }
 
@@ -140,7 +150,7 @@ object DeviceInfo {
             get() = screenOn != null || onBattery != null
     }
 
-    fun usage(dumpText: String? = null): Usage {
+    private fun usage(dumpText: String? = null): Usage {
         val dump = dumpText ?: runShellCommand("dumpsys batterystats") ?: return Usage(null, null, null, null)
 
         // The figures sit before the parenthesised percentage: "8s 609ms (100.0%) 0x, ...".
@@ -173,47 +183,26 @@ object DeviceInfo {
      * "what is draining the battery" with invented per-app numbers under it would be the one thing this screen must not
      * do.
      */
-    fun drain(dumpText: String? = null): List<Pair<String, Double>> {
+    private fun drain(dumpText: String? = null): List<Pair<String, Double>> {
         val dump = dumpText ?: runShellCommand("dumpsys batterystats --charged") ?: return emptyList()
         val lines = dump.lines()
         val start = lines.indexOfFirst { it.contains("Estimated power use") }
         if (start < 0) return emptyList()
 
-        val values = mutableListOf<Pair<String, Double>>()
-        for (line in lines.drop(start + 1)) {
+        return lines
+            .asSequence()
+            .drop(start + 1)
             // The Global block is over when the states with a qualifier begin: they repeat the
             // same names with smaller numbers beside them, and adding those would double count.
-            if (line.contains("(")) break
-            val match = DRAIN.find(line) ?: continue
-            val name = match.groupValues[1]
-            val amount = match.groupValues[2].toDoubleOrNull() ?: continue
-            if (amount > 0.0) values += name to amount
-        }
-        return values.sortedByDescending { it.second }
+            .takeWhile { !it.contains("(") }
+            .mapNotNull { DRAIN.find(it) }
+            .mapNotNull { match -> match.groupValues[2].toDoubleOrNull()?.let { match.groupValues[1] to it } }
+            .filter { it.second > 0.0 }
+            .sortedByDescending { it.second }
+            .toList()
     }
 
     private val DRAIN = Regex("""^\s{4}([a-z_]+):\s*([0-9.]+)""")
-
-    /** The component names the dump uses, as words: it writes "scrn" and "blue". */
-    fun drainLabel(name: String): String =
-        when (name) {
-            "scrn",
-            "screen" -> "Screen"
-            "cpu" -> "CPU"
-            "blue",
-            "bluetooth" -> "Bluetooth"
-            "mobile_radio",
-            "radio" -> "Mobile radio"
-            "gnss" -> "Location"
-            "wifi" -> "Wi-Fi"
-            "sensors" -> "Sensors"
-            "audio" -> "Audio"
-            "video" -> "Video"
-            "camera" -> "Camera"
-            "flashlight" -> "Flashlight"
-            "wakelock" -> "Wake locks"
-            else -> name.replaceFirstChar { it.uppercase() }.replace('_', ' ')
-        }
 
     // ---- the battery, live --------------------------------------------------------
 
@@ -263,7 +252,7 @@ object DeviceInfo {
      * The shell first, because it is the only route to the current and the charge counter on devices that hide them
      * from apps, and the battery service second so that the screen still has something to show with Shizuku stopped.
      */
-    fun battery(dumpText: String? = null): Battery {
+    private fun battery(dumpText: String? = null): Battery {
         val fromShell = dumpText ?: runShellCommand("dumpsys battery")
         return if (fromShell != null) parseBattery(fromShell) else batteryFromService()
     }
@@ -292,7 +281,7 @@ object DeviceInfo {
                         }
                 },
             // Tenths of a degree, which is what the platform reports.
-            temperatureC = int("temperature")?.let { it / 10.0 },
+            temperatureC = int("temperature")?.let { it / TENTHS },
             voltageMv = int("voltage"),
             // Microamps, and negative while discharging: the sign is the fact, not noise.
             currentUa = int("current now") ?: int("current_now"),
@@ -333,11 +322,11 @@ object DeviceInfo {
         val temperature = extra(BatteryManager.EXTRA_TEMPERATURE)
 
         return Battery(
-            level = if (level != null && scale != null) level * 100 / scale else level,
+            level = if (level != null && scale != null) level * PERCENT / scale else level,
             status = extra(BatteryManager.EXTRA_STATUS),
             health = extra(BatteryManager.EXTRA_HEALTH),
             plugged = extra(BatteryManager.EXTRA_PLUGGED),
-            temperatureC = temperature?.let { it / 10.0 },
+            temperatureC = temperature?.let { it / TENTHS },
             voltageMv = extra(BatteryManager.EXTRA_VOLTAGE),
             currentUa = batteryProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_NOW),
             currentAverageUa = batteryProperty(BatteryManager.BATTERY_PROPERTY_CURRENT_AVERAGE),
@@ -351,7 +340,7 @@ object DeviceInfo {
     // ---- capacity, and the history to draw ----------------------------------------
 
     /** The learned capacity. Needs the shell: it exists only in the battery statistics dump. */
-    fun capacity(dumpText: String? = null): Capacity {
+    private fun capacity(dumpText: String? = null): Capacity {
         val dump = dumpText ?: runShellCommand("dumpsys batterystats") ?: return Capacity(null, null, null, null)
         fun capacityOf(label: String): Int? =
             dump
@@ -384,81 +373,73 @@ object DeviceInfo {
      * something new to say, so the series is the shape of the discharge rather than a fixed interval padded with
      * repeats.
      */
-    fun history(dumpText: String? = null): List<Sample> {
+    private fun history(dumpText: String? = null): List<Sample> {
         val dump = dumpText ?: runShellCommand("dumpsys batterystats") ?: return emptyList()
 
         val samples = mutableListOf<Sample>()
-        var lastLevel: Int? = null
-        var lastTemp: Double? = null
-        var lastVolt: Int? = null
-        var lastCurrent: Int? = null
-        var lastAt = 0L
+        var level: Int? = null
+        var state = StateFields(null, null, null)
 
-        dump.lineSequence().forEach { line ->
-            val stamp = HISTORY_STAMP.find(line) ?: return@forEach
-            val at = parseStamp(stamp.groupValues[1]) ?: return@forEach
-            val level = stamp.groupValues[2].toIntOrNull()
-
-            val temperature = FIELD_TEMP.find(line)?.groupValues?.get(1)?.toIntOrNull()?.let { it / 10.0 }
-            val voltage = FIELD_VOLT.find(line)?.groupValues?.get(1)?.toIntOrNull()
-            val current = FIELD_CURRENT.find(line)?.groupValues?.get(1)?.toIntOrNull()
-
-            val changed = temperature != null || voltage != null || current != null
-            val levelMoved = level != null && level != lastLevel
-
-            if (!changed && !levelMoved) return@forEach
-
+        dump.lineSequence().mapNotNull(::historyLine).forEach { line ->
+            val changed = line.state.present
+            val levelMoved = line.level != null && line.level != level
             // A state line repeats its values on every following line; keeping only the first
             // stops a flat stretch from becoming a thousand identical points.
-            if (changed && temperature == lastTemp && voltage == lastVolt && current == lastCurrent) {
-                return@forEach
-            }
+            val repeated = changed && line.state == state
 
-            samples +=
-                Sample(
-                    at = at,
-                    level = level ?: lastLevel,
-                    temperatureC = temperature ?: lastTemp,
-                    voltageMv = voltage ?: lastVolt,
-                    currentUa = current ?: lastCurrent,
-                )
-            lastLevel = level ?: lastLevel
-            lastTemp = temperature ?: lastTemp
-            lastVolt = voltage ?: lastVolt
-            lastCurrent = current ?: lastCurrent
-            lastAt = at
+            if ((changed || levelMoved) && !repeated) {
+                level = line.level ?: level
+                state = state.updatedBy(line.state)
+                samples += Sample(level = level, temperatureC = state.temperatureC)
+            }
         }
 
-        return samples.takeLast(400)
+        return samples.takeLast(HISTORY_POINTS)
     }
 
-    private val HISTORY_STAMP = Regex("""^\s*(\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3})\s+(\d+)""")
+    /** The figures a battery state line writes out; each is null on a line that leaves it out. */
+    private data class StateFields(val temperatureC: Double?, val voltageMv: Int?, val currentUa: Int?) {
+        val present: Boolean
+            get() = temperatureC != null || voltageMv != null || currentUa != null
+
+        fun updatedBy(next: StateFields) =
+            StateFields(
+                temperatureC = next.temperatureC ?: temperatureC,
+                voltageMv = next.voltageMv ?: voltageMv,
+                currentUa = next.currentUa ?: currentUa,
+            )
+    }
+
+    private class HistoryLine(val level: Int?, val state: StateFields)
+
+    private fun historyLine(line: String): HistoryLine? {
+        val stamp = HISTORY_STAMP.find(line) ?: return null
+        return HistoryLine(
+            level = stamp.groupValues[1].toIntOrNull(),
+            state =
+                StateFields(
+                    temperatureC = FIELD_TEMP.find(line)?.groupValues?.get(1)?.toIntOrNull()?.let { it / TENTHS },
+                    voltageMv = FIELD_VOLT.find(line)?.groupValues?.get(1)?.toIntOrNull(),
+                    currentUa = FIELD_CURRENT.find(line)?.groupValues?.get(1)?.toIntOrNull(),
+                ),
+        )
+    }
+
+    private val HISTORY_STAMP = Regex("""^\s*\d{2}-\d{2} \d{2}:\d{2}:\d{2}\.\d{3}\s+(\d+)""")
 
     /*
      * Word boundaries, and not decoration: this device writes its own temperatures on the same
      * line as the battery's - `ap_temp=34 pa_temp=34 skin_temp=32` beside `temp=305` - and a bare
-     * `temp=` matches those too. The first version of this read them and drew a chart whose range
-     * was 3-32 degrees, because 34 tenths of a degree is 3.4.
+     * `temp=` matches those too, which reads 34 tenths of a degree as the battery's 3.4.
      */
     private val FIELD_TEMP = Regex("""\btemp=(\d+)""")
     private val FIELD_VOLT = Regex("""\bvolt=(\d+)""")
     private val FIELD_CURRENT = Regex("""\bcurrent=(-?\d+)""")
 
-    private fun parseStamp(text: String): Long? =
-        runCatching {
-                // The bare month and day, with the year taken from now: this is a rolling window of the
-                // last few days, so the year is never in question.
-                val year = SimpleDateFormat("yyyy", Locale.US).format(Date())
-                SimpleDateFormat("yyyy-MM-dd HH:mm:ss.SSS", Locale.US).parse("$year-$text")?.time
-            }
-            .getOrNull()
-
     // ---- the rest of the device ---------------------------------------------------
 
     data class SystemFacts(
         val model: String,
-        val device: String,
-        val brand: String,
         val android: String,
         val sdk: Int,
         val kernel: String,
@@ -471,18 +452,16 @@ object DeviceInfo {
         val cpuCores: Int,
     )
 
-    fun system(): SystemFacts {
+    private fun system(): SystemFacts {
         val activity = ShizukuApplication.application.getSystemService(ActivityManager::class.java)
         val memory = ActivityManager.MemoryInfo().also { activity?.getMemoryInfo(it) }
         val storage = runCatching { StatFs(Environment.getDataDirectory().path) }.getOrNull()
 
-        val totalMb = (memory.totalMem / 1024 / 1024).toInt()
-        val availMb = (memory.availMem / 1024 / 1024).toInt()
+        val totalMb = (memory.totalMem / BYTES_PER_MB).toInt()
+        val availMb = (memory.availMem / BYTES_PER_MB).toInt()
 
         return SystemFacts(
             model = "${Build.MANUFACTURER} ${Build.MODEL}".trim(),
-            device = Build.DEVICE,
-            brand = Build.BRAND,
             android = Build.VERSION.RELEASE,
             sdk = Build.VERSION.SDK_INT,
             // `os.version` first, because it is the only route an app has: /proc/version is
@@ -499,8 +478,8 @@ object DeviceInfo {
             uptimeMillis = SystemClock.elapsedRealtime(),
             memoryTotalMb = totalMb,
             memoryUsedMb = (totalMb - availMb).coerceAtLeast(0),
-            storageTotalMb = storage?.let { (it.totalBytes / 1024 / 1024).toInt() },
-            storageFreeMb = storage?.let { (it.availableBytes / 1024 / 1024).toInt() },
+            storageTotalMb = storage?.let { (it.totalBytes / BYTES_PER_MB).toInt() },
+            storageFreeMb = storage?.let { (it.availableBytes / BYTES_PER_MB).toInt() },
             cpuCores = Runtime.getRuntime().availableProcessors(),
         )
     }
@@ -590,110 +569,29 @@ object DeviceInfo {
                 ?.split('/')
                 ?.mapNotNull { it.trim().toDoubleOrNull() } ?: emptyList()
 
-        val processes = mutableListOf<Process>()
-        for (line in dump.lineSequence()) {
-            // The window ends at the total, and the lines past it belong to the next one.
-            if (line.contains("TOTAL")) break
-            val match = CPU_PROCESS.find(line) ?: continue
-            val percent = match.groupValues[1].toDoubleOrNull() ?: continue
-            if (percent <= 0.0) continue
-            processes += Process(match.groupValues[2], percent)
-        }
+        val processes =
+            dump
+                .lineSequence()
+                // The window ends at the total, and the lines past it belong to the next one.
+                .takeWhile { !it.contains("TOTAL") }
+                .mapNotNull { CPU_PROCESS.find(it) }
+                .mapNotNull { match ->
+                    match.groupValues[1].toDoubleOrNull()?.let { Process(match.groupValues[2], it) }
+                }
+                .filter { it.percent > 0.0 }
+                // Ordered here rather than trusted from the dump: the kernel sorts its own list, but
+                // the list is the point of the section, and a screen that reads 10%, 3%, 0.1%, 2% is
+                // read as broken however the dump wrote it.
+                .sortedByDescending { it.percent }
+                .toList()
 
-        // Ordered here rather than trusted from the dump: the kernel sorts its own list, but
-        // the list is the point of the section, and a screen that reads 10%, 3%, 0.1%, 2% is
-        // read as broken however the dump wrote it.
-        return Cpu(load, processes.sortedByDescending { it.percent })
+        return Cpu(load, processes)
     }
 
     // "  19% 4762/com.android.systemui: 15% user + 3.5% kernel / ...", and the same line with a
     // leading + when a process is new since the last dump. The name is lazy so that a name with a
     // colon in it - crtc_commit:203 - is taken whole rather than cut at the first one.
     private val CPU_PROCESS = Regex("""^\s*\+?([0-9.]+)%\s+\d+/(.+?):\s""")
-
-    /** Load averages as "1.51 / 0.51 / 0.10", the one, five and fifteen minute figures. */
-    fun loadAverage(load: List<Double>): String =
-        if (load.size < 3) "—"
-        else
-            load.take(3).joinToString(" / ") {
-                String.format(Locale.US, "%.2f", it)
-            }
-
-    /** Uptime as "3 d 4 h 12 m", which is how somebody reads it. */
-    fun uptime(millis: Long): String {
-        val minutes = millis / 60_000
-        val days = minutes / (60 * 24)
-        val hours = minutes % (60 * 24) / 60
-        val mins = minutes % 60
-        return buildString {
-            if (days > 0) append("$days d ")
-            if (days > 0 || hours > 0) append("$hours h ")
-            append("$mins m")
-        }
-    }
-
-    /** Megabytes as gigabytes, for the figures that read better that way. */
-    fun gigabytes(mb: Int?): String = if (mb == null) "—" else String.format(Locale.US, "%.1f GB", mb / 1024.0)
-
-    /** How full something is, as a percentage, or null when the whole is unknown. */
-    fun percent(part: Int?, whole: Int?): Int? {
-        if (part == null || whole == null || whole <= 0) return null
-        return ((part.toLong() * 100) / whole).toInt().coerceIn(0, 100)
-    }
-
-    /** Volts from millivolts. */
-    fun volts(mv: Int?): String = if (mv == null) "—" else String.format(Locale.US, "%.3f V", mv / 1000.0)
-
-    /**
-     * Milliamps from microamps, with the sign kept: negative is discharging.
-     *
-     * One decimal, because the readings that matter are small ones - an idle phone on the charger draws a milliamp or
-     * three, and rounding those to whole numbers turned them into zero.
-     */
-    fun amps(ua: Int?): String = if (ua == null) "—" else String.format(Locale.US, "%.1f mA", ua / 1000.0)
-
-    /** Degrees, one decimal. */
-    fun celsius(t: Double?): String = if (t == null) "—" else String.format(Locale.US, "%.1f °C", t)
-
-    /**
-     * A thermal zone's name as a label: the kernel writes them lowercase and hyphenated, and `gpuss-0` reads better as
-     * `GPUSS-0`.
-     */
-    fun thermalLabel(name: String): String = name.uppercase(Locale.US)
-
-    /** A process's share of the CPU, one decimal. */
-    fun percentText(percent: Double): String = String.format(Locale.US, "%.1f%%", percent)
-
-    /** The battery's status, as words. */
-    fun statusText(status: Int?): String =
-        when (status) {
-            BatteryManager.BATTERY_STATUS_CHARGING -> "Charging"
-            BatteryManager.BATTERY_STATUS_DISCHARGING -> "Discharging"
-            BatteryManager.BATTERY_STATUS_FULL -> "Full"
-            BatteryManager.BATTERY_STATUS_NOT_CHARGING -> "Not charging"
-            else -> "—"
-        }
-
-    /** The platform's health flag, which is a verdict rather than a number. */
-    fun healthText(health: Int?): String =
-        when (health) {
-            BatteryManager.BATTERY_HEALTH_GOOD -> "Good"
-            BatteryManager.BATTERY_HEALTH_OVERHEAT -> "Overheating"
-            BatteryManager.BATTERY_HEALTH_DEAD -> "Dead"
-            BatteryManager.BATTERY_HEALTH_OVER_VOLTAGE -> "Over voltage"
-            BatteryManager.BATTERY_HEALTH_COLD -> "Cold"
-            BatteryManager.BATTERY_HEALTH_UNSPECIFIED_FAILURE -> "Failure"
-            else -> "—"
-        }
-
-    /** Where the charge is coming from, or none. */
-    fun plugText(plugged: Int?): String =
-        when (plugged) {
-            BatteryManager.BATTERY_PLUGGED_AC -> "AC"
-            BatteryManager.BATTERY_PLUGGED_USB -> "USB"
-            BatteryManager.BATTERY_PLUGGED_WIRELESS -> "Wireless"
-            else -> "Not plugged in"
-        }
 
     // ---- and Shizuku itself -------------------------------------------------------
 
@@ -704,7 +602,6 @@ object DeviceInfo {
     data class ShizukuState(
         val running: Boolean,
         val uid: Int?,
-        val version: Int?,
         val startMethod: String,
         val transport: String,
         val watchdog: Boolean,
@@ -712,15 +609,12 @@ object DeviceInfo {
         val heldSignals: List<String>,
     )
 
-    fun shizuku(): ShizukuState {
+    private fun shizuku(): ShizukuState {
         val running = runCatching { Shizuku.pingBinder() }.getOrDefault(false)
-        val version = runCatching { Shizuku.requireServer().version }.getOrNull()
-
         val uid = if (running) runCatching { Shizuku.requireServer().uid }.getOrNull() else null
         return ShizukuState(
             running = running,
             uid = uid,
-            version = version,
             startMethod =
                 when (StartConfigPolicy.serverKind(running)) {
                     StartConfigPolicy.ServerKind.NOT_RUNNING -> "Not running"
@@ -728,9 +622,11 @@ object DeviceInfo {
                 },
             transport = if (running) ShizukuApplication.appContext.liveAdbTransports() else "—",
             watchdog = ShizukuSettings.getWatchdog(),
-            hiddenFor = Hiding.foregroundPackage(),
+            hiddenFor = HidingForeground.foregroundPackage(),
             heldSignals =
-                Signal.entries.filter { Hiding.isSignalEnabled(it) && Hiding.appsFor(it).isNotEmpty() }.map { it.name },
+                Signal.entries
+                    .filter { HidingLists.isSignalEnabled(it) && HidingLists.appsFor(it).isNotEmpty() }
+                    .map { it.name },
         )
     }
 }

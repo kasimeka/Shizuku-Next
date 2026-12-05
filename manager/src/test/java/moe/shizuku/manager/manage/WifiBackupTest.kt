@@ -1,6 +1,5 @@
 package moe.shizuku.manager.manage
 
-import android.os.Build
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -69,7 +68,7 @@ class WifiBackupTest {
 
     @Test
     fun `a plain file is the text, and reads back`() {
-        val bytes = WifiBackup.encode(networks, WifiBackup.Format.PLAIN, password = null)!!
+        val bytes = WifiBackup.encode(networks, WifiBackup.Format.PLAIN, password = null)
 
         assertEquals(WifiBackup.Kind.TEXT, WifiBackup.kind(bytes))
         assertArrayEquals(networks.toTypedArray(), decoded(bytes).toTypedArray())
@@ -77,7 +76,7 @@ class WifiBackupTest {
 
     @Test
     fun `a compressed file is gzip and reads back`() {
-        val bytes = WifiBackup.encode(networks, WifiBackup.Format.COMPRESSED, password = null)!!
+        val bytes = WifiBackup.encode(networks, WifiBackup.Format.COMPRESSED, password = null)
 
         assertEquals(WifiBackup.Kind.GZIP, WifiBackup.kind(bytes))
         assertArrayEquals(networks.toTypedArray(), decoded(bytes).toTypedArray())
@@ -90,18 +89,18 @@ class WifiBackupTest {
             // Through the cipher directly rather than through [WifiBackup.encode]: a JVM has no
             // device version, so the guard that keeps this off Android 7 refuses a password here,
             // and that refusal is the test below rather than this one.
-            val container = WifiBackup.encrypt(inner, "correct horse", format)
+            val container = WifiBackupCipher.encrypt(inner, "correct horse", format)
 
             assertEquals(format.name, WifiBackup.Kind.ENCRYPTED, WifiBackup.kind(container))
-            assertArrayEquals(format.name, inner, WifiBackup.decrypt(container, "correct horse"))
+            assertArrayEquals(format.name, inner, WifiBackupCipher.decrypt(container, "correct horse"))
         }
     }
 
     @Test
     fun `the container says nothing about what is inside it`() {
         val inner = WifiBackup.text(networks).toByteArray()
-        val one = WifiBackup.encrypt(inner, "pw", WifiBackup.Format.COMPRESSED)
-        val other = WifiBackup.encrypt(inner, "pw", WifiBackup.Format.COMPRESSED)
+        val one = WifiBackupCipher.encrypt(inner, "pw", WifiBackup.Format.COMPRESSED)
+        val other = WifiBackupCipher.encrypt(inner, "pw", WifiBackup.Format.COMPRESSED)
 
         // A fresh salt and vector every time, or two exports of one phone would be the same file.
         assertNotEquals(one.toList(), other.toList())
@@ -112,7 +111,7 @@ class WifiBackupTest {
     @Test
     fun `an encrypted file with no password asks for one rather than failing`() {
         val container =
-            WifiBackup.encrypt(
+            WifiBackupCipher.encrypt(
                 WifiBackup.text(networks).toByteArray(),
                 "pw",
                 WifiBackup.Format.PLAIN,
@@ -125,7 +124,7 @@ class WifiBackupTest {
     @Test
     fun `the wrong password is a failure, not an empty list`() {
         val container =
-            WifiBackup.encrypt(
+            WifiBackupCipher.encrypt(
                 WifiBackup.text(networks).toByteArray(),
                 "pw",
                 WifiBackup.Format.PLAIN,
@@ -133,7 +132,7 @@ class WifiBackupTest {
 
         // The tag decides it, not a comparison of text: a wrong password comes back as nothing at
         // all rather than as noise for a parser to choke on.
-        assertNull(WifiBackup.decrypt(container, "not the password"))
+        assertNull(WifiBackupCipher.decrypt(container, "not the password"))
     }
 
     @Test
@@ -173,12 +172,11 @@ class WifiBackupTest {
     }
 
     @Test
-    fun `a password is refused where the key stretching does not exist`() {
-        // A JVM has no device version, so the guard reads as "too old" - the branch that must not
-        // call the Android 8 API. A password is then refused rather than written into a file this
-        // phone could not read back.
-        assertEquals(Build.VERSION.SDK_INT >= Build.VERSION_CODES.O, WifiBackup.canEncrypt())
-        assertNull(WifiBackup.encode(networks, WifiBackup.Format.PLAIN, password = "pw"))
+    fun `a password encrypts the file, and it reads back with it`() {
+        val bytes = WifiBackup.encode(networks, WifiBackup.Format.PLAIN, password = "pw")
+
+        assertFalse(String(bytes, Charsets.ISO_8859_1).contains("hunter2"))
+        assertArrayEquals(networks.toTypedArray(), decoded(bytes, "pw").toTypedArray())
     }
 
     private fun decoded(bytes: ByteArray, password: String? = null): List<WifiBackup.Network> =

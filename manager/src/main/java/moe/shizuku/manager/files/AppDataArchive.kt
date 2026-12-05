@@ -1,5 +1,6 @@
 package moe.shizuku.manager.files
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.net.Uri
 import android.os.ParcelFileDescriptor
@@ -43,11 +44,15 @@ object AppDataArchive {
     private const val OBB = "obb"
 
     private const val CHUNK = 64 * 1024
+    private const val MANIFEST_READ_BYTES = 4096
     private const val MAX_MANIFEST = 64 * 1024
+    private const val MANIFEST_INDENT = 2
     private const val WORKSPACE = "/data/local/tmp"
 
     private data class Section(val key: String, val root: String)
 
+    // The shell reads these paths, not this app.
+    @SuppressLint("SdCardPath")
     private val SECTIONS =
         listOf(
             Section(DATA, "/sdcard/Android/data"),
@@ -62,10 +67,17 @@ object AppDataArchive {
         var touched: Boolean = false
     }
 
-    private data class Scale(val bytes: Long, val files: Int)
+    /** What an export or import reports to, and asks whether to stop. */
+    private class Task(val onProgress: (FileOperations.Progress) -> Unit, val cancelled: () -> Boolean)
+
+    /** Where an import stages the archive and unpacks it, named by one id so a backup is recognisable as its own. */
+    private class ImportPaths(val id: String) {
+        val staging = "$WORKSPACE/shizuku-appdata-$id.zip"
+        val work = "$WORKSPACE/shizuku-appdata-$id"
+    }
 
     sealed interface Outcome {
-        data class Done(val sections: List<String>) : Outcome
+        data object Done : Outcome
 
         data class Failed(val message: String) : Outcome
 
@@ -92,6 +104,7 @@ object AppDataArchive {
      * underneath it. The user picked [uri] through CreateDocument, so a failed or cancelled export removes the partial
      * file instead of leaving something that looks usable.
      */
+    @Suppress("TooGenericExceptionCaught") // Whatever stops an export is shown as its outcome.
     suspend fun export(
         context: Context,
         packageName: String,
@@ -102,94 +115,108 @@ object AppDataArchive {
         withContext(Dispatchers.IO) {
             var keep = false
             try {
-                val result = exportNow(context, packageName, uri, onProgress, cancelled)
+                val result = Task(onProgress, cancelled).exportNow(context, packageName, uri)
                 keep = result is Outcome.Done
                 result
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Throwable) {
+            } catch (e: Exception) {
                 Outcome.Failed(e.message ?: "could not export app data")
             } finally {
                 if (!keep) deleteDocument(context, uri)
             }
         }
 
-    private fun exportNow(
-        context: Context,
-        packageName: String,
-        uri: Uri,
-        onProgress: (FileOperations.Progress) -> Unit,
-        cancelled: () -> Boolean,
-    ): Outcome {
+    private fun Task.exportNow(context: Context, packageName: String, uri: Uri): Outcome {
         if (cancelled()) return Outcome.Cancelled
 
         val present = SECTIONS.filter { PrivilegedFiles.exists(pathFor(packageName, it)) }
-        if (present.isEmpty()) {
-            return Outcome.Failed("this app has no OBB or external data")
+        return when {
+            present.isEmpty() -> Outcome.Failed("this app has no OBB or external data")
+            !PackageTools.forceStop(packageName) -> Outcome.Failed("could not stop the app")
+            else -> writeArchive(context, uri, packageName, present)
         }
-
-        if (!PackageTools.forceStop(context, packageName)) {
-            return Outcome.Failed("could not stop the app")
-        }
-
-        val total =
-            present.fold(0L) { sum, section ->
-                sum + weigh(pathFor(packageName, section), cancelled).bytes
-            }
-        if (cancelled()) return Outcome.Cancelled
-
-        val output =
-            context.contentResolver.openOutputStream(uri) ?: return Outcome.Failed("could not open the chosen file")
-
-        output.use { raw ->
-            ZipOutputStream(raw).use { zip ->
-                writeManifest(zip, packageName, present.map { it.key })
-                onProgress(FileOperations.Progress(FileOperations.Stage.COMPRESSING, "", 0, total))
-
-                var done = 0L
-                for (section in present) {
-                    val root = pathFor(packageName, section)
-                    zip.putNextEntry(ZipEntry("${section.key}/"))
-                    zip.closeEntry()
-
-                    val entries = ArrayList<Pair<String, Boolean>>()
-                    collect(root, cancelled) { path, directory, _ ->
-                        if (path != root) entries.add(path to directory)
-                    }
-                    if (cancelled()) return Outcome.Cancelled
-
-                    for ((path, directory) in entries) {
-                        if (cancelled()) return Outcome.Cancelled
-                        val relative = path.removePrefix(root).removePrefix("/")
-                        val entryName = "${section.key}/$relative"
-                        if (directory) {
-                            zip.putNextEntry(ZipEntry("$entryName/"))
-                            zip.closeEntry()
-                            continue
-                        }
-
-                        zip.putNextEntry(ZipEntry(entryName))
-                        PrivilegedFiles.openRead(path).use { descriptor ->
-                            ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { input ->
-                                val moved = pump(input, zip, cancelled) ?: return Outcome.Cancelled
-                                done += moved
-                                onProgress(
-                                    FileOperations.Progress(
-                                        FileOperations.Stage.COMPRESSING,
-                                        File(path).name,
-                                        done,
-                                        total,
-                                    )
-                                )
-                            }
-                        }
-                        zip.closeEntry()
-                    }
-                }
-            }
-        }
-        return Outcome.Done(present.map { it.key })
     }
+
+    private fun Task.writeArchive(context: Context, uri: Uri, packageName: String, present: List<Section>): Outcome {
+        val total = present.sumOf { weigh(pathFor(packageName, it), cancelled) }
+        return if (cancelled()) {
+            Outcome.Cancelled
+        } else {
+            context.contentResolver.openOutputStream(uri)?.use { raw ->
+                ZipOutputStream(raw).use { zip -> writeSections(zip, packageName, present, total) }
+            } ?: Outcome.Failed("could not open the chosen file")
+        }
+    }
+
+    private fun Task.writeSections(
+        zip: ZipOutputStream,
+        packageName: String,
+        present: List<Section>,
+        total: Long,
+    ): Outcome {
+        writeManifest(zip, packageName, present.map { it.key })
+        onProgress(FileOperations.Progress(FileOperations.Stage.COMPRESSING, "", 0, total))
+
+        var done = 0L
+        val finished = present.all { section ->
+            writeSection(zip, pathFor(packageName, section), section.key, done, total)?.also { done += it } != null
+        }
+        return if (finished) Outcome.Done else Outcome.Cancelled
+    }
+
+    /** Writes everything under [root] as the section [key], and answers the bytes it held, or null when cancelled. */
+    private fun Task.writeSection(
+        zip: ZipOutputStream,
+        root: String,
+        key: String,
+        doneBefore: Long,
+        total: Long,
+    ): Long? {
+        zip.putNextEntry(ZipEntry("$key/"))
+        zip.closeEntry()
+
+        val entries = buildList {
+            collect(root, cancelled) { path, directory -> if (path != root) add(path to directory) }
+        }
+        if (cancelled()) return null
+
+        var done = 0L
+        val finished = entries.all { (path, directory) ->
+            val entryName = "$key/${path.removePrefix(root).removePrefix("/")}"
+            writeEntry(zip, entryName, path, directory)?.also { moved ->
+                done += moved
+                if (!directory) {
+                    onProgress(
+                        FileOperations.Progress(
+                            FileOperations.Stage.COMPRESSING,
+                            File(path).name,
+                            doneBefore + done,
+                            total,
+                        )
+                    )
+                }
+            } != null
+        }
+        return if (finished) done else null
+    }
+
+    /** Writes one entry into [zip], and answers the bytes it held, or null when it was cancelled. */
+    private fun Task.writeEntry(zip: ZipOutputStream, entryName: String, path: String, directory: Boolean): Long? =
+        when {
+            cancelled() -> null
+            directory -> {
+                zip.putNextEntry(ZipEntry("$entryName/"))
+                zip.closeEntry()
+                0L
+            }
+            else -> {
+                zip.putNextEntry(ZipEntry(entryName))
+                ParcelFileDescriptor.AutoCloseInputStream(PrivilegedFiles.openRead(path))
+                    .use { input -> pump(input, zip, cancelled) }
+                    ?.also { zip.closeEntry() }
+            }
+        }
 
     /**
      * Replaces the sections named by an archive.
@@ -199,6 +226,7 @@ object AppDataArchive {
      * stopped before that rename and is left stopped: starting it while its files are being replaced is how a game
      * writes over the restore.
      */
+    @Suppress("TooGenericExceptionCaught") // Whatever stops an import is rolled back and shown as its outcome.
     suspend fun import(
         context: Context,
         packageName: String,
@@ -207,139 +235,143 @@ object AppDataArchive {
         cancelled: () -> Boolean,
     ): Outcome =
         withContext(Dispatchers.IO) {
-            val id = UUID.randomUUID().toString().replace("-", "")
-            val staging = "$WORKSPACE/shizuku-appdata-$id.zip"
-            val work = "$WORKSPACE/shizuku-appdata-$id"
-            var targets: MutableList<Target>? = null
+            val paths = ImportPaths(UUID.randomUUID().toString().replace("-", ""))
+            val targets = mutableListOf<Target>()
 
             try {
-                stage(context, uri, staging)
-                if (cancelled()) return@withContext Outcome.Cancelled
-
-                val manifest =
-                    readManifest(staging)
-                        ?: return@withContext Outcome.Failed("that file is not a Shizuku app data archive")
-                if (manifest.packageName != packageName) {
-                    return@withContext Outcome.Failed("that archive belongs to ${manifest.packageName}")
-                }
-                if (cancelled()) return@withContext Outcome.Cancelled
-
-                when (val extracted = FileOperations.extract(staging, work, onProgress, cancelled)) {
-                    FileOperations.Outcome.Done -> Unit
-                    FileOperations.Outcome.Cancelled -> return@withContext Outcome.Cancelled
-                    is FileOperations.Outcome.Failed -> return@withContext Outcome.Failed(extracted.message)
-                }
-
-                val expected = (manifest.sections + MANIFEST).toSet()
-                val top = PrivilegedFiles.list(work).map { it.name }.toSet()
-                if (top != expected) {
-                    return@withContext Outcome.Failed("the archive does not match its manifest")
-                }
-                for (section in manifest.sections) {
-                    if (!PrivilegedFiles.exists("$work/$section")) {
-                        return@withContext Outcome.Failed("the archive is missing $section")
-                    }
-                }
-
-                if (!PackageTools.forceStop(context, packageName)) {
-                    return@withContext Outcome.Failed("could not stop the app")
-                }
-
-                val targetList =
-                    manifest.sections.mapTo(ArrayList()) { key ->
-                        Target(key, targetFor(packageName, key))
-                    }
-                targets = targetList
-
-                // Rename every existing target before copying anything. If one cannot be moved, put
-                // back the ones that already were and leave the device exactly as it was.
-                for (target in targetList) {
-                    if (cancelled()) {
-                        rollback(targetList)
-                        return@withContext Outcome.Cancelled
-                    }
-                    if (!PrivilegedFiles.exists(target.path)) continue
-                    val backup = "${target.path}.shizuku-import-$id"
-                    if (!PrivilegedFiles.rename(target.path, backup)) {
-                        rollback(targetList)
-                        return@withContext Outcome.Failed("could not move ${target.path} aside")
-                    }
-                    target.backup = backup
-                }
-
-                for (target in targetList) {
-                    if (cancelled()) {
-                        rollback(targetList)
-                        return@withContext Outcome.Cancelled
-                    }
-                    val source = "$work/${target.key}"
-                    if (!PrivilegedFiles.exists(target.path)) {
-                        PrivilegedFiles.mkdir(target.path)
-                        target.touched = true
-                    }
-                    val children = PrivilegedFiles.list(source).map { "$source/${it.name}" }
-                    when (val copied = FileOperations.copy(children, target.path, onProgress, cancelled)) {
-                        FileOperations.Outcome.Done -> Unit
-                        FileOperations.Outcome.Cancelled -> {
-                            rollback(targetList)
-                            return@withContext Outcome.Cancelled
-                        }
-                        is FileOperations.Outcome.Failed -> {
-                            rollback(targetList)
-                            return@withContext Outcome.Failed(copied.message)
-                        }
-                    }
-                }
-
-                // The new data is in place. The old copies are no longer needed.
-                targetList.forEach { target ->
-                    target.backup?.let { backup -> runCatching { PrivilegedFiles.delete(backup) } }
-                }
-                Outcome.Done(manifest.sections)
+                Task(onProgress, cancelled).importNow(context, packageName, uri, paths, targets)
             } catch (e: CancellationException) {
-                targets?.let(::rollback)
+                rollback(targets)
                 throw e
-            } catch (e: Throwable) {
-                targets?.let(::rollback)
+            } catch (e: Exception) {
+                rollback(targets)
                 Outcome.Failed(e.message ?: "could not import app data")
             } finally {
-                runCatching { if (PrivilegedFiles.exists(work)) PrivilegedFiles.delete(work) }
-                runCatching { if (PrivilegedFiles.exists(staging)) PrivilegedFiles.delete(staging) }
+                runCatching { if (PrivilegedFiles.exists(paths.work)) PrivilegedFiles.delete(paths.work) }
+                runCatching { if (PrivilegedFiles.exists(paths.staging)) PrivilegedFiles.delete(paths.staging) }
             }
         }
+
+    /** The import itself; [targets] is filled in as soon as there are any, so a failure can put them back. */
+    private suspend fun Task.importNow(
+        context: Context,
+        packageName: String,
+        uri: Uri,
+        paths: ImportPaths,
+        targets: MutableList<Target>,
+    ): Outcome {
+        stage(context, uri, paths.staging)
+        val manifest = if (cancelled()) null else readManifest(paths.staging)
+        return when {
+            cancelled() -> Outcome.Cancelled
+            manifest == null -> Outcome.Failed("that file is not a Shizuku app data archive")
+            manifest.packageName != packageName -> Outcome.Failed("that archive belongs to ${manifest.packageName}")
+            else ->
+                unpack(manifest.sections, paths)
+                    ?: stopApp(packageName)
+                    ?: replace(packageName, manifest.sections, paths, targets)
+        }
+    }
+
+    /** Unpacks the staged archive and checks it holds what its manifest says; null when it does. */
+    private suspend fun Task.unpack(sections: List<String>, paths: ImportPaths): Outcome? =
+        when (val extracted = FileOperations.extract(paths.staging, paths.work, onProgress, cancelled)) {
+            FileOperations.Outcome.Done -> mismatch(sections, paths.work)
+            FileOperations.Outcome.Cancelled -> Outcome.Cancelled
+            is FileOperations.Outcome.Failed -> Outcome.Failed(extracted.message)
+        }
+
+    private fun mismatch(sections: List<String>, work: String): Outcome? {
+        val top = PrivilegedFiles.list(work).map { it.name }.toSet()
+        return if (top != (sections + MANIFEST).toSet()) {
+            Outcome.Failed("the archive does not match its manifest")
+        } else {
+            sections
+                .firstOrNull { !PrivilegedFiles.exists("$work/$it") }
+                ?.let { Outcome.Failed("the archive is missing $it") }
+        }
+    }
+
+    private fun stopApp(packageName: String): Outcome? =
+        if (PackageTools.forceStop(packageName)) null else Outcome.Failed("could not stop the app")
+
+    private suspend fun Task.replace(
+        packageName: String,
+        sections: List<String>,
+        paths: ImportPaths,
+        targets: MutableList<Target>,
+    ): Outcome {
+        sections.mapTo(targets) { key -> Target(key, targetFor(packageName, key)) }
+
+        // Rename every existing target before copying anything. If one cannot be moved, put back
+        // the ones that already were and leave the device exactly as it was.
+        val stopped = moveAside(targets, paths.id) ?: copyIn(targets, paths.work)
+        if (stopped != null) {
+            rollback(targets)
+            return stopped
+        }
+
+        // The new data is in place. The old copies are no longer needed.
+        targets.forEach { target -> target.backup?.let { backup -> runCatching { PrivilegedFiles.delete(backup) } } }
+        return Outcome.Done
+    }
+
+    private fun Task.moveAside(targets: List<Target>, id: String): Outcome? = targets.firstNotNullOfOrNull { target ->
+        val backup = "${target.path}.shizuku-import-$id"
+        when {
+            cancelled() -> Outcome.Cancelled
+            !PrivilegedFiles.exists(target.path) -> null
+            PrivilegedFiles.rename(target.path, backup) -> {
+                target.backup = backup
+                null
+            }
+            else -> Outcome.Failed("could not move ${target.path} aside")
+        }
+    }
+
+    private suspend fun Task.copyIn(targets: List<Target>, work: String): Outcome? =
+        targets.firstNotNullOfOrNull { target ->
+            if (cancelled()) Outcome.Cancelled else copyInto(target, work)
+        }
+
+    private suspend fun Task.copyInto(target: Target, work: String): Outcome? {
+        val source = "$work/${target.key}"
+        if (!PrivilegedFiles.exists(target.path)) {
+            PrivilegedFiles.mkdir(target.path)
+            target.touched = true
+        }
+        val children = PrivilegedFiles.list(source).map { "$source/${it.name}" }
+        return when (val copied = FileOperations.copy(children, target.path, onProgress, cancelled)) {
+            FileOperations.Outcome.Done -> null
+            FileOperations.Outcome.Cancelled -> Outcome.Cancelled
+            is FileOperations.Outcome.Failed -> Outcome.Failed(copied.message)
+        }
+    }
 
     private fun stage(context: Context, uri: Uri, target: String) {
         val input = context.contentResolver.openInputStream(uri) ?: throw IOException("could not open the chosen file")
         input.use { source ->
-            PrivilegedFiles.openWrite(target).use { descriptor ->
-                ParcelFileDescriptor.AutoCloseOutputStream(descriptor).use { sink ->
-                    source.copyTo(sink, CHUNK)
-                }
+            ParcelFileDescriptor.AutoCloseOutputStream(PrivilegedFiles.openWrite(target)).use { sink ->
+                source.copyTo(sink, CHUNK)
             }
         }
     }
 
-    private fun readManifest(path: String): Manifest? {
-        var manifest: Manifest? = null
-        PrivilegedFiles.openRead(path).use { descriptor ->
-            ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { input ->
-                ZipInputStream(input).use { zip ->
-                    while (true) {
-                        val entry = zip.nextEntry ?: break
-                        val name = entry.name
-                        if (name == MANIFEST) {
-                            if (manifest != null) return null
-                            val text = readLimited(zip) ?: return null
-                            manifest = parseManifest(text) ?: return null
-                        } else if (!name.startsWith("$DATA/") && !name.startsWith("$OBB/")) {
-                            return null
+    /** The archive's manifest, or null when it has none, has two, or holds anything outside its sections. */
+    private fun readManifest(path: String): Manifest? =
+        ZipInputStream(ParcelFileDescriptor.AutoCloseInputStream(PrivilegedFiles.openRead(path))).use { zip ->
+            var manifest: Manifest? = null
+            val valid =
+                generateSequence { zip.nextEntry }
+                    .all { entry ->
+                        if (entry.name == MANIFEST) {
+                            manifest == null && readLimited(zip)?.let(::parseManifest)?.also { manifest = it } != null
+                        } else {
+                            entry.name.startsWith("$DATA/") || entry.name.startsWith("$OBB/")
                         }
                     }
-                }
-            }
+            if (valid) manifest else null
         }
-        return manifest
-    }
 
     private fun parseManifest(text: String): Manifest? =
         runCatching {
@@ -350,20 +382,17 @@ object AppDataArchive {
                 if (packageName.isBlank()) return null
 
                 val array = root.optJSONArray("sections") ?: return null
-                val sections = ArrayList<String>()
-                for (index in 0 until array.length()) {
-                    val key = array.optString(index)
-                    if (key !in KEYS || key in sections) return null
-                    sections.add(key)
+                val sections = (0 until array.length()).map { array.optString(it) }
+                if (sections.isEmpty() || sections.any { it !in KEYS } || sections.distinct().size != sections.size) {
+                    return null
                 }
-                if (sections.isEmpty()) return null
                 Manifest(packageName, sections)
             }
             .getOrNull()
 
     private fun readLimited(input: InputStream): String? {
         val output = ByteArrayOutputStream()
-        val buffer = ByteArray(4096)
+        val buffer = ByteArray(MANIFEST_READ_BYTES)
         while (true) {
             val read = input.read(buffer)
             if (read <= 0) break
@@ -382,18 +411,14 @@ object AppDataArchive {
                 .put("exportedAt", SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssZ", Locale.US).format(Date()))
                 .put("sections", JSONArray(sections))
         zip.putNextEntry(ZipEntry(MANIFEST))
-        zip.write(manifest.toString(2).toByteArray(Charsets.UTF_8))
+        zip.write(manifest.toString(MANIFEST_INDENT).toByteArray(Charsets.UTF_8))
         zip.closeEntry()
     }
 
-    private fun collect(
-        path: String,
-        cancelled: () -> Boolean,
-        onEach: (String, Boolean, Long) -> Unit,
-    ) {
+    private fun collect(path: String, cancelled: () -> Boolean, onEach: (String, Boolean) -> Unit) {
         if (cancelled()) return
         val entry = entryOf(path) ?: throw IOException("$path is no longer there")
-        onEach(path, entry.directory, entry.size)
+        onEach(path, entry.directory)
         if (!entry.directory) return
 
         for (child in PrivilegedFiles.list(path)) {
@@ -402,18 +427,17 @@ object AppDataArchive {
         }
     }
 
-    private fun weigh(path: String, cancelled: () -> Boolean): Scale {
-        if (cancelled()) return Scale(0, 0)
+    private fun weigh(path: String, cancelled: () -> Boolean): Long {
+        if (cancelled()) return 0
         val entry = entryOf(path) ?: throw IOException("$path is no longer there")
-        if (!entry.directory) return Scale(entry.size, 1)
-
-        var scale = Scale(0, 0)
-        for (child in PrivilegedFiles.list(path)) {
-            if (cancelled()) return scale
-            val childScale = weigh(join(path, child.name), cancelled)
-            scale = Scale(scale.bytes + childScale.bytes, scale.files + childScale.files)
+        return if (entry.directory) {
+            PrivilegedFiles.list(path)
+                .asSequence()
+                .takeWhile { !cancelled() }
+                .sumOf { weigh(join(path, it.name), cancelled) }
+        } else {
+            entry.size
         }
-        return scale
     }
 
     private fun entryOf(path: String): PrivilegedFiles.Entry? =
@@ -454,8 +478,8 @@ object AppDataArchive {
     }
 
     private fun pathFor(packageName: String, section: Section): String {
-        if (packageName.isBlank() || packageName.contains('/') || packageName.contains('\\')) {
-            throw IllegalArgumentException("invalid package name")
+        require(packageName.isNotBlank() && !packageName.contains('/') && !packageName.contains('\\')) {
+            "invalid package name"
         }
         return "${section.root}/$packageName"
     }

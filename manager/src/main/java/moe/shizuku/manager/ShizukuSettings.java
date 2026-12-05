@@ -6,7 +6,6 @@ import android.content.ContextWrapper;
 import android.content.SharedPreferences;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
-import android.os.Build;
 import android.provider.Settings;
 import android.text.TextUtils;
 import androidx.annotation.IntDef;
@@ -45,7 +44,6 @@ public class ShizukuSettings {
 
         /** The mode that watch is holding, or -1 when it is not holding one. */
         public static final String KEY_RINGER_LOCK_MODE = "ringer_lock_mode";
-        public static final String KEY_TRANSLATION = "translation";
         public static final String KEY_LIGHT_THEME = "light_theme";
         public static final String KEY_NIGHT_MODE = "night_mode";
         public static final String KEY_BLACK_NIGHT_THEME = "black_night_theme";
@@ -78,10 +76,7 @@ public class ShizukuSettings {
 
         /** The newest release a background check has already notified about. */
         public static final String KEY_LAST_NOTIFIED_UPDATE = "last_notified_update";
-        public static final String KEY_HELP = "help";
-        public static final String KEY_REPORT_BUG = "report_bug";
         public static final String KEY_LEGACY_PAIRING = "legacy_pairing";
-        public static final String KEY_CATEGORY_ADVANCED = "category_advanced";
         public static final String KEY_MANUALLY_STOPPED = "manually_stopped";
         public static final String KEY_LAST_ADB_TRANSPORT = "last_adb_transport";
 
@@ -124,20 +119,16 @@ public class ShizukuSettings {
 
     private static SharedPreferences sPreferences;
 
+    private ShizukuSettings() {}
+
+    @NonNull
     public static SharedPreferences getPreferences() {
         return sPreferences;
     }
 
     @NonNull
     private static Context getSettingsStorageContext(@NonNull Context context) {
-        Context storageContext;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            storageContext = context.createDeviceProtectedStorageContext();
-        } else {
-            storageContext = context;
-        }
-
-        storageContext = new ContextWrapper(storageContext) {
+        return new ContextWrapper(context.createDeviceProtectedStorageContext()) {
             @Override
             public SharedPreferences getSharedPreferences(String name, int mode) {
                 try {
@@ -148,11 +139,9 @@ public class ShizukuSettings {
                 }
             }
         };
-
-        return storageContext;
     }
 
-    public static void initialize(Context context) {
+    public static void initialize(@NonNull Context context) {
         if (sPreferences == null) {
             sPreferences = getSettingsStorageContext(context)
                 .getSharedPreferences(NAME, Context.MODE_PRIVATE);
@@ -170,7 +159,7 @@ public class ShizukuSettings {
      * update time still equals its install time: every update moves the former and leaves the
      * latter alone.
      */
-    public static boolean isSetupDone(Context context) {
+    public static boolean isSetupDone(@NonNull Context context) {
         SharedPreferences prefs = getPreferences();
         if (prefs.contains(Keys.KEY_SETUP_DONE)) {
             return prefs.getBoolean(Keys.KEY_SETUP_DONE, true);
@@ -229,29 +218,17 @@ public class ShizukuSettings {
         }
         if (prefs.contains(Keys.KEY_START_METHOD)) {
             int method = prefs.getInt(Keys.KEY_START_METHOD, StartMethod.WIRELESS);
-            // 2 and 3 were the System and Root start methods, which this build no longer has.
+            // 2 and 3 are the retired System and Root start methods.
             if (method != StartMethod.WIRELESS
                     && method != StartMethod.USB
                     && method != StartMethod.LOOPBACK) {
                 method = StartMethod.WIRELESS;
                 prefs.edit().putInt(Keys.KEY_START_METHOD, method).apply();
             }
-            // Wireless debugging is Android 11 and newer. A setting carried over from a newer
-            // device, or stored before this check existed, would otherwise send every start to
-            // a method this Android version cannot run. Android never becomes older, so the
-            // stored choice can be moved to USB for good.
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R
-                    && (method == StartMethod.WIRELESS
-                    || method == StartMethod.LOOPBACK)) {
-                method = StartMethod.USB;
-                prefs.edit().putInt(Keys.KEY_START_METHOD, method).apply();
-            }
             return method;
         }
 
-        @StartMethod int method = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
-                ? StartMethod.WIRELESS
-                : StartMethod.USB;
+        @StartMethod int method = StartMethod.WIRELESS;
         prefs.edit().putInt(Keys.KEY_START_METHOD, method).apply();
         return method;
     }
@@ -305,20 +282,22 @@ public class ShizukuSettings {
         getPreferences().edit().putInt(Keys.KEY_RINGER_LOCK_MODE, mode).apply();
     }
 
+    @NonNull
     public static String getLastPromptedVersion() {
         return getPreferences().getString("lastPromptedVersion", "");
     }
 
-    public static void setLastPromptedVersion(String version) {
+    public static void setLastPromptedVersion(@NonNull String version) {
         getPreferences().edit().putString("lastPromptedVersion", version).apply();
     }
 
     /** The newest release a background check has already offered in a notification. */
+    @NonNull
     public static String getLastNotifiedUpdate() {
         return getPreferences().getString(Keys.KEY_LAST_NOTIFIED_UPDATE, "");
     }
 
-    public static void setLastNotifiedUpdate(String version) {
+    public static void setLastNotifiedUpdate(@NonNull String version) {
         getPreferences().edit().putString(Keys.KEY_LAST_NOTIFIED_UPDATE, version).apply();
     }
 
@@ -340,6 +319,7 @@ public class ShizukuSettings {
         getPreferences().edit().putBoolean(Keys.KEY_REQUIRE_INTENT_TOKEN, require).apply();
     }
 
+    @NonNull
     public static String getAuthToken() {
         String authToken = getPreferences().getString("auth_token", null);
         if (authToken == null || authToken.isEmpty()) {
@@ -348,6 +328,7 @@ public class ShizukuSettings {
         return authToken;
     }
 
+    @NonNull
     public static String generateAuthToken() {
         String token = Token.generateToken();
         getPreferences().edit().putString("auth_token", token).apply();
@@ -361,11 +342,11 @@ public class ShizukuSettings {
      * shared with "ADB without Developer options", so reading the component back made the
      * setting unable to turn itself on - the write asked whether it was already enabled.
      */
-    public static boolean getStartOnBoot(Context context) {
+    public static boolean getStartOnBoot() {
         return getPreferences().getBoolean(Keys.KEY_START_ON_BOOT, false);
     }
 
-    public static void setStartOnBoot(Context context, boolean enable) {
+    public static void setStartOnBoot(@NonNull Context context, boolean enable) {
         getPreferences().edit().putBoolean(Keys.KEY_START_ON_BOOT, enable).apply();
         updateBootReceiver(context);
     }
@@ -386,7 +367,7 @@ public class ShizukuSettings {
         return getPreferences().getBoolean(Keys.KEY_ADB_WITHOUT_DEVELOPER_OPTIONS_AFTER_START, false);
     }
 
-    public static void setAdbWithoutDeveloperOptions(Context context, boolean enable) {
+    public static void setAdbWithoutDeveloperOptions(@NonNull Context context, boolean enable) {
         getPreferences().edit().putBoolean(Keys.KEY_ADB_WITHOUT_DEVELOPER_OPTIONS, enable).apply();
         updateBootReceiver(context);
     }
@@ -396,8 +377,8 @@ public class ShizukuSettings {
      * every app start: installs written while the setting read the component back have the
      * preference on but the receiver still disabled, and this puts them right again.
      */
-    public static void updateBootReceiver(Context context) {
-        boolean needed = getStartOnBoot(context) || getAdbWithoutDeveloperOptions();
+    public static void updateBootReceiver(@NonNull Context context) {
+        boolean needed = getStartOnBoot() || getAdbWithoutDeveloperOptions();
         ComponentName bootCompleteReceiver = new ComponentName(context.getPackageName(), BootCompleteReceiver.class.getName());
         context.getPackageManager().setComponentEnabledSetting(
             bootCompleteReceiver,
@@ -405,7 +386,7 @@ public class ShizukuSettings {
             PackageManager.DONT_KILL_APP
         );
     }
-    
+
     public static boolean getWatchdog() {
         return getPreferences().getBoolean(Keys.KEY_WATCHDOG, false);
     }
@@ -457,7 +438,7 @@ public class ShizukuSettings {
      * and it works even when the boot receiver is disabled because both settings that need it
      * are off: the app is still started at boot by WorkManager, and this runs there.
      */
-    public static void noteBootIfNeeded(Context context) {
+    public static void noteBootIfNeeded(@NonNull Context context) {
         int bootCount = Settings.Global.getInt(
                 context.getContentResolver(), Settings.Global.BOOT_COUNT, -1);
         if (bootCount <= 0) return;
@@ -587,7 +568,7 @@ public class ShizukuSettings {
         getPreferences().edit().putString(Keys.KEY_HOTSPOT_DISPLACES_WIFI_BUILD, fingerprint).apply();
     }
 
-    public static void setWatchdog(Context context, boolean enable) {
+    public static void setWatchdog(@NonNull Context context, boolean enable) {
         if (enable) {
             WatchdogService.start(context);
         } else {
@@ -603,7 +584,6 @@ public class ShizukuSettings {
         } else {
             WatchdogAlarmReceiver.cancel(context);
         }
-        return;
     }
 
     public static boolean getTcpMode() {
@@ -631,7 +611,6 @@ public class ShizukuSettings {
         } else {
             getPreferences().edit().remove(Keys.KEY_TCP_PORT).apply();
         }
-        
     }
 
     public static boolean getLegacyPairing() {

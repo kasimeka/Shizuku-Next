@@ -60,10 +60,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.shizuku.manager.R
 import moe.shizuku.manager.accessibility.AccessibilityKeepAlive
+import moe.shizuku.manager.manage.AppOps
 import moe.shizuku.manager.manage.FirewallChain
+import moe.shizuku.manager.manage.FirewallList
 import moe.shizuku.manager.manage.ForceDark
-import moe.shizuku.manager.manage.Hiding
-import moe.shizuku.manager.manage.PackageTools
+import moe.shizuku.manager.manage.HidingLists
 import moe.shizuku.manager.manage.RingerLock
 import moe.shizuku.manager.manage.RotationOverride
 import moe.shizuku.manager.ui.Detail
@@ -114,7 +115,7 @@ fun LabsScreen(bottomPadding: Dp, onOpenDetail: (Detail) -> Unit) {
     // Android 13 is known to have chain 3. Before that the row waits for a real answer from the
     // device: some Android 11 and 12 ROMs expose the command, and some do not.
     var firewallAvailable by remember {
-        mutableStateOf(FirewallChain.supportsFirewall() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
+        mutableStateOf(Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
     }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { refresh++ }
     LaunchedEffect(refresh) {
@@ -126,8 +127,8 @@ fun LabsScreen(bottomPadding: Dp, onOpenDetail: (Detail) -> Unit) {
     // Every feature there is, in no particular order. The order is worked out below.
     val entries =
         listOfNotNull(
-            LabEntry(R.string.tab_manage, Icons.Outlined.AdminPanelSettings, Detail.APP_OPS),
-            LabEntry(R.string.tab_shell, Icons.Outlined.Terminal, Detail.SHELL),
+            LabEntry(R.string.app_ops, Icons.Outlined.AdminPanelSettings, Detail.APP_OPS),
+            LabEntry(R.string.shell, Icons.Outlined.Terminal, Detail.SHELL),
             // Chain 3 exists from Android 11, but not every older ROM exposes it. The row is shown
             // only after the device answers, because a row whose switches cannot do anything is
             // worse than no row.
@@ -147,14 +148,14 @@ fun LabsScreen(bottomPadding: Dp, onOpenDetail: (Detail) -> Unit) {
             ),
             // The six hiding modes are one row rather than six: they are the same list with a
             // different setting behind it, and six rows of the same shape was most of the list.
-            LabEntry(R.string.tab_hiding, Icons.Outlined.VisibilityOff, Detail.HIDING),
+            LabEntry(R.string.hiding, Icons.Outlined.VisibilityOff, Detail.HIDING),
             LabEntry(R.string.tab_log, Icons.AutoMirrored.Outlined.ReceiptLong, Detail.LOG),
             LabEntry(R.string.tab_device_info, Icons.Outlined.PhoneAndroid, Detail.DEVICE_INFO),
             LabEntry(R.string.tab_force_dark, Icons.Outlined.DarkMode, Detail.FORCE_DARK),
             // The audio service's own `set-ringer-mode` command arrived with Android 15; before it
             // there is nothing this could hold the mode with, so the row is not offered.
             if (RingerLock.isSupported()) {
-                LabEntry(R.string.tab_sound_lock, Icons.Outlined.Lock, Detail.RINGER_LOCK)
+                LabEntry(R.string.sound_lock, Icons.Outlined.Lock, Detail.RINGER_LOCK)
             } else {
                 null
             },
@@ -166,14 +167,14 @@ fun LabsScreen(bottomPadding: Dp, onOpenDetail: (Detail) -> Unit) {
             // The platform added this change with Android 16. On an older device the command has
             // nothing to apply, so a row whose switches could only fail is not offered.
             if (RotationOverride.isSupported()) {
-                LabEntry(R.string.tab_rotation, Icons.Outlined.ScreenRotation, Detail.ROTATION)
+                LabEntry(R.string.rotation, Icons.Outlined.ScreenRotation, Detail.ROTATION)
             } else {
                 null
             },
             LabEntry(R.string.tab_wifi_passwords, Icons.Outlined.Wifi, Detail.WIFI_PASSWORDS),
             LabEntry(R.string.tab_files, Icons.Outlined.FolderOpen, Detail.FILES),
             LabEntry(R.string.tab_install, Icons.Outlined.Android, Detail.INSTALL),
-            LabEntry(R.string.lab_more_apps, Icons.Outlined.Extension, Detail.MORE_APPS),
+            LabEntry(R.string.more_apps, Icons.Outlined.Extension, Detail.MORE_APPS),
         )
 
     // By name, not by the order these features arrived in. A list is read by looking something up:
@@ -289,10 +290,10 @@ private fun activeFeatures(context: Context): Set<Detail> = buildSet {
                 // The mode has to be on for the list to be doing anything, which is the whole
                 // difference between the two hiding lists that look alike from here.
                 feature.signal != null ->
-                    if (Hiding.isSignalEnabled(feature.signal)) Hiding.appsFor(feature.signal).size else 0
+                    if (HidingLists.isSignalEnabled(feature.signal)) HidingLists.appsFor(feature.signal).size else 0
 
-                feature == AppToggleFeature.AUTOSTART -> PackageTools.readOpDeniedInstalled(feature.op).size
-                else -> PackageTools.readFirewallBlockedInstalled(context).size
+                feature == AppToggleFeature.AUTOSTART -> AppOps.readOpDeniedInstalled(feature.op).size
+                else -> FirewallList.readFirewallBlockedInstalled().size
             }
 
         if (count > 0) add(detail)
@@ -320,7 +321,7 @@ private fun activeFeatures(context: Context): Set<Detail> = buildSet {
 
 /** One row of the list: what it is called, what is on it, and where it goes. */
 private data class LabEntry(
-    @StringRes val labelRes: Int,
+    @param:StringRes val labelRes: Int,
     val icon: ImageVector,
     val detail: Detail,
 )

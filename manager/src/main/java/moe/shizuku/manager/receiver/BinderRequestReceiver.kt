@@ -30,7 +30,7 @@ class BinderRequestReceiver : BroadcastReceiver() {
         if (
             !ShizukuStateMachine.isRunning() &&
                 !ShizukuSettings.getManuallyStopped() &&
-                ShizukuSettings.getStartOnBoot(context)
+                ShizukuSettings.getStartOnBoot()
         ) {
             ShizukuReceiverStarter.start(context, reason = "binder-request")
         } else if (!ShizukuStateMachine.isRunning()) {

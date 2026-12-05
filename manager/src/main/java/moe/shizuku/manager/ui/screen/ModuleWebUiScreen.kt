@@ -1,6 +1,7 @@
 package moe.shizuku.manager.ui.screen
 
 import android.os.Build
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
@@ -87,6 +88,9 @@ fun ModuleWebUiScreen(
                 WebView(context).apply {
                     webView = this
 
+                    // The page is the module's UI and the bridge below is JavaScript; it cannot reach the
+                    // network, and every command it asks for goes through the review.
+                    //noinspection SetJavaScriptEnabled
                     settings.javaScriptEnabled = true
                     settings.blockNetworkLoads = true
                     settings.allowFileAccess = true
@@ -95,7 +99,7 @@ fun ModuleWebUiScreen(
                     // A page that ships its own data has to be able to read it: without this a
                     // fetch() of a file sitting next to index.html is refused, and that looks like
                     // the module being broken rather than like a setting of ours.
-                    settings.allowFileAccessFromFileURLs = true
+                    settings.allowPageFileReads()
 
                     // Pages that keep a little state expect to find it where they left it.
                     settings.domStorageEnabled = true
@@ -150,4 +154,11 @@ fun ModuleWebUiScreen(
             },
         )
     }
+}
+
+// Deprecated for a page that may come from anywhere; this one is a file in the module's own directory, and the
+// replacement (serving it through WebViewAssetLoader) would change every URL the page knows itself by.
+@Suppress("DEPRECATION")
+private fun WebSettings.allowPageFileReads() {
+    allowFileAccessFromFileURLs = true
 }

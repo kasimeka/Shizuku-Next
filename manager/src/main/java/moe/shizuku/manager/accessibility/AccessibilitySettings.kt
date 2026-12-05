@@ -89,14 +89,9 @@ object AccessibilitySettings {
         // dead process still gets its services put back here.
         if (HidingWatchService.isRunning() && Hiding.isHeld(Signal.ACCESSIBILITY)) return false
 
-        val pinned = AccessibilityKeepAlive.pinned(context)
-        if (pinned.isEmpty()) return false
-
         val current = enabled(context)
-        val missing = pinned - current
-        if (missing.isEmpty()) return false
-
-        return write(context, current + missing)
+        val missing = AccessibilityKeepAlive.pinned(context) - current
+        return missing.isNotEmpty() && write(context, current + missing)
     }
 
     /**
@@ -105,21 +100,24 @@ object AccessibilitySettings {
      * The direct write is tried first because it is atomic; the shell fallback is one `settings` command on the same
      * device, which is what the accessibility screen itself does.
      */
-    fun write(context: Context, ids: Set<String>): Boolean {
+    private fun write(context: Context, ids: Set<String>): Boolean {
         val value = ids.joinToString(":")
+        return writeDirect(context, value) || writeThroughShell(value)
+    }
 
-        val direct =
-            runCatching {
-                    Settings.Secure.putString(context.contentResolver, SERVICES, value) &&
-                        Settings.Secure.putInt(
-                            context.contentResolver,
-                            ENABLED,
-                            if (value.isEmpty()) 0 else 1,
-                        )
-                }
-                .getOrDefault(false)
-        if (direct) return true
+    private fun writeDirect(context: Context, value: String): Boolean =
+        runCatching {
+                Settings.Secure.putString(context.contentResolver, SERVICES, value) &&
+                    Settings.Secure.putInt(
+                        context.contentResolver,
+                        ENABLED,
+                        if (value.isEmpty()) 0 else 1,
+                    )
+            }
+            .getOrDefault(false)
 
+    @Suppress("TooGenericExceptionCaught") // A remote process: waiting on it is a binder call, which rethrows anything.
+    private fun writeThroughShell(value: String): Boolean {
         // Component names cannot contain a quote, so single-quoting the list is enough.
         val quoted = value.replace("'", "")
         val listCommand =
@@ -133,7 +131,7 @@ object AccessibilitySettings {
 
         return try {
             process.waitFor() == 0
-        } catch (e: Throwable) {
+        } catch (e: Exception) {
             Log.w(TAG, "Accessibility list could not be written through the shell", e)
             false
         }

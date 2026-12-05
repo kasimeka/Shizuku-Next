@@ -17,7 +17,7 @@ class AppOpsTest {
     @Test
     fun `a plain op line and a weighted one are both read`() {
         val modes =
-            PackageTools.parseOpModes(
+            AppOps.parseOpModes(
                 """
                 WAKE_LOCK: deny
                 REQUEST_INSTALL_PACKAGES: deny; rejectTime=+18d22h24m34s647ms ago
@@ -34,7 +34,7 @@ class AppOpsTest {
     @Test
     fun `a uid mode heading is read as its ops, not as an op called Uid mode`() {
         val modes =
-            PackageTools.parseOpModes(
+            AppOps.parseOpModes(
                 """
                 Uid mode: COARSE_LOCATION: ignore
                 FINE_LOCATION: ignore
@@ -49,21 +49,21 @@ class AppOpsTest {
 
     @Test
     fun `nothing to read is an empty answer, not a made up one`() {
-        assertTrue(PackageTools.parseOpModes(null).isEmpty())
-        assertTrue(PackageTools.parseOpModes("").isEmpty())
+        assertTrue(AppOps.parseOpModes(null).isEmpty())
+        assertTrue(AppOps.parseOpModes("").isEmpty())
 
         // A release that answers with a complaint prints no op lines.
-        assertTrue(PackageTools.parseOpModes("appops: unknown command").isEmpty())
+        assertTrue(AppOps.parseOpModes("appops: unknown command").isEmpty())
     }
 
     @Test
     fun `an op this app has no sentence for is named after the platform`() {
-        assertEquals("Read heart rate", PackageTools.prettyOpName("READ_HEART_RATE"))
-        assertEquals("Get usage stats", PackageTools.prettyOpName("GET_USAGE_STATS"))
+        assertEquals("Read heart rate", AppOps.prettyOpName("READ_HEART_RATE"))
+        assertEquals("Get usage stats", AppOps.prettyOpName("GET_USAGE_STATS"))
 
         // Vendor ops are not always shaped like the platform's: those are left exactly as they
         // came, because guessing at them would be inventing a name.
-        assertEquals("MIUIOP(10000)", PackageTools.prettyOpName("MIUIOP(10000)"))
-        assertEquals("", PackageTools.prettyOpName(""))
+        assertEquals("MIUIOP(10000)", AppOps.prettyOpName("MIUIOP(10000)"))
+        assertEquals("", AppOps.prettyOpName(""))
     }
 }

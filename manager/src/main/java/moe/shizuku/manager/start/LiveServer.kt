@@ -19,7 +19,7 @@ fun liveServerKind(): ServerKind = StartConfigPolicy.serverKind(Shizuku.pingBind
  * moment Wi-Fi is switched off, while the connection still reads as up and the radio already reads disabling.
  */
 fun Context.liveAdbEnvironment(
-    usbDebugging: Boolean = EnvironmentUtils.isUsbDebuggingEnabled(),
+    usbDebugging: Boolean = EnvironmentUtils.isAdbEnabled(),
     wirelessDebugging: Boolean = EnvironmentUtils.isWirelessDebuggingEnabled(),
 ): AdbEnvironment =
     AdbEnvironment(

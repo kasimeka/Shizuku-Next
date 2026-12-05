@@ -1,5 +1,6 @@
 package moe.shizuku.manager.manage
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInfo
@@ -36,6 +37,8 @@ object InstalledPackages {
      * installed, which is why the fallback looks at both - the two are the same answer from this side and only one of
      * them is true.
      */
+    // The local list is the fallback, and its blind spots are the reason the shell is asked first.
+    @SuppressLint("QueryPermissionsNeeded")
     fun all(context: Context, flags: Int): List<PackageInfo> {
         val fromShell =
             ShizukuSystemApis.getInstalledPackagesAsShell(

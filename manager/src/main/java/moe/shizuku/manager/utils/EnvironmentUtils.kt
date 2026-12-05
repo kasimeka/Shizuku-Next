@@ -11,12 +11,14 @@ import android.os.SystemProperties
 import android.provider.Settings
 import moe.shizuku.manager.ShizukuApplication
 import moe.shizuku.manager.ShizukuSettings
-import moe.shizuku.manager.start.StartTransport
 
 private val appContext = ShizukuApplication.appContext
 
 private const val DEVELOPMENT_SETTINGS_ENABLED = "development_settings_enabled"
 private const val ADB_WIFI_ENABLED = "adb_wifi_enabled"
+
+/** Android 17, the first release that redacts the debug switches. */
+private const val SDK_REDACTING_DEBUG_SWITCHES = 37
 
 /** What a platform debugging switch says, including when Android hides it. */
 enum class DebugSwitchState {
@@ -27,6 +29,8 @@ enum class DebugSwitchState {
     UNKNOWN,
 }
 
+// The one place every slice asks about the platform it runs on; splitting it would only scatter its callers.
+@Suppress("TooManyFunctions")
 object EnvironmentUtils {
 
     /**
@@ -57,8 +61,7 @@ object EnvironmentUtils {
     }
 
     fun isTlsSupported(): Boolean {
-        return if (isTelevision()) Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-        else Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+        return !isTelevision() || Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
     }
 
     fun getAdbTcpPort(): Int {
@@ -100,8 +103,6 @@ object EnvironmentUtils {
      */
     fun isAdbEnabled(): Boolean = isDebugSwitchOn(Settings.Global.ADB_ENABLED)
 
-    fun isUsbDebuggingEnabled(): Boolean = isAdbEnabled()
-
     /**
      * Whether wireless debugging is switched on, or unknown when the platform hides it.
      *
@@ -136,7 +137,7 @@ object EnvironmentUtils {
     ): DebugSwitchState =
         when {
             rawOn -> DebugSwitchState.ON
-            sdkInt >= 37 && key in REDACTED_DEBUG_SETTINGS -> DebugSwitchState.UNKNOWN
+            isDebugSwitchReadRedacted(key, sdkInt) -> DebugSwitchState.UNKNOWN
             else -> DebugSwitchState.OFF
         }
 
@@ -144,7 +145,7 @@ object EnvironmentUtils {
     internal fun isDebugSwitchReadRedacted(
         key: String,
         sdkInt: Int = Build.VERSION.SDK_INT,
-    ): Boolean = sdkInt >= 37 && key in REDACTED_DEBUG_SETTINGS
+    ): Boolean = sdkInt >= SDK_REDACTING_DEBUG_SWITCHES && key in REDACTED_DEBUG_SETTINGS
 
     private fun debugSwitchState(
         key: String,
@@ -167,8 +168,7 @@ object EnvironmentUtils {
 
     fun isWifiConnected(): Boolean {
         val cm = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        val network = cm.activeNetwork ?: return false
-        val capabilities = cm.getNetworkCapabilities(network) ?: return false
-        return capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+        return cm.activeNetwork?.let(cm::getNetworkCapabilities)?.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) ==
+            true
     }
 }

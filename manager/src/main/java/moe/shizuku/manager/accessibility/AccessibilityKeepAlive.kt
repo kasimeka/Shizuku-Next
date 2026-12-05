@@ -1,6 +1,7 @@
 package moe.shizuku.manager.accessibility
 
 import android.content.Context
+import androidx.core.content.edit
 
 /**
  * What the accessibility keep-alive remembers: whether it is armed, whether it comes back after a restart, and which
@@ -21,13 +22,13 @@ object AccessibilityKeepAlive {
     fun isEnabled(context: Context): Boolean = prefs(context).getBoolean(KEY_ENABLED, false)
 
     fun setEnabled(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_ENABLED, enabled).apply()
+        prefs(context).edit { putBoolean(KEY_ENABLED, enabled) }
     }
 
     fun isAutoBoot(context: Context): Boolean = prefs(context).getBoolean(KEY_AUTO_BOOT, true)
 
     fun setAutoBoot(context: Context, enabled: Boolean) {
-        prefs(context).edit().putBoolean(KEY_AUTO_BOOT, enabled).apply()
+        prefs(context).edit { putBoolean(KEY_AUTO_BOOT, enabled) }
     }
 
     fun pinned(context: Context): Set<String> {
@@ -45,6 +46,6 @@ object AccessibilityKeepAlive {
     fun unpin(context: Context, id: String) = writePinned(context, pinned(context) - id)
 
     private fun writePinned(context: Context, ids: Set<String>) {
-        prefs(context).edit().putString(KEY_PINNED, ids.joinToString(":")).apply()
+        prefs(context).edit { putString(KEY_PINNED, ids.joinToString(":")) }
     }
 }

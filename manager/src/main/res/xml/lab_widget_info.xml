@@ -8,7 +8,10 @@
   Nothing updates on a timer: the state is read when the widget is drawn and when it is clicked,
   which is every time the answer can have changed in a way this app would have been told about.
 -->
+<!-- Launchers before Android 12 ignore the preview and target cell attributes and size it from minWidth/minHeight. -->
 <appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    tools:ignore="UnusedAttribute"
     android:description="@string/lab_widget_description"
     android:initialLayout="@layout/widget_lab_switch"
     android:minWidth="110dp"

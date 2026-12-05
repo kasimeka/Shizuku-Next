@@ -25,13 +25,15 @@
              one row, and Android responds by stacking all three. -->
         <com.google.android.material.button.MaterialButton
             android:id="@+id/developer_options"
+            tools:ignore="UnusedIds"
             style="?attr/borderlessButtonStyle"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:text="@string/adb_pairing_developer_options" />
+            android:text="@string/developer_options" />
 
         <com.google.android.material.textfield.TextInputLayout
             android:id="@+id/pairing_code"
+            tools:ignore="UnusedIds"
             style="@style/Widget.MaterialComponents.TextInputLayout.OutlinedBox"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"

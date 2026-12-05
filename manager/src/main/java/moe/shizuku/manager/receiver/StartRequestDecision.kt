@@ -18,33 +18,41 @@ enum class StartDecision {
     JOIN_IN_FLIGHT,
 }
 
+/** Whether the user has unlocked the phone since it booted, and if not, whether the start can be made anyway. */
+enum class UnlockState {
+    UNLOCKED,
+
+    /** Not unlocked yet, and the start can be made without WorkManager. */
+    LOCKED_STARTABLE,
+
+    /** Not unlocked yet, and the start needs WorkManager. */
+    LOCKED,
+}
+
 /**
  * The order of the checks matters: a running server answers a plain request first, and only then is a start in flight
  * asked about.
  *
  * A start somebody tapped, or the automatic start after a completed pairing, may replace an attempt that is already
- * under way. The watchdog's forced starts and a boot's start arrive in the same few seconds after a boot, and each
- * queued work that cancelled the last - but cancelling a start does not stop the command it has already sent, so the
- * two ran side by side and the second one's starter killed the first one's server.
+ * under way ([replacesInFlight]). The watchdog's forced starts and a boot's start arrive in the same few seconds after
+ * a boot, and cancelling a start does not stop the command it has already sent, so a second start running beside the
+ * first would have its starter kill the first one's server.
  *
  * Before the first unlock nothing here may reach WorkManager, whose database is in storage that is not readable yet. A
- * start that can be made without it ([canStartLocked]) is made directly or in the foreground service
- * ([StartDecision.START_LOCKED]); one that cannot waits for the unlock. [userUnlocked] and [canStartLocked] default to
- * the answers that leave every earlier decision as it was.
+ * start that can be made without it ([UnlockState.LOCKED_STARTABLE]) is made directly or in the foreground service
+ * ([StartDecision.START_LOCKED]); one that cannot waits for the unlock.
  */
 internal fun decideStart(
     binderAlive: Boolean,
     forceStart: Boolean,
-    userInitiated: Boolean,
+    replacesInFlight: Boolean,
     startInFlight: Boolean,
-    userUnlocked: Boolean = true,
-    canStartLocked: Boolean = false,
-    replaceInFlight: Boolean = false,
+    unlock: UnlockState = UnlockState.UNLOCKED,
 ): StartDecision =
     when {
         binderAlive && !forceStart -> StartDecision.IGNORE_RUNNING
-        startInFlight && !userInitiated && !replaceInFlight -> StartDecision.JOIN_IN_FLIGHT
-        !userUnlocked && canStartLocked -> StartDecision.START_LOCKED
-        !userUnlocked -> StartDecision.DEFER_UNTIL_UNLOCK
+        startInFlight && !replacesInFlight -> StartDecision.JOIN_IN_FLIGHT
+        unlock == UnlockState.LOCKED_STARTABLE -> StartDecision.START_LOCKED
+        unlock == UnlockState.LOCKED -> StartDecision.DEFER_UNTIL_UNLOCK
         else -> StartDecision.START
     }

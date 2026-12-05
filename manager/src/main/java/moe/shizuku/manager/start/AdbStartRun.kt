@@ -12,6 +12,7 @@ import java.io.IOException
 import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -125,7 +126,7 @@ class AdbStartRun(
 
         // Set before the first thing this attempt does and cleared in the `finally`, so the whole
         // attempt counts as one. See [inFlight] for who reads it and why.
-        if (!reserved) beginAttempt()
+        if (!reserved) reserveAttempt()
 
         try {
             // A hiding list is holding a debugging toggle off for an app the user has open. Every
@@ -142,7 +143,7 @@ class AdbStartRun(
 
             return startServer()
         } finally {
-            endAttempt()
+            releaseReservation()
             // A local-only hotspot is only ever brought up to give discovery an
             // interface, so it goes away with the attempt that needed it: leaving it up
             // would be tethering nobody asked for.
@@ -152,578 +153,604 @@ class AdbStartRun(
         }
     }
 
+    /** Which transport the method promised, read once at the start of the attempt. */
+    private class MethodFacts(method: Int) {
+        val overLoopback = method == ShizukuSettings.StartMethod.LOOPBACK
+
+        // A method is a promise about which transport carries the start, so no method hands over
+        // to another one: a USB start that cannot use the TCP port says what it needs and stops.
+        // Starting without a network is its own method, chosen on purpose.
+        val usb = method == ShizukuSettings.StartMethod.USB
+        val requestingWireless = !usb && overLoopback
+    }
+
+    @Suppress("TooGenericExceptionCaught") // Every failure is reported to the user and answered by the host.
     private suspend fun startServer(): Outcome {
         // The search for a wireless port, once there is one; see where it is made. Held here so
         // that every way out of the attempt ends it.
         var hunt: WirelessPortHunt? = null
-        try {
-            notify(WorkerState.RUNNING)
-
-            val startMethod = requestedMethod
-            val overLoopback = startMethod == ShizukuSettings.StartMethod.LOOPBACK
-
-            // A method is a promise about which transport carries the start, so no method
-            // hands over to another one: a USB start that cannot use the TCP port
-            // says what it needs and stops. Starting without a network has its own method
-            // now, chosen on purpose, rather than being something a USB start slid into when
-            // the network happened to be missing.
-            var usbMethod = startMethod == ShizukuSettings.StartMethod.USB
-            var requestingWireless = !usbMethod && overLoopback
-
-            // Which debugging toggle we use is the entire difference between the two
-            // ADB start methods, so each one only ever touches its own:
-            //   USB      -> USB debugging, never wireless debugging
-            //   WIRELESS -> wireless debugging, never USB debugging. Forcing USB
-            //               debugging on is what the old USB "fallback" did, and it
-            //               is what killed Shizuku on some Chinese devices when the
-            //               USB mode was File Transfer and the screen went off.
-            // Read through the one helper rather than the setting's name again here: the port's own
-            // close asks the same question, and two spellings of it would eventually disagree.
-            val wirelessAlreadyEnabled = EnvironmentUtils.isWirelessDebuggingEnabled()
-
-            // All of the writes below go through helpers that swallow a permission denial:
-            // on a fresh install (or after a re-signed update) the app has no
-            // WRITE_SECURE_SETTINGS yet, and a settings write *throws* without it which
-            // used to abort the start and get reported as a pairing problem. A start that
-            // can't nudge adbd should still try to connect.
-            if (usbMethod) {
-                // Written whether or not it reads as on. On Android 17 (SDK 37) that read is
-                // redacted to 0 for third-party apps, so [EnvironmentUtils.isAdbEnabled] answers
-                // "on" for a phone that has it off - and skipping the write on that answer left a
-                // USB start on the one platform where the "Disable USB debugging" option had just
-                // turned the toggle off: nothing to connect to, and the toggle never coming back.
-                // Setting it to 1 when it already is 1 changes nothing, so there is no reason to
-                // ask a question whose answer may be invented.
-                applicationContext.writeGlobalSetting(Settings.Global.ADB_ENABLED, 1)
-                // Don't let the authorized connection expire while we connect.
-                applicationContext.writeGlobalLongSetting("adb_allowed_connection_time", 0L)
-            } else if (overLoopback) {
-                // With Wi-Fi connected the setting can read 1 while nothing serves: AdbService holds it from earlier
-                // asking with no Wi-Fi, and AdbDebuggingManager, which refused then, is never asked again. The 0->1
-                // bounce makes it check Wi-Fi now and start the wireless server; without it the start waits out a
-                // search for a port nothing advertises.
-                if (wirelessAlreadyEnabled && EnvironmentUtils.isWifiConnected()) bounceWirelessDebugging()
-                // Android 17 refuses to run adbd's wireless server without a wireless network, so on
-                // that platform the TCP port is this method's only transport rather than the
-                // faster one: TCP mode is switched on with it, which is the setting that keeps that
-                // port open for the restarts the method exists for.
-                //
-                // The same holds on a device whose start without Wi-Fi rests on the TCP port
-                // (see [AdbPortPersistence.needsTcpPortFallback]): a head unit whose one radio
-                // drops Wi-Fi for a hotspot, or whose SELinux is not enforced. The port kept across
-                // reboots there (see [AdbPortPersistence.reconcile]) needs TCP mode to stay open.
-                // Selecting Start without Wi-Fi switches it on; turning it back off afterwards is
-                // the user's override and is left alone here.
-                val displaces = ClientWifi.hotspotDisplacesClient(applicationContext)
-                val selinuxNotEnforced = AdbPortPersistence.selinuxNotEnforced()
-                val tcpPortFallbackDevice = tcpPortFallback(displaces, selinuxNotEnforced)
-                // One line that says why the boot start goes the way it does, for the next log.
-                Diag.info(
-                    AppConstants.TAG,
-                    "Start without Wi-Fi: hotspot displaces Wi-Fi = ${displaces ?: "unknown"}, " +
-                        "SELinux enforced = ${!selinuxNotEnforced}, " +
-                        "TCP port fallback = $tcpPortFallbackDevice, " +
-                        "TCP port property = ${EnvironmentUtils.getAdbTcpPort().takeIf { it > 0 } ?: "unset"}",
-                )
-                // There the start rests on the key adbd already trusts, over the TCP port, at
-                // every cold boot - and a key that has not connected for a week is dropped by
-                // default, which for a car left parked is the start without a network gone until
-                // somebody pairs again over Wi-Fi. The USB method keeps the key the same way.
-                if (tcpPortFallbackDevice) {
-                    applicationContext.writeGlobalLongSetting("adb_allowed_connection_time", 0L)
-                }
-            } else if (wirelessAlreadyEnabled && !requestingWireless) {
-                // Skipped for Loopback, where the framework is reverting the setting every
-                // tenth of a second anyway: there is no need to force a change, and writing 0 would only help it
-                // stop the daemon. With Wi-Fi, the Loopback branch above bounces it itself.
-                bounceWirelessDebugging()
-            }
-            // else: wireless is off and we are starting over it the callbackFlow
-            // below writes adb_wifi_enabled=1 so the start proceeds over wireless.
-
-            var tcpPort = EnvironmentUtils.getAdbTcpPort()
-            // "TCP mode off" means don't keep a port open for wireless restarts but
-            // a USB start exists to use that port, so it opens and keeps it instead of
-            // closing the very thing it needs.
-            if (tcpPort > 0 && !ShizukuSettings.getTcpMode() && !usbMethod) {
-                // Unattended, so the answer goes to the log: a port that could not be closed is the
-                // kind of thing only this would ever show.
-                Diag.info(AppConstants.TAG, "closing the port: ${AdbStarter.stopTcp(tcpPort)}")
-            }
-
-            if (usbMethod && tcpPort <= 0) {
-                // A reboot clears the TCP port (it isn't persistent) and the
-                // port can only be created by a `tcpip` request over a live connection.
-                // Borrow the wireless connection to reopen it, then carry on over the
-                // TCP port so a USB start repairs itself instead of needing a
-                // computer after every reboot.
-                notify(WorkerState.CONNECTING)
-                if (AdbStarter.openTcpPort(applicationContext, ShizukuSettings.getTcpPort())) {
-                    tcpPort = EnvironmentUtils.getAdbTcpPort()
-                }
-            }
-
-            // A USB start is USB only: the TCP port, where the connection
-            // authenticates itself and Android asks to allow USB debugging. It never
-            // falls back to wireless discovery going through the wireless port is
-            // what used to make a "USB" start depend on Wi-Fi and pairing.
-            if (usbMethod && tcpPort <= 0) {
-                StartStatusReporter.failed(
-                    applicationContext.usbStartNoPortMessage(),
-                    // The card can open the port for the user.
-                    StartFailureKind.PORT,
-                )
-                notify(WorkerState.AWAITING_RETRY)
-                return Outcome.FAILURE
-            }
-            // From here the USB method always has a TCP port to use.
-
-            // A wireless start goes over the wireless (TLS) port, which discovery has to
-            // find - unless TCP mode is keeping the TCP port open, in which case that is the
-            // port to use and hunting for a wireless one is asking for the network this start does
-            // not need. See [StartTransport.tcpPortInUse] for what went wrong when the two
-            // answers disagreed, and for why Android 17 makes the port the only answer there is.
-            //
-            // "Kept open" is a question about the phone, not about the setting: the port number is
-            // a property that outlives adbd, so the toggles turned off on a stop leave it behind
-            // and the start has to look at whether anything is behind it. It did not, and that is
-            // what the two starts measured at 20:49 on the phone did - port 5555 taken in the 18 ms
-            // the state change took, no mDNS search, no `adb_wifi_enabled=1` anywhere in the log,
-            // and a socket nothing was listening on. Discovered instead, the search writes
-            // wireless debugging on, and adbd with it, which is how a start brings back a toggle an
-            // earlier stop switched off. Tracked as issue #71.
-            // Which ports are worth asking before the search: the one the platform names, the one
-            // the last start reached adbd on, and the one this app would open. A wireless port is
-            // random per boot, so the remembered one is what makes a wireless restart connect
-            // instead of spending fifteen seconds (or the no-network method's two minutes) finding
-            // a port that was there all along. Measured against the same trick in Shevery, whose
-            // starts are instant for exactly this reason (issue #84).
-            WirelessPortLog.reset()
-            val tlsProperty = EnvironmentUtils.getAdbTlsPort()
-            logTlsPropertyOnce(tlsProperty)
-
-            // The port the last start reached adbd on, if it can still be that port. A wireless one
-            // is drawn at random at every boot, so one recorded in an earlier boot is not tried at
-            // all: it was the first thing a start after a restart asked, and it was not there.
-            val lastPort = ShizukuSettings.getLastAdbPort()
-            val verdict =
-                StartTransport.rememberedPortVerdict(
-                    lastPort = lastPort,
-                    lastWasClassic = ShizukuSettings.getLastAdbTransport() == ShizukuSettings.ADB_TRANSPORT_TCP,
-                    lastBoot = ShizukuSettings.getLastAdbPortBoot(),
-                    currentBoot = EnvironmentUtils.getBootCount(),
-                    appTcpPort = ShizukuSettings.getTcpPort(),
-                )
-            when (verdict) {
-                StartTransport.RememberedPort.OTHER_BOOT ->
-                    WirelessPortLog.rejected(
-                        lastPort,
-                        StartTransport.PortSource.REMEMBERED,
-                        "a wireless port from an earlier boot (boot " +
-                            "${ShizukuSettings.getLastAdbPortBoot()}, this is ${EnvironmentUtils.getBootCount()})",
-                    )
-                StartTransport.RememberedPort.UNKNOWN_BOOT ->
-                    WirelessPortLog.rejected(
-                        lastPort,
-                        StartTransport.PortSource.REMEMBERED,
-                        "a wireless port with no boot recorded for it",
-                    )
-                else -> Unit
-            }
-            val candidates =
-                StartTransport.candidatePorts(
-                    configured = tcpPort,
-                    tlsProperty = tlsProperty,
-                    remembered = lastPort.takeIf { verdict == StartTransport.RememberedPort.USABLE },
-                    appTcpPort = ShizukuSettings.getTcpPort(),
-                )
-            var live: StartTransport.PortCandidate? = null
-            for (candidate in candidates) {
-                if (AdbStarter.isPortListening(candidate.port)) {
-                    live = candidate
-                    break
-                }
-                WirelessPortLog.rejected(candidate.port, candidate.source, "nothing answers on it")
-            }
-            val liveFound = live
-            val livePort = liveFound?.port
-            // Said every time, not only when one answers: "the search ran because nothing was
-            // listening" and "the search ran because this was never asked" look identical in a log
-            // without it, and the second was a real possibility - the watchdog's direct restart
-            // path never reaches this worker at all.
-            Diag.info(
-                AppConstants.TAG,
-                "Ports tried before the search: " +
-                    candidates.joinToString(", ") { "${it.port} (${it.source.label})" }.ifEmpty { "none" } +
-                    if (livePort != null) "; $livePort answered" else "; none answered",
-            )
-            liveFound?.let { WirelessPortLog.resolved(it.port, it.source) }
-
-            val tcpPortListening = tcpPort > 0 && livePort == tcpPort
-            if (tcpPort > 0 && !tcpPortListening && !usbMethod) {
-                Diag.info(
-                    AppConstants.TAG,
-                    "Port $tcpPort is not listening behind the setting; looking for a wireless one",
-                )
-            }
-            val useTcpPort =
-                StartTransport.tcpPortInUse(
-                    usbMethod = usbMethod,
-                    tlsSupported = EnvironmentUtils.isTlsSupported(),
-                    tcpPort = tcpPort,
-                    tcpMode = ShizukuSettings.getTcpMode(),
-                    portListening = tcpPortListening,
-                )
-
-            // The search for a wireless port, kept for the whole attempt rather than for the first
-            // answer: for Loopback it is also the requesting that keeps wireless debugging
-            // alive, and that has to last until the connection is made (or, in TCP mode, until the
-            // TCP port is open). Nothing in it runs until a port is asked for. Closed below once
-            // the connection is made, and in the `finally` for every other way out.
-            val searchHunt =
-                WirelessPortHunt(
-                    applicationContext,
-                    requesting = requestingWireless,
-                    promoteForHotspot = { promoteForHotspot() },
-                    onForcing = { notify(WorkerState.REQUESTING_WIRELESS) },
-                    onWaitingForUnlock = { waitForUnlockInForeground() },
-                    failFastOnHotspot = lockedStart,
-                )
-            hunt = searchHunt
-
-            // A candidate that answered is used as it is, except for the USB method: that one is
-            // the TCP port by promise, and a remembered wireless port is not it. Where nothing
-            // answered, the old decision stands and the search takes over.
-            var portSource = StartTransport.PortSource.TCP_PORT_PROPERTY
-            var port: Int =
-                when {
-                    usbMethod -> tcpPort
-                    liveFound != null -> {
-                        portSource = liveFound.source
-                        liveFound.port
-                    }
-                    useTcpPort -> tcpPort
-                    else -> {
-                        portSource = StartTransport.PortSource.MDNS
-                        try {
-                            // Loopback requests for minutes, so the attempt has to live for minutes:
-                            // a 15 second deadline closed it moments after the hotspot had come up,
-                            // which at boot is most of those 15 seconds gone on bringing the interface
-                            // up in the first place. The clock starts when discovery does.
-                            val deadline =
-                                when {
-                                    lockedStart -> LOCKED_DISCOVERY_TIMEOUT_MS
-                                    requestingWireless -> LOOPBACK_DISCOVERY_TIMEOUT_MS
-                                    else -> 15_000L
-                                }
-                            val found =
-                                firstAnswering(
-                                    searchHunt,
-                                    deadline,
-                                    probedPort = tcpPort.takeIf { overLoopback && it > 0 },
-                                ) ?: throw TimeoutException("Timed out during mDNS port discovery")
-                            portSource = found.second
-                            found.first
-                        } catch (e: TimeoutException) {
-                            // Nothing advertised a wireless port. TCP mode keeps the TCP port
-                            // open so that a start can happen without a network at all, and
-                            // refusing it here would throw the mode away exactly when it is
-                            // needed: a reboot with no Wi-Fi to associate with.
-                            val fallback = StartTransport.tcpPortFallback(tcpPort) ?: throw e
-                            Diag.info(
-                                AppConstants.TAG,
-                                "Wireless discovery found nothing; starting over the TCP port $fallback",
-                            )
-                            portSource = StartTransport.PortSource.TCP_PORT_PROPERTY
-                            fallback
-                        }
-                    }
-                }
-
-            // Discovery can be where the hotspot is first seen to take Wi-Fi down, changing the
-            // fallback answer after the decision above. Ask again before the port decision below:
-            // otherwise this start has learned the device needs the TCP port but leaves it
-            // unopened. TCP mode is not switched on here: it was switched on when Start without
-            // Wi-Fi was selected, and turning it back off is the user's override.
-            if (overLoopback) {
-                val fallbackNow =
-                    tcpPortFallback(
-                        ClientWifi.hotspotDisplacesClient(applicationContext),
-                        AdbPortPersistence.selinuxNotEnforced(),
-                    )
-                if (fallbackNow) {
-                    // The same key timeout the earlier fallback decision keeps.
-                    applicationContext.writeGlobalLongSetting("adb_allowed_connection_time", 0L)
-                }
-            }
-
-            // TCP mode promises a TCP port, and only a USB start ever opened one: a
-            // wireless start, which is what the no-network method is, left TCP mode meaning
-            // "keep whatever port there is", and after a reboot with no Wi-Fi there is none,
-            // so the unattended restarts the mode exists for had nothing to connect to. The
-            // port is opened over the wireless connection, which still needs the no-network
-            // start's hotspot, so it is best effort either way.
-            //
-            // Before the start, not after it: the `tcpip` request restarts adbd, and the server
-            // is a process adbd spawned, so a server started first went down with it. Measured
-            // on the phone: RUNNING at 00:33:09.358, the port opened at 00:33:09.846, CRASHED at
-            // 00:33:10.137 and a watchdog restart nine seconds later.
-            //
-            // Asked of the port itself, not of `service.adb.tcp.port`, which outlives adbd (see
-            // issue #71 above). When the start is already going over the TCP port there is
-            // nothing to open.
-            val wanted = ShizukuSettings.getTcpPort()
-            if (!usbMethod && ShizukuSettings.getTcpMode() && port != wanted && !AdbStarter.isPortListening(wanted)) {
-                // The restart can take down a server left from the previous run. That must read
-                // as part of this start rather than as a crash: STARTING makes the transition on
-                // the binder dying a no-op (see [ShizukuStateMachine.setDead]), where from RUNNING
-                // it is CRASHED, which shows the crash notification and asks the watchdog for a
-                // restart. The watchdog would have been held off anyway ([inFlight] is true for
-                // all of doWork), but the notification and the broadcast would still have gone out.
-                ShizukuStateMachine.set(ShizukuStateMachine.State.STARTING)
-
-                val opened =
-                    try {
-                        AdbStarter.openTcpPort(
-                            applicationContext,
-                            wanted,
-                            knownWirelessPort = port,
-                            hunt = searchHunt,
-                        )
-                    } catch (e: AdbPairingRequiredException) {
-                        throw e
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        Diag.warn(AppConstants.TAG, "TCP mode: could not open the TCP port", e)
-                        false
-                    }
-
-                // What the port says, rather than what that call returned: the call waits for
-                // the port to be listening and gives up if it is not listening yet, and adbd
-                // can be a moment longer than it waits. It reported failure while the port
-                // was open, which is backwards for a line that exists to be read.
-                var readBack = EnvironmentUtils.getAdbTcpPort()
-                var waited = 0
-                while (readBack != wanted && waited < TCP_PORT_READBACK_TIMEOUT_MS) {
-                    delay(TCP_PORT_READBACK_INTERVAL_MS)
-                    waited += TCP_PORT_READBACK_INTERVAL_MS.toInt()
-                    readBack = EnvironmentUtils.getAdbTcpPort()
-                }
-
-                Diag.info(
-                    AppConstants.TAG,
-                    if (readBack == wanted) {
-                        "TCP mode: the TCP port $wanted is listening"
-                    } else {
-                        "TCP mode: adbd was asked for port $wanted and reads " +
-                            if (readBack <= 0) "nothing" else "$readBack"
-                    },
-                )
-
-                // adbd restarted, so the wireless port is not known to be alive any more. Keep it
-                // when it is, and otherwise take the classic one; when neither answers, the port
-                // stays and the start reports the failure as it always has.
-                if (opened) {
-                    val chosen = AdbStarter.firstListening(listOf(port, wanted))
-                    Diag.info(
-                        AppConstants.TAG,
-                        "TCP mode: starting over port ${chosen ?: port}" +
-                            if (chosen == null) " (neither $port nor $wanted answers)" else "",
-                    )
-                    if (chosen != null) {
-                        port = chosen
-                        if (chosen == wanted) portSource = StartTransport.PortSource.APP_SETTING
-                    }
-                }
-            }
-            // The TCP port is open and in use: nothing is left to ask wireless debugging for.
-            // Not before - the `tcpip` request above is what the asking had to last until.
-            if (port == wanted) searchHunt.close()
-
-            notify(WorkerState.CONNECTING)
-            // A start that was replaced while it looked for the port stops here. Cancelling the
-            // work does not interrupt the blocking calls below, so without this it went on to
-            // send its own starter, and two starters ran at once.
-            host.checkCancelled()
-            port = connectAndStart(searchHunt, port, portSource, usbMethod, tcpPort, wanted)
-            // Connected, and the starter sent: nothing is left to find a port for.
-            searchHunt.close()
-            Starter.waitForBinder()
-            // After the binder, not before: asked for sooner, the server is not there yet and the
-            // line always read zero.
-            AdbStarter.logStartedPids(ShizukuSettings.getLastAdbPort())
-
-            val nm = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            nm.cancel(ShizukuReceiverStarter.NOTIFICATION_ID)
-
-            StartStatusReporter.succeeded()
-
-            // The port that lets the next cold boot start without any network, on a device where a
-            // hotspot cannot (see [AdbPortPersistence.reconcile]). Once the server has settled: the
-            // write goes through it, and a server that went away again has the check below to deal
-            // with first. Does nothing, and sends no command, on any other device.
-            settleScope.launch {
-                delay(START_SETTLE_MS + SETTLE_RECHECK_MS)
-                if (!Shizuku.pingBinder()) return@launch
-                // Read when the work runs: the method may have changed during the settle window,
-                // and reconciling against the old one would undo the new choice.
-                val method = ShizukuSettings.getStartMethod()
-                runCatching { AdbPortPersistence.reconcile(applicationContext, method) }
-                    .onFailure {
-                        if (it is CancellationException) throw it
-                        Diag.warn(AppConstants.TAG, "Could not settle the ADB port after a reboot", it)
-                    }
-            }
-
-            // A start reports success the moment the binder appears, and the case worth cover is
-            // the one that appears and then goes away again within seconds: the platform settles a
-            // debugging toggle it has just been asked for by restarting adbd, and the server, being
-            // a process adbd spawned, goes with it. Measured here (wireless starts dying with the
-            // daemon) and reported from a phone that had to tap Start twice every time after
-            // wireless debugging had been off or the phone had restarted (issue #79's thread) - the
-            // second attempt sticks because the state has settled by then.
-            //
-            // Checked in the background so the success report above is not held up by the wait, and
-            // connected once more if the server is gone: the same second start, made by the app
-            // rather than by the person holding the phone. The watchdog does a check like this for
-            // the restarts it makes, but the watchdog is a setting and this has to hold without it.
-            val startedPort = port
-            settleScope.launch {
-                delay(START_SETTLE_MS)
-                if (Shizuku.pingBinder()) return@launch
-                // A ping that fails right after RUNNING can be momentary, so it is asked twice
-                // before the server is taken to be gone.
-                delay(SETTLE_RECHECK_MS)
-                if (Shizuku.pingBinder()) return@launch
-                // A stop asked for in between is an answer of its own: bringing the server back
-                // would be undoing what the user just did.
-                if (ShizukuSettings.getManuallyStopped()) return@launch
-                // Another start is already bringing the server back; connecting once more would
-                // start a second one over it.
-                if (startInProgress()) {
-                    Diag.info(
-                        AppConstants.TAG,
-                        "The server went away again, but another start is under way; not connecting once more",
-                    )
-                    return@launch
-                }
-
-                Diag.warn(
-                    AppConstants.TAG,
-                    "The server went away again within ${START_SETTLE_MS / 1000}s; connecting once more",
-                )
-                runCatching {
-                        AdbStarter.startAdb(applicationContext, startedPort, openTcpPort = usbMethod)
-                        Starter.waitForBinder()
-                        AdbStarter.logStartedPids(ShizukuSettings.getLastAdbPort())
-                    }
-                    .onFailure {
-                        Diag.warn(AppConstants.TAG, "The second connect did not take either", it)
-                    }
-            }
-
-            return Outcome.SUCCESS
+        return try {
+            attempt { hunt = it }
         } catch (e: CancellationException) {
-            val state = host.stoppedState()
-            notify(state)
-
+            notify(host.stoppedState())
             throw e
         } catch (e: Exception) {
-            if (lockedStart) {
-                // Nothing for the user to act on, and no notification to raise about it: the
-                // reason goes in the log, and the start the unlock makes (or the service's own
-                // follow-up, if the unlock has already come) is the retry.
-                Diag.warn(
-                    AppConstants.TAG,
-                    "The start before the unlock gave up: ${e.message ?: e.javaClass.simpleName}",
-                    e,
-                )
-                ShizukuStateMachine.markStartFailed()
-                return Outcome.RETRY
-            }
-            // Surface the reason in the app; the worker may still retry.
-            val (message, kind) =
-                when (e) {
-                    is AdbPairingRequiredException ->
-                        applicationContext.getString(R.string.start_failed_pairing_required) to StartFailureKind.PAIRING
-
-                    is TimeoutException ->
-                        when (WirelessDebuggingRequest.lastFailure) {
-                            WirelessDebuggingRequest.HotspotFailure.INCOMPATIBLE_MODE ->
-                                "Start without Wi-Fi could not start a local-only hotspot (incompatible mode). Turn off Portable Hotspot / tethering and try again." to
-                                    StartFailureKind.GENERIC
-
-                            WirelessDebuggingRequest.HotspotFailure.TETHERING_DISALLOWED ->
-                                "Start without Wi-Fi could not start a local-only hotspot because tethering is disallowed on this device." to
-                                    StartFailureKind.GENERIC
-
-                            else ->
-                                // Without WRITE_SECURE_SETTINGS the toggle above couldn't be switched
-                                // on, so the honest reason is the permission, not the network.
-                                applicationContext.getString(
-                                    if (applicationContext.hasWriteSecureSettings()) {
-                                        R.string.start_failed_no_port
-                                    } else {
-                                        R.string.start_failed_no_port_no_permission
-                                    },
-                                    // The name the app is installed under now: a hidden copy told to
-                                    // grant the build-time name is told about a package that is not there.
-                                    applicationContext.packageName,
-                                ) to StartFailureKind.GENERIC
-                        }
-
-                    is SecurityException ->
-                        applicationContext.getString(R.string.start_failed_no_auth) to StartFailureKind.GENERIC
-
-                    // A bare "Socket closed" (or any other IO failure) tells the user nothing
-                    // the connection to adbd went away mid-attempt. Say that instead.
-                    is IOException ->
-                        applicationContext.getString(R.string.start_failed_connection_lost) to StartFailureKind.GENERIC
-
-                    else -> {
-                        // Safety net: an adbd path we haven't mapped can still surface the
-                        // TLS rejection as a plain SSL string. Never show that raw.
-                        val text = e.localizedMessage.orEmpty()
-                        if (
-                            text.contains("CERTIFICATE_UNKNOWN", true) ||
-                                text.contains("CERTIFICATE_VERIFY_FAILED", true) ||
-                                text.contains("SSLV3_ALERT", true)
-                        ) {
-                            applicationContext.getString(R.string.start_failed_pairing_required) to
-                                StartFailureKind.PAIRING
-                        } else {
-                            (e.localizedMessage ?: e.javaClass.simpleName) to StartFailureKind.GENERIC
-                        }
-                    }
-                }
-            StartStatusReporter.failed(message, kind)
-
-            val ignored =
-                listOf(
-                    EOFException::class,
-                    SecurityException::class,
-                    TimeoutException::class,
-                    // The app already shows this with a Pair action; a bug-report
-                    // notification would just be noise.
-                    AdbPairingRequiredException::class,
-                )
-            if (ignored.none { it.isInstance(e) }) showErrorNotification(applicationContext, e)
-
-            // The poll no longer ends a start, so a failure says so itself.
-            if (ShizukuStateMachine.markStartFailed() == ShizukuStateMachine.State.RUNNING) {
-                return Outcome.SUCCESS
-            }
-            notify(WorkerState.AWAITING_RETRY)
-            return Outcome.RETRY
+            failed(e)
         } finally {
             hunt?.close()
         }
     }
 
+    private suspend fun attempt(onHunt: (WirelessPortHunt) -> Unit): Outcome {
+        notify(WorkerState.RUNNING)
+        val method = MethodFacts(requestedMethod)
+        prepareDebuggingToggles(method)
+        val tcpPort = tcpPortFor(method)
+
+        // A USB start is USB only: the TCP port, where the connection authenticates itself and
+        // Android asks to allow USB debugging. It never falls back to wireless discovery, which
+        // would make a "USB" start depend on Wi-Fi and pairing.
+        if (method.usb && tcpPort <= 0) return usbWithoutPort()
+        // From here the USB method always has a TCP port to use.
+
+        // The search for a wireless port, kept for the whole attempt rather than for the first
+        // answer: for Loopback it is also the requesting that keeps wireless debugging alive, and
+        // that has to last until the connection is made (or, in TCP mode, until the TCP port is
+        // open). Nothing in it runs until a port is asked for. Closed below once the connection is
+        // made, and by [startServer] for every other way out.
+        val hunt =
+            WirelessPortHunt(
+                    applicationContext,
+                    requesting = method.requestingWireless,
+                    promoteForHotspot = { promoteForHotspot() },
+                    onForcing = { notify(WorkerState.REQUESTING_WIRELESS) },
+                    onWaitingForUnlock = { waitForUnlockInForeground() },
+                    failFastOnHotspot = lockedStart,
+                )
+                .also(onHunt)
+
+        val choice = choosePort(method, tcpPort, hunt)
+        if (method.overLoopback) keepKeyIfTcpPortFallback()
+
+        val wanted = ShizukuSettings.getTcpPort()
+        val target =
+            if (needsTcpModePort(method.usb, choice.port, wanted)) openTcpModePort(choice, wanted, hunt) else choice
+        // The TCP port is open and in use: nothing is left to ask wireless debugging for.
+        // Not before - the `tcpip` request above is what the asking had to last until.
+        if (target.port == wanted) hunt.close()
+
+        notify(WorkerState.CONNECTING)
+        // A start that was replaced while it looked for the port stops here. Cancelling the work
+        // does not interrupt the blocking calls below, so without this it would go on to send its
+        // own starter, and two starters would run at once.
+        host.checkCancelled()
+        val startedPort = connectAndStart(hunt, target, method.usb, tcpPort, wanted)
+        // Connected, and the starter sent: nothing is left to find a port for.
+        hunt.close()
+        Starter.waitForBinder()
+        // After the binder, not before: asked for sooner, the server is not there yet and the
+        // line always reads zero.
+        AdbStarter.logStartedPids(ShizukuSettings.getLastAdbPort())
+
+        val nm = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        nm.cancel(ShizukuReceiverStarter.NOTIFICATION_ID)
+        StartStatusReporter.succeeded()
+        reconcilePortLater()
+        checkServerStayed(startedPort, method.usb)
+        return Outcome.SUCCESS
+    }
+
     /**
-     * Connects to [startPort] and sends the starter, turning to a fresh wireless port when the one in hand turns out
-     * not to be adbd's. Returns the port the starter was sent over.
+     * Which debugging toggle is used is the entire difference between the two ADB start methods, so each one only ever
+     * touches its own: USB debugging for USB, never wireless debugging; wireless debugging for the wireless methods,
+     * never USB debugging, whose forcing on kills Shizuku on some devices when the USB mode is File Transfer and the
+     * screen goes off.
+     *
+     * All of the writes go through helpers that swallow a permission denial: on a fresh install (or after a re-signed
+     * update) the app has no WRITE_SECURE_SETTINGS yet, and a start that can't nudge adbd should still try to connect.
+     */
+    private suspend fun prepareDebuggingToggles(method: MethodFacts) {
+        // Read through the one helper rather than the setting's name again here: the port's own
+        // close asks the same question, and two spellings of it would eventually disagree.
+        val wirelessAlreadyEnabled = EnvironmentUtils.isWirelessDebuggingEnabled()
+        when {
+            method.usb -> {
+                // Written whether or not it reads as on. On Android 17 (SDK 37) that read is
+                // redacted to 0 for third-party apps, so [EnvironmentUtils.isAdbEnabled] answers
+                // "on" for a phone that has it off, and skipping the write on that answer would
+                // leave a USB start with nothing to connect to. Setting it to 1 when it already is
+                // 1 changes nothing.
+                applicationContext.writeGlobalSetting(Settings.Global.ADB_ENABLED, 1)
+                // Don't let the authorized connection expire while we connect.
+                applicationContext.writeGlobalLongSetting(ADB_ALLOWED_CONNECTION_TIME, 0L)
+            }
+            method.overLoopback -> prepareLoopback(wirelessAlreadyEnabled)
+            // Skipped for Loopback, where the framework is reverting the setting every tenth of a
+            // second anyway: there is no need to force a change, and writing 0 would only help it
+            // stop the daemon.
+            wirelessAlreadyEnabled && !method.requestingWireless -> bounceWirelessDebugging()
+            // Wireless is off and the start is over it: the search writes adb_wifi_enabled=1.
+            else -> Unit
+        }
+    }
+
+    private suspend fun prepareLoopback(wirelessAlreadyEnabled: Boolean) {
+        // With Wi-Fi connected the setting can read 1 while nothing serves: AdbService holds it from earlier
+        // asking with no Wi-Fi, and AdbDebuggingManager, which refused then, is never asked again. The 0->1
+        // bounce makes it check Wi-Fi now and start the wireless server; without it the start waits out a
+        // search for a port nothing advertises.
+        if (wirelessAlreadyEnabled && EnvironmentUtils.isWifiConnected()) bounceWirelessDebugging()
+        // Android 17 refuses to run adbd's wireless server without a wireless network, so on that
+        // platform the TCP port is this method's only transport rather than the faster one: TCP
+        // mode is switched on with it, which is the setting that keeps that port open for the
+        // restarts the method exists for.
+        //
+        // The same holds on a device whose start without Wi-Fi rests on the TCP port (see
+        // [AdbPortPersistence.needsTcpPortFallback]): a head unit whose one radio drops Wi-Fi for a
+        // hotspot, or whose SELinux is not enforced. The port kept across reboots there (see
+        // [AdbPortPersistence.reconcile]) needs TCP mode to stay open. Selecting Start without Wi-Fi
+        // switches it on; turning it back off afterwards is the user's override and is left alone.
+        val displaces = ClientWifi.hotspotDisplacesClient(applicationContext)
+        val selinuxNotEnforced = AdbPortPersistence.selinuxNotEnforced()
+        val tcpPortFallbackDevice = tcpPortFallback(displaces, selinuxNotEnforced)
+        // One line that says why the boot start goes the way it does, for the next log.
+        Diag.info(
+            AppConstants.TAG,
+            "Start without Wi-Fi: hotspot displaces Wi-Fi = ${displaces ?: "unknown"}, " +
+                "SELinux enforced = ${!selinuxNotEnforced}, " +
+                "TCP port fallback = $tcpPortFallbackDevice, " +
+                "TCP port property = ${EnvironmentUtils.getAdbTcpPort().takeIf { it > 0 } ?: "unset"}",
+        )
+        // There the start rests on the key adbd already trusts, over the TCP port, at every cold
+        // boot - and a key that has not connected for a week is dropped by default, which for a
+        // car left parked is the start without a network gone until somebody pairs again over
+        // Wi-Fi. The USB method keeps the key the same way.
+        if (tcpPortFallbackDevice) applicationContext.writeGlobalLongSetting(ADB_ALLOWED_CONNECTION_TIME, 0L)
+    }
+
+    /** The TCP port this start has to work with, opened or closed as the method and TCP mode say. */
+    private suspend fun tcpPortFor(method: MethodFacts): Int {
+        val tcpPort = EnvironmentUtils.getAdbTcpPort()
+        // "TCP mode off" means don't keep a port open for wireless restarts, but a USB start exists
+        // to use that port, so it opens and keeps it instead of closing the very thing it needs.
+        if (tcpPort > 0 && !ShizukuSettings.getTcpMode() && !method.usb) {
+            // Unattended, so the answer goes to the log: a port that could not be closed is the
+            // kind of thing only this would ever show.
+            Diag.info(AppConstants.TAG, "closing the port: ${AdbStarter.stopTcp(tcpPort)}")
+        }
+        if (!method.usb || tcpPort > 0) return tcpPort
+
+        // A reboot clears the TCP port (it isn't persistent) and the port can only be created by a
+        // `tcpip` request over a live connection. Borrow the wireless connection to reopen it, then
+        // carry on over the TCP port so a USB start repairs itself instead of needing a computer
+        // after every reboot.
+        notify(WorkerState.CONNECTING)
+        return if (AdbStarter.openTcpPort(applicationContext, ShizukuSettings.getTcpPort())) {
+            EnvironmentUtils.getAdbTcpPort()
+        } else {
+            tcpPort
+        }
+    }
+
+    private fun usbWithoutPort(): Outcome {
+        StartStatusReporter.failed(
+            applicationContext.usbStartNoPortMessage(),
+            // The card can open the port for the user.
+            StartFailureKind.PORT,
+        )
+        notify(WorkerState.AWAITING_RETRY)
+        return Outcome.FAILURE
+    }
+
+    /**
+     * The port to start over and where it came from.
+     *
+     * A wireless start goes over the wireless (TLS) port, which discovery has to find - unless TCP mode is keeping the
+     * TCP port open, in which case that is the port to use and hunting for a wireless one is asking for the network
+     * this start does not need. See [StartTransport.tcpPortInUse] for why Android 17 makes the port the only answer
+     * there is.
+     *
+     * "Kept open" is a question about the phone, not about the setting: the port number is a property that outlives
+     * adbd, so the toggles turned off on a stop leave it behind and the start has to look at whether anything is behind
+     * it. Discovered instead, the search writes wireless debugging on, and adbd with it, which is how a start brings
+     * back a toggle an earlier stop switched off (issue #71).
+     *
+     * A candidate that answered is used as it is, except for the USB method: that one is the TCP port by promise, and a
+     * remembered wireless port is not it. Where nothing answered, the search takes over.
+     */
+    private suspend fun choosePort(
+        method: MethodFacts,
+        tcpPort: Int,
+        hunt: WirelessPortHunt,
+    ): StartTransport.PortCandidate {
+        val live = liveCandidate(tcpPort)
+        val tcpPortListening = tcpPort > 0 && live?.port == tcpPort
+        if (tcpPort > 0 && !tcpPortListening && !method.usb) {
+            Diag.info(AppConstants.TAG, "Port $tcpPort is not listening behind the setting; looking for a wireless one")
+        }
+        val useTcpPort =
+            StartTransport.tcpPortInUse(
+                usbMethod = method.usb,
+                tlsSupported = EnvironmentUtils.isTlsSupported(),
+                tcpPort = tcpPort,
+                tcpMode = ShizukuSettings.getTcpMode(),
+                portListening = tcpPortListening,
+            )
+        return when {
+            method.usb -> StartTransport.PortCandidate(tcpPort, StartTransport.PortSource.TCP_PORT_PROPERTY)
+            live != null -> live
+            useTcpPort -> StartTransport.PortCandidate(tcpPort, StartTransport.PortSource.TCP_PORT_PROPERTY)
+            else -> discover(method, tcpPort, hunt)
+        }
+    }
+
+    /**
+     * The first port worth asking before the search that answers: the one the platform names, the one the last start
+     * reached adbd on, and the one this app would open. A wireless port is random per boot, so the remembered one is
+     * what makes a wireless restart connect instead of spending fifteen seconds (or the no-network method's two
+     * minutes) finding a port that was there all along (issue #84).
+     */
+    private suspend fun liveCandidate(tcpPort: Int): StartTransport.PortCandidate? {
+        WirelessPortLog.reset()
+        val tlsProperty = EnvironmentUtils.getAdbTlsPort()
+        logTlsPropertyOnce(tlsProperty)
+
+        val candidates =
+            StartTransport.candidatePorts(
+                configured = tcpPort,
+                tlsProperty = tlsProperty,
+                remembered = rememberedPort(),
+                appTcpPort = ShizukuSettings.getTcpPort(),
+            )
+        val live = candidates.firstOrNull { candidate ->
+            AdbStarter.isPortListening(candidate.port).also { listening ->
+                if (!listening) WirelessPortLog.rejected(candidate.port, candidate.source, "nothing answers on it")
+            }
+        }
+        // Said every time, not only when one answers: "the search ran because nothing was
+        // listening" and "the search ran because this was never asked" look identical in a log
+        // without it, and the watchdog's direct restart path never reaches this at all.
+        Diag.info(
+            AppConstants.TAG,
+            "Ports tried before the search: " +
+                candidates.joinToString(", ") { "${it.port} (${it.source.label})" }.ifEmpty { "none" } +
+                if (live != null) "; ${live.port} answered" else "; none answered",
+        )
+        live?.let { WirelessPortLog.resolved(it.port, it.source) }
+        return live
+    }
+
+    /**
+     * The port the last start reached adbd on, if it can still be that port. A wireless one is drawn at random at every
+     * boot, so one recorded in an earlier boot is not tried at all.
+     */
+    private fun rememberedPort(): Int? {
+        val lastPort = ShizukuSettings.getLastAdbPort()
+        val verdict =
+            StartTransport.rememberedPortVerdict(
+                lastPort = lastPort,
+                lastWasClassic = ShizukuSettings.getLastAdbTransport() == ShizukuSettings.ADB_TRANSPORT_TCP,
+                lastBoot = ShizukuSettings.getLastAdbPortBoot(),
+                currentBoot = EnvironmentUtils.getBootCount(),
+                appTcpPort = ShizukuSettings.getTcpPort(),
+            )
+        when (verdict) {
+            StartTransport.RememberedPort.OTHER_BOOT ->
+                WirelessPortLog.rejected(
+                    lastPort,
+                    StartTransport.PortSource.REMEMBERED,
+                    "a wireless port from an earlier boot (boot " +
+                        "${ShizukuSettings.getLastAdbPortBoot()}, this is ${EnvironmentUtils.getBootCount()})",
+                )
+            StartTransport.RememberedPort.UNKNOWN_BOOT ->
+                WirelessPortLog.rejected(
+                    lastPort,
+                    StartTransport.PortSource.REMEMBERED,
+                    "a wireless port with no boot recorded for it",
+                )
+            else -> Unit
+        }
+        return lastPort.takeIf { verdict == StartTransport.RememberedPort.USABLE }
+    }
+
+    /**
+     * The port discovery finds. Loopback requests for minutes, so the attempt has to live for minutes: a short deadline
+     * would close it moments after the hotspot had come up, which at boot is most of the time gone on bringing the
+     * interface up in the first place. The clock starts when discovery does.
+     */
+    private suspend fun discover(
+        method: MethodFacts,
+        tcpPort: Int,
+        hunt: WirelessPortHunt,
+    ): StartTransport.PortCandidate {
+        val deadline =
+            when {
+                lockedStart -> LOCKED_DISCOVERY_TIMEOUT_MS
+                method.requestingWireless -> LOOPBACK_DISCOVERY_TIMEOUT_MS
+                else -> DISCOVERY_TIMEOUT_MS
+            }
+        return try {
+            firstAnswering(hunt, deadline, probedPort = tcpPort.takeIf { method.overLoopback && it > 0 })
+                ?: throw TimeoutException("Timed out during mDNS port discovery")
+        } catch (e: TimeoutException) {
+            tcpPortAfterNoDiscovery(tcpPort, e)
+        }
+    }
+
+    /**
+     * Nothing advertised a wireless port. TCP mode keeps the TCP port open so that a start can happen without a network
+     * at all, and refusing it here would throw the mode away exactly when it is needed: a reboot with no Wi-Fi to
+     * associate with.
+     */
+    private fun tcpPortAfterNoDiscovery(tcpPort: Int, timeout: TimeoutException): StartTransport.PortCandidate {
+        val fallback = StartTransport.tcpPortFallback(tcpPort) ?: throw timeout
+        Diag.info(AppConstants.TAG, "Wireless discovery found nothing; starting over the TCP port $fallback")
+        return StartTransport.PortCandidate(fallback, StartTransport.PortSource.TCP_PORT_PROPERTY)
+    }
+
+    /**
+     * Discovery can be where the hotspot is first seen to take Wi-Fi down, changing the fallback answer after the
+     * decision made before it: asked again so a start that has learned the device needs the TCP port keeps its key. TCP
+     * mode is not switched on here: it was switched on when Start without Wi-Fi was selected, and turning it back off
+     * is the user's override.
+     */
+    private fun keepKeyIfTcpPortFallback() {
+        val fallbackNow =
+            tcpPortFallback(
+                ClientWifi.hotspotDisplacesClient(applicationContext),
+                AdbPortPersistence.selinuxNotEnforced(),
+            )
+        // The same key timeout the earlier fallback decision keeps.
+        if (fallbackNow) applicationContext.writeGlobalLongSetting(ADB_ALLOWED_CONNECTION_TIME, 0L)
+    }
+
+    /**
+     * Whether TCP mode needs its port opened before the start. TCP mode promises a TCP port, and only a USB start opens
+     * one otherwise: after a reboot with no Wi-Fi a wireless start would have none for the unattended restarts the mode
+     * exists for. Asked of the port itself, not of `service.adb.tcp.port`, which outlives adbd (issue #71). When the
+     * start is already going over the TCP port there is nothing to open.
+     */
+    private suspend fun needsTcpModePort(usbMethod: Boolean, port: Int, wanted: Int): Boolean =
+        !usbMethod && ShizukuSettings.getTcpMode() && port != wanted && !AdbStarter.isPortListening(wanted)
+
+    /**
+     * Opens TCP mode's port over the wireless connection, which still needs the no-network start's hotspot, so it is
+     * best effort either way, and answers the port to start over.
+     *
+     * Before the start, not after it: the `tcpip` request restarts adbd, and the server is a process adbd spawned, so a
+     * server started first would go down with it.
+     */
+    private suspend fun openTcpModePort(
+        choice: StartTransport.PortCandidate,
+        wanted: Int,
+        hunt: WirelessPortHunt,
+    ): StartTransport.PortCandidate {
+        // The restart can take down a server left from the previous run. That must read as part of
+        // this start rather than as a crash: STARTING makes the transition on the binder dying a
+        // no-op (see [ShizukuStateMachine.setDead]), where from RUNNING it is CRASHED, which shows
+        // the crash notification and asks the watchdog for a restart.
+        ShizukuStateMachine.set(ShizukuStateMachine.State.STARTING)
+        val opened = tryOpenTcpPort(wanted, choice.port, hunt)
+        logTcpPortReadBack(wanted)
+        return if (opened) afterTcpPortOpened(choice, wanted) else choice
+    }
+
+    @Suppress("TooGenericExceptionCaught") // A port that cannot be opened leaves the start on the port it has.
+    private suspend fun tryOpenTcpPort(wanted: Int, wirelessPort: Int, hunt: WirelessPortHunt): Boolean =
+        try {
+            AdbStarter.openTcpPort(applicationContext, wanted, knownWirelessPort = wirelessPort, hunt = hunt)
+        } catch (e: AdbPairingRequiredException) {
+            throw e
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Diag.warn(AppConstants.TAG, "TCP mode: could not open the TCP port", e)
+            false
+        }
+
+    /**
+     * What the port says, rather than what opening it returned: the call waits for the port to be listening and gives
+     * up if it is not listening yet, and adbd can be a moment longer than it waits.
+     */
+    private suspend fun logTcpPortReadBack(wanted: Int) {
+        var readBack = EnvironmentUtils.getAdbTcpPort()
+        var waited = 0L
+        while (readBack != wanted && waited < TCP_PORT_READBACK_TIMEOUT_MS) {
+            delay(TCP_PORT_READBACK_INTERVAL_MS)
+            waited += TCP_PORT_READBACK_INTERVAL_MS
+            readBack = EnvironmentUtils.getAdbTcpPort()
+        }
+        Diag.info(
+            AppConstants.TAG,
+            if (readBack == wanted) {
+                "TCP mode: the TCP port $wanted is listening"
+            } else {
+                "TCP mode: adbd was asked for port $wanted and reads " + if (readBack <= 0) "nothing" else "$readBack"
+            },
+        )
+    }
+
+    /**
+     * adbd restarted, so the wireless port is not known to be alive any more. Keep it when it is, and otherwise take
+     * the classic one; when neither answers, the port stays and the start reports the failure as it always has.
+     */
+    private suspend fun afterTcpPortOpened(
+        choice: StartTransport.PortCandidate,
+        wanted: Int,
+    ): StartTransport.PortCandidate {
+        val chosen = AdbStarter.firstListening(listOf(choice.port, wanted))
+        Diag.info(
+            AppConstants.TAG,
+            "TCP mode: starting over port ${chosen ?: choice.port}" +
+                if (chosen == null) " (neither ${choice.port} nor $wanted answers)" else "",
+        )
+        return when (chosen) {
+            null -> choice
+            wanted -> StartTransport.PortCandidate(wanted, StartTransport.PortSource.APP_SETTING)
+            else -> StartTransport.PortCandidate(chosen, choice.source)
+        }
+    }
+
+    /**
+     * The port that lets the next cold boot start without any network, on a device where a hotspot cannot (see
+     * [AdbPortPersistence.reconcile]). Once the server has settled: the write goes through it, and a server that went
+     * away again has [checkServerStayed] to deal with first. Does nothing, and sends no command, on any other device.
+     */
+    private fun reconcilePortLater() {
+        settleScope.launch {
+            delay(START_SETTLE_MS + SETTLE_RECHECK_MS)
+            if (!Shizuku.pingBinder()) return@launch
+            // Read when the work runs: the method may have changed during the settle window, and
+            // reconciling against the old one would undo the new choice.
+            val method = ShizukuSettings.getStartMethod()
+            runCatching { AdbPortPersistence.reconcile(applicationContext, method) }
+                .onFailure {
+                    if (it is CancellationException) throw it
+                    Diag.warn(AppConstants.TAG, "Could not settle the ADB port after a reboot", it)
+                }
+        }
+    }
+
+    /**
+     * A start reports success the moment the binder appears, and the case worth covering is the one that appears and
+     * then goes away again within seconds: the platform settles a debugging toggle it has just been asked for by
+     * restarting adbd, and the server, being a process adbd spawned, goes with it (issue #79's thread) - a second
+     * attempt sticks because the state has settled by then.
+     *
+     * Checked in the background so the success report is not held up by the wait, and connected once more if the server
+     * is gone: the same second start, made by the app rather than by the person holding the phone. The watchdog does a
+     * check like this for the restarts it makes, but the watchdog is a setting and this has to hold without it.
+     */
+    private fun checkServerStayed(startedPort: Int, usbMethod: Boolean) {
+        settleScope.launch {
+            delay(START_SETTLE_MS)
+            if (Shizuku.pingBinder()) return@launch
+            // A ping that fails right after RUNNING can be momentary, so it is asked twice before
+            // the server is taken to be gone.
+            delay(SETTLE_RECHECK_MS)
+            if (Shizuku.pingBinder()) return@launch
+            // A stop asked for in between is an answer of its own: bringing the server back would
+            // be undoing what the user just did.
+            if (ShizukuSettings.getManuallyStopped()) return@launch
+            // Another start is already bringing the server back; connecting once more would start
+            // a second one over it.
+            if (startInProgress()) {
+                Diag.info(
+                    AppConstants.TAG,
+                    "The server went away again, but another start is under way; not connecting once more",
+                )
+                return@launch
+            }
+
+            Diag.warn(
+                AppConstants.TAG,
+                "The server went away again within ${START_SETTLE_MS.milliseconds.inWholeSeconds}s; " +
+                    "connecting once more",
+            )
+            runCatching {
+                    AdbStarter.startAdb(applicationContext, startedPort, openTcpPort = usbMethod)
+                    Starter.waitForBinder()
+                    AdbStarter.logStartedPids(ShizukuSettings.getLastAdbPort())
+                }
+                .onFailure { Diag.warn(AppConstants.TAG, "The second connect did not take either", it) }
+        }
+    }
+
+    /** Reports a failed attempt, and says whether the host should try again. */
+    private fun failed(e: Exception): Outcome {
+        if (lockedStart) {
+            // Nothing for the user to act on, and no notification to raise about it: the reason
+            // goes in the log, and the start the unlock makes (or the service's own follow-up, if
+            // the unlock has already come) is the retry.
+            Diag.warn(
+                AppConstants.TAG,
+                "The start before the unlock gave up: ${e.message ?: e.javaClass.simpleName}",
+                e,
+            )
+            ShizukuStateMachine.markStartFailed()
+            return Outcome.RETRY
+        }
+        // Surface the reason in the app; the worker may still retry.
+        val (message, kind) = failureMessage(e)
+        StartStatusReporter.failed(message, kind)
+
+        val ignored =
+            listOf(
+                EOFException::class,
+                SecurityException::class,
+                TimeoutException::class,
+                // The app already shows this with a Pair action; a bug-report notification would
+                // just be noise.
+                AdbPairingRequiredException::class,
+            )
+        if (ignored.none { it.isInstance(e) }) showErrorNotification(applicationContext, e)
+
+        // The poll does not end a start, so a failure says so itself.
+        if (ShizukuStateMachine.markStartFailed() == ShizukuStateMachine.State.RUNNING) return Outcome.SUCCESS
+        notify(WorkerState.AWAITING_RETRY)
+        return Outcome.RETRY
+    }
+
+    private fun failureMessage(e: Exception): Pair<String, StartFailureKind> =
+        when (e) {
+            is AdbPairingRequiredException ->
+                applicationContext.getString(R.string.start_failed_pairing_required) to StartFailureKind.PAIRING
+            is TimeoutException -> timeoutMessage()
+            is SecurityException ->
+                applicationContext.getString(R.string.start_failed_no_auth) to StartFailureKind.GENERIC
+            // A bare "Socket closed" (or any other IO failure) tells the user nothing: the
+            // connection to adbd went away mid-attempt. Say that instead.
+            is IOException ->
+                applicationContext.getString(R.string.start_failed_connection_lost) to StartFailureKind.GENERIC
+            // Safety net: an adbd path not mapped above can still surface the TLS rejection as a
+            // plain SSL string. Never show that raw.
+            else ->
+                if (TLS_REJECTIONS.any { e.localizedMessage.orEmpty().contains(it, ignoreCase = true) }) {
+                    applicationContext.getString(R.string.start_failed_pairing_required) to StartFailureKind.PAIRING
+                } else {
+                    (e.localizedMessage ?: e.javaClass.simpleName) to StartFailureKind.GENERIC
+                }
+        }
+
+    private fun timeoutMessage(): Pair<String, StartFailureKind> =
+        when (WirelessDebuggingRequest.lastFailure) {
+            WirelessDebuggingRequest.HotspotFailure.INCOMPATIBLE_MODE ->
+                "Start without Wi-Fi could not start a local-only hotspot (incompatible mode). Turn off Portable Hotspot / tethering and try again." to
+                    StartFailureKind.GENERIC
+
+            WirelessDebuggingRequest.HotspotFailure.TETHERING_DISALLOWED ->
+                "Start without Wi-Fi could not start a local-only hotspot because tethering is disallowed on this device." to
+                    StartFailureKind.GENERIC
+
+            else ->
+                // Without WRITE_SECURE_SETTINGS the toggle couldn't be switched on, so the honest
+                // reason is the permission, not the network.
+                applicationContext.getString(
+                    if (applicationContext.hasWriteSecureSettings()) {
+                        R.string.start_failed_no_port
+                    } else {
+                        R.string.start_failed_no_port_no_permission
+                    },
+                    // The name the app is installed under now: a hidden copy told to grant the
+                    // build-time name is told about a package that is not there.
+                    applicationContext.packageName,
+                ) to StartFailureKind.GENERIC
+        }
+
+    /** The port a start is on, and what has been given up on so far. */
+    private class PortTries(var current: StartTransport.PortCandidate) {
+        var searches = 0
+        val failed = mutableSetOf<Int>()
+    }
+
+    /**
+     * Why a port was given up on: for its log line, for the search line, and for trying it once the search is spent.
+     */
+    private class Rejection(val reason: String, val searchReason: String, val lastResort: String)
+
+    /**
+     * Connects to [start] and sends the starter, turning to a fresh wireless port when the one in hand turns out not to
+     * be adbd's. Returns the port the starter was sent over.
      *
      * A wireless port is only good while adbd is running the wireless server it was drawn for, and that can be
      * restarted from under a start - by the framework switching the setting back off, or by a `tcpip` request - so a
@@ -739,94 +766,80 @@ class AdbStartRun(
      */
     private suspend fun connectAndStart(
         hunt: WirelessPortHunt,
-        startPort: Int,
-        startSource: StartTransport.PortSource,
+        start: StartTransport.PortCandidate,
         usbMethod: Boolean,
         tcpPort: Int,
         wanted: Int,
     ): Int {
-        var port = startPort
-        var source = startSource
-        var searches = 0
-        val failed = mutableSetOf<Int>()
+        val tries = PortTries(start)
         val progress = StartProgress()
 
         while (true) {
+            val port = tries.current.port
             // The USB method is the TCP port by promise, and a start over any port that is
             // neither the one adbd reports nor the one this app opens is a wireless one.
             val wireless = !usbMethod && EnvironmentUtils.isTlsSupported() && port != tcpPort && port != wanted
-
             val listening = !wireless || AdbStarter.isPortListening(port)
-            if (decideBeforeConnect(wireless, listening, searches) == PortRetryDecision.SEARCH_AGAIN) {
-                WirelessPortLog.rejected(port, source, "nothing answers on it")
-                failed += port
-                searches++
-                WirelessPortLog.searching("port $port does not answer")
-                val fresh =
-                    AdbStarter.freshWirelessPort(
-                        applicationContext,
-                        failed,
-                        AdbStarter.FRESH_PORT_TIMEOUT_MS,
-                        hunt,
-                    )
-                if (fresh != null) {
-                    port = fresh
-                    source = StartTransport.PortSource.MDNS
+            val rejection =
+                if (decideBeforeConnect(wireless, listening, tries.searches) == PortRetryDecision.SEARCH_AGAIN) {
+                    Rejection("nothing answers on it", "port $port does not answer", "as it is")
                 } else {
-                    Diag.warn(
-                        AppConstants.TAG,
-                        "No other wireless port was announced; trying port $port as it is",
-                    )
-                    searches = MAX_FRESH_PORT_SEARCHES
+                    tryStart(port, usbMethod, wireless, tries.searches, progress) ?: return port
                 }
-                host.checkCancelled()
-                continue
-            }
+            searchAgain(hunt, tries, rejection)
+            host.checkCancelled()
+        }
+    }
 
-            try {
-                AdbStarter.startAdb(
-                    applicationContext,
-                    port,
-                    openTcpPort = usbMethod,
-                    progress = progress,
-                    // Quick to give up while there is another port to turn to; the full set once
-                    // there is not.
-                    connectAttempts = if (wireless && searches < MAX_FRESH_PORT_SEARCHES) 2 else 5,
-                )
-                return port
-            } catch (e: CancellationException) {
+    /** Sends the starter over [port]; null once it is sent, or why another port is worth trying. */
+    @Suppress("TooGenericExceptionCaught") // Every failure is classified; one not worth another port is rethrown.
+    private suspend fun tryStart(
+        port: Int,
+        usbMethod: Boolean,
+        wireless: Boolean,
+        searches: Int,
+        progress: StartProgress,
+    ): Rejection? =
+        try {
+            AdbStarter.startAdb(
+                applicationContext,
+                port,
+                openTcpPort = usbMethod,
+                progress = progress,
+                // Quick to give up while there is another port to turn to; the full set once there
+                // is not.
+                connectAttempts = if (wireless && searches < MAX_FRESH_PORT_SEARCHES) 2 else 5,
+            )
+            null
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val kind = classifyConnectFailure(e)
+            if (
+                decideAfterConnectFailure(wireless, progress.starterSent, kind, searches) !=
+                    PortRetryDecision.SEARCH_AGAIN
+            ) {
                 throw e
-            } catch (e: Exception) {
-                val kind = classifyConnectFailure(e)
-                if (
-                    decideAfterConnectFailure(wireless, progress.starterSent, kind, searches) !=
-                        PortRetryDecision.SEARCH_AGAIN
-                )
-                    throw e
-
-                WirelessPortLog.rejected(port, source, "the connection failed ($kind)")
-                failed += port
-                searches++
-                WirelessPortLog.searching("the connection on port $port failed ($kind)")
-                val fresh =
-                    AdbStarter.freshWirelessPort(
-                        applicationContext,
-                        failed,
-                        AdbStarter.FRESH_PORT_TIMEOUT_MS,
-                        hunt,
-                    )
-                if (fresh != null) {
-                    port = fresh
-                    source = StartTransport.PortSource.MDNS
-                } else {
-                    Diag.warn(
-                        AppConstants.TAG,
-                        "No other wireless port was announced; trying port $port once more",
-                    )
-                    searches = MAX_FRESH_PORT_SEARCHES
-                }
-                host.checkCancelled()
             }
+            Rejection("the connection failed ($kind)", "the connection on port $port failed ($kind)", "once more")
+        }
+
+    private suspend fun searchAgain(hunt: WirelessPortHunt, tries: PortTries, rejection: Rejection) {
+        val port = tries.current.port
+        WirelessPortLog.rejected(port, tries.current.source, rejection.reason)
+        tries.failed += port
+        tries.searches++
+        WirelessPortLog.searching(rejection.searchReason)
+        val fresh =
+            AdbStarter.freshWirelessPort(applicationContext, tries.failed, AdbStarter.FRESH_PORT_TIMEOUT_MS, hunt)
+        if (fresh != null) {
+            tries.current = StartTransport.PortCandidate(fresh, StartTransport.PortSource.MDNS)
+        } else {
+            Diag.warn(
+                AppConstants.TAG,
+                "No other wireless port was announced; trying port $port ${rejection.lastResort}",
+            )
+            tries.searches = MAX_FRESH_PORT_SEARCHES
         }
     }
 
@@ -895,19 +908,19 @@ class AdbStartRun(
         nm.notify(NOTIFICATION_ID, notification)
     }
 
+    private fun wirelessSettingReadsOn(): Boolean =
+        runCatching { Settings.Global.getInt(applicationContext.contentResolver, "adb_wifi_enabled", 0) == 1 }
+            .getOrDefault(false)
+
     /**
      * Makes wireless debugging switch on again. Writing adb_wifi_enabled=1 over a 1 is a no-op (SettingsProvider does
      * not notify on the same value), so adbd never reinitialises wireless and mDNS discovery finds nothing: 0 first, so
      * the 1 is a real change. Skipped when it may not write: bouncing the toggle is not worth failing for.
      */
-    private fun wirelessSettingReadsOn(): Boolean =
-        runCatching { Settings.Global.getInt(applicationContext.contentResolver, "adb_wifi_enabled", 0) == 1 }
-            .getOrDefault(false)
-
     private suspend fun bounceWirelessDebugging() {
         if (!applicationContext.writeGlobalSetting("adb_wifi_enabled", 0)) return
         try {
-            delay(200)
+            delay(BOUNCE_MS)
         } finally {
             // Restored unconditionally: normally a harmless no-op, and on cancellation it avoids leaving wireless off.
             applicationContext.writeGlobalSetting("adb_wifi_enabled", 1)
@@ -924,8 +937,10 @@ class AdbStartRun(
         hunt: WirelessPortHunt,
         deadlineMs: Long,
         probedPort: Int?,
-    ): Pair<Int, StartTransport.PortSource>? = coroutineScope {
-        val wireless = async { hunt.fresh(emptySet(), deadlineMs)?.let { it to StartTransport.PortSource.MDNS } }
+    ): StartTransport.PortCandidate? = coroutineScope {
+        val wireless = async {
+            hunt.fresh(emptySet(), deadlineMs)?.let { StartTransport.PortCandidate(it, StartTransport.PortSource.MDNS) }
+        }
         if (probedPort == null) return@coroutineScope wireless.await()
         val classic = async { withTimeoutOrNull(deadlineMs) { searchTcpPort(hunt, probedPort) } }
         val first = select {
@@ -939,7 +954,7 @@ class AdbStartRun(
     }
 
     /** Drives [LoopbackPortSearch] for [port]: the port once adbd keeps answering on it, or null when it went quiet. */
-    private suspend fun searchTcpPort(hunt: WirelessPortHunt, port: Int): Pair<Int, StartTransport.PortSource>? {
+    private suspend fun searchTcpPort(hunt: WirelessPortHunt, port: Int): StartTransport.PortCandidate? {
         var state = LoopbackPortSearch.start
         while (true) {
             val tick =
@@ -958,7 +973,8 @@ class AdbStartRun(
                 Diag.info(AppConstants.TAG, "Loopback port $port: $state -> ${step.next}")
             state = step.next
             when (state) {
-                LoopbackPortSearch.AdbdReady -> return port to StartTransport.PortSource.TCP_PORT_PROPERTY
+                LoopbackPortSearch.AdbdReady ->
+                    return StartTransport.PortCandidate(port, StartTransport.PortSource.TCP_PORT_PROPERTY)
                 LoopbackPortSearch.AdbdLost -> return null
                 else -> delay(LoopbackPortSearch.TICK_MS)
             }
@@ -1026,7 +1042,7 @@ class AdbStartRun(
          * policy and differs by vendor, and an unreadable property reads as unset, so "no value" is the most this can
          * report.
          */
-        private fun logTlsPropertyOnce(value: Int) {
+        internal fun logTlsPropertyOnce(value: Int) {
             if (!tlsPropertyLogged.compareAndSet(false, true)) return
             Diag.info(
                 AppConstants.TAG,
@@ -1040,16 +1056,12 @@ class AdbStartRun(
          * running: the foreground service is asked for and starts a moment later, and a request that arrived in that
          * moment saw nothing under way and began a second start beside it.
          */
-        fun reserveAttempt() = beginAttempt()
-
-        /** Gives back a reservation whose attempt is never going to run. */
-        fun releaseReservation() = endAttempt()
-
-        private fun beginAttempt() {
+        fun reserveAttempt() {
             if (inFlightCount.getAndIncrement() == 0) inFlightSince = SystemClock.elapsedRealtime()
         }
 
-        private fun endAttempt() {
+        /** Gives back a reservation, once its attempt has ended or is never going to run. */
+        fun releaseReservation() {
             inFlightCount.updateAndGet { if (it > 0) it - 1 else 0 }
         }
 
@@ -1073,7 +1085,20 @@ class AdbStartRun(
         /** How long to give adbd to come back in TCP mode before saying what the port reads. */
         private const val TCP_PORT_READBACK_TIMEOUT_MS = 3000L
         private const val TCP_PORT_READBACK_INTERVAL_MS = 200L
-        const val CHANNEL_ID = "AdbStartWorker"
+
+        /** How long an ordinary wireless start searches for its port. */
+        private const val DISCOVERY_TIMEOUT_MS = 15_000L
+
+        /** How long wireless debugging is left off when it is bounced. */
+        private const val BOUNCE_MS = 200L
+
+        /** The setting that keeps an authorized ADB key from expiring. */
+        private const val ADB_ALLOWED_CONNECTION_TIME = "adb_allowed_connection_time"
+
+        /** What a TLS rejection by adbd looks like when it arrives as a plain SSL message. */
+        private val TLS_REJECTIONS = listOf("CERTIFICATE_UNKNOWN", "CERTIFICATE_VERIFY_FAILED", "SSLV3_ALERT")
+
+        private const val CHANNEL_ID = "AdbStartWorker"
         const val NOTIFICATION_ID = 1448
     }
 }

@@ -44,7 +44,7 @@ data class ModuleProp(
         /** WebUI directories tried in this order when the module does not name one. */
         val WEB_UI_NAMES = listOf("webroot", "webui", "web")
 
-        val WEB_UI_ENTRY = "index.html"
+        const val WEB_UI_ENTRY = "index.html"
 
         /**
          * [text] as a module, or null when it is not one.

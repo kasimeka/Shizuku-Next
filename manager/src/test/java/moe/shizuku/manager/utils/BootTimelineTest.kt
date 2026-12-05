@@ -19,7 +19,7 @@ class BootTimelineTest {
     fun `the format does not follow the device locale`() {
         val old = java.util.Locale.getDefault()
         try {
-            java.util.Locale.setDefault(java.util.Locale("pl", "PL"))
+            java.util.Locale.setDefault(java.util.Locale.forLanguageTag("pl-PL"))
             assertEquals("+1.5s since boot", BootTimeline.format(1_500))
         } finally {
             java.util.Locale.setDefault(old)

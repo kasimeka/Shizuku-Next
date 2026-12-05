@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.SystemClock
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -45,14 +46,7 @@ object UserUnlockedStarter {
     /** Waits for the unlock when there is one to wait for, and something that would want it. */
     @Synchronized
     fun registerIfLocked(context: Context) {
-        if (registered != null || context.isUserUnlockedCompat()) return
-        if (
-            !ShizukuSettings.getStartOnBoot(context) &&
-                !ShizukuSettings.getWatchdog() &&
-                !HidingWatchService.isArmed() &&
-                !RingerLock.hasWorkToDo()
-        )
-            return
+        if (registered != null || context.isUserUnlockedCompat() || !wantsTheUnlock()) return
 
         val app = context.applicationContext
         val receiver =
@@ -72,8 +66,14 @@ object UserUnlockedStarter {
         if (app.isUserUnlockedCompat()) finish(app)
     }
 
+    private fun wantsTheUnlock(): Boolean =
+        ShizukuSettings.getStartOnBoot() ||
+            ShizukuSettings.getWatchdog() ||
+            HidingWatchService.isArmed() ||
+            RingerLock.hasWorkToDo()
+
     @Synchronized
-    private fun finish(context: Context) {
+    internal fun finish(context: Context) {
         val receiver = registered ?: return
         registered = null
         runCatching { context.unregisterReceiver(receiver) }
@@ -87,7 +87,7 @@ object UserUnlockedStarter {
         // while the process was running without credential storage.
         context.ensureWorkManager()
 
-        val startOnBoot = ShizukuSettings.getStartOnBoot(context)
+        val startOnBoot = ShizukuSettings.getStartOnBoot()
         when (decideStartNow(true, startOnBoot, ShizukuSettings.getManuallyStopped())) {
             StartNowDecision.START -> ShizukuReceiverStarter.start(context, reason = "user-unlocked")
 
@@ -147,7 +147,7 @@ object UserUnlockedStarter {
                         Diag.warn(
                             TAG,
                             "The start begun before the unlock has not reached STARTING " +
-                                "${LOCKED_RUN_GRACE_MS / 1000} s after it; starting normally" +
+                                "${LOCKED_RUN_GRACE_MS.milliseconds.inWholeSeconds} s after it; starting normally" +
                                 BootTimeline.suffix(),
                         )
                         LockedBootStartService.cancelRun("it did not reach STARTING in time") {

@@ -10,10 +10,10 @@ import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.DelicateCoroutinesApi
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import moe.shizuku.manager.AppConstants
 import moe.shizuku.manager.ShizukuSettings
@@ -45,7 +45,8 @@ import moe.shizuku.manager.utils.Diag
  */
 class LockedBootStartService : Service() {
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val supervisor = SupervisorJob()
+    private val scope = CoroutineScope(supervisor + Dispatchers.IO)
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -56,19 +57,24 @@ class LockedBootStartService : Service() {
 
         // First, whatever follows: the platform gives a service started with startForegroundService
         // a few seconds to call this, and one that does not is a crash.
-        if (!enterForeground(method)) {
+        if (enterForeground(method)) {
+            launchIfIdle(method)
+        } else {
             AdbStartRun.releaseReservation()
             stopSelf()
-            return START_NOT_STICKY
         }
+        return START_NOT_STICKY
+    }
 
+    @OptIn(DelicateCoroutinesApi::class) // CoroutineStart.ATOMIC, for the reason below.
+    private fun launchIfIdle(method: Int) {
         synchronized(lock) {
             if (job?.isActive == true) {
                 // A second request while one is running. It was counted when it was asked for, and
                 // the run that is already going is the one that stands.
                 AdbStartRun.releaseReservation()
                 Diag.info(AppConstants.TAG, "Start before the unlock: one is already running")
-                return START_NOT_STICKY
+                return
             }
             // ATOMIC, because the cancel that matters can arrive before this coroutine is
             // dispatched: `cancelRun` cancels a job it can see as active, and a DEFAULT job
@@ -80,9 +86,9 @@ class LockedBootStartService : Service() {
             // cancellation and the existing finally blocks clean up.
             job = scope.launch(start = CoroutineStart.ATOMIC) { runStart(method) }
         }
-        return START_NOT_STICKY
     }
 
+    @Suppress("TooGenericExceptionCaught") // Whatever ends the attempt, the service must stop.
     private suspend fun runStart(method: Int) {
         val host =
             object : AdbStartRun.Host {
@@ -103,7 +109,7 @@ class LockedBootStartService : Service() {
         } catch (e: CancellationException) {
             Diag.info(AppConstants.TAG, "Start before the unlock was cancelled")
             throw e
-        } catch (e: Throwable) {
+        } catch (e: Exception) {
             Diag.error(AppConstants.TAG, "Start before the unlock failed unexpectedly", e)
         } finally {
             // After the follow-up, not before: the service is what keeps the process in the
@@ -142,28 +148,31 @@ class LockedBootStartService : Service() {
                 startForeground(ShizukuReceiverStarter.NOTIFICATION_ID, notification)
             }
             true
-        } catch (e: Exception) {
+        } catch (e: IllegalStateException) {
             // ForegroundServiceStartNotAllowedException and the like: an ordinary outcome for a service
             // the platform did not expect to be allowed, and worth knowing about on a device.
+            Diag.warn(AppConstants.TAG, "Start before the unlock could not enter the foreground", e)
+            false
+        } catch (e: SecurityException) {
             Diag.warn(AppConstants.TAG, "Start before the unlock could not enter the foreground", e)
             false
         }
 
     override fun onDestroy() {
-        scope.cancel()
+        supervisor.cancel()
         synchronized(lock) { job = null }
         super.onDestroy()
     }
 
     companion object {
-        const val EXTRA_START_METHOD = "start_method"
+        private const val EXTRA_START_METHOD = "start_method"
 
         private val lock = Any()
 
         @Volatile private var job: Job? = null
 
         /** Whether a start is running in this service at the moment. */
-        @JvmStatic fun isRunning(): Boolean = job?.isActive == true
+        fun isRunning(): Boolean = job?.isActive == true
 
         /**
          * Asks for the service, and says whether it was asked for.
@@ -171,7 +180,6 @@ class LockedBootStartService : Service() {
          * The attempt is counted as in flight from here, not from when the service gets going, so a request that
          * arrives in between joins it. The count is given back if the service is not going to run.
          */
-        @JvmStatic
         fun start(context: Context, method: Int): Boolean {
             AdbStartRun.reserveAttempt()
             val started =
@@ -180,7 +188,10 @@ class LockedBootStartService : Service() {
                         context,
                         Intent(context, LockedBootStartService::class.java).putExtra(EXTRA_START_METHOD, method),
                     )
-                } catch (e: Exception) {
+                } catch (e: IllegalStateException) {
+                    Diag.warn(AppConstants.TAG, "Start before the unlock could not start its service", e)
+                    null
+                } catch (e: SecurityException) {
                     Diag.warn(AppConstants.TAG, "Start before the unlock could not start its service", e)
                     null
                 }
@@ -199,7 +210,6 @@ class LockedBootStartService : Service() {
          * it safe to begin another start is that this one has reached the check in front of the starter and found
          * itself cancelled, or finished. [then] runs on a background thread. With nothing running it is called at once.
          */
-        @JvmStatic
         fun cancelRun(reason: String, then: () -> Unit) {
             val running = synchronized(lock) { job?.takeIf { it.isActive } }
             if (running == null) {

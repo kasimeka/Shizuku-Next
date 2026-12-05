@@ -55,10 +55,10 @@ import moe.shizuku.manager.utils.runShellCommand
  * REBOOT permission, and `input` injects the sleep key the same way a keyboard would.
  */
 private enum class PowerAction(
-    @StringRes val titleRes: Int,
-    @StringRes val summaryRes: Int,
+    @param:StringRes val titleRes: Int,
+    @param:StringRes val summaryRes: Int,
     val command: String,
-    @StringRes val confirmRes: Int? = null,
+    @param:StringRes val confirmRes: Int? = null,
 ) {
     REBOOT(
         R.string.power_reboot,
@@ -143,7 +143,7 @@ fun PowerScreen(bottomPadding: Dp, onBack: () -> Unit) {
         val message = action.confirmRes ?: return@let
         AppAlertDialog(
             onDismissRequest = { confirming = null },
-            title = { Text(stringResource(R.string.power_confirm_title)) },
+            title = { Text(stringResource(R.string.are_you_sure)) },
             text = { Text(stringResource(message)) },
             confirmButton = {
                 TextButton(
@@ -152,7 +152,7 @@ fun PowerScreen(bottomPadding: Dp, onBack: () -> Unit) {
                         send(action)
                     }
                 ) {
-                    Text(stringResource(R.string.power_confirm))
+                    Text(stringResource(R.string.continue_label))
                 }
             },
             dismissButton = {

@@ -2,6 +2,7 @@ package moe.shizuku.manager.ui.screen
 
 import android.graphics.BitmapFactory
 import android.widget.Toast
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -106,7 +107,7 @@ fun ModuleRepoScreen(
     var error by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     var searching by remember { mutableStateOf(false) }
-    var sort by remember { mutableStateOf(RepoSort.load()) }
+    var sort by remember { mutableStateOf(RepoOrder.load()) }
     var sortDialog by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
     var releases by remember { mutableStateOf<Map<String, Release?>>(emptyMap()) }
@@ -135,7 +136,7 @@ fun ModuleRepoScreen(
                     }
                 }
 
-            matched.sortedWith(sort.order())
+            matched.sortedWith(sort.comparator)
         }
 
     val refresh: () -> Unit = {
@@ -167,7 +168,7 @@ fun ModuleRepoScreen(
                             ),
                     )
                 } else {
-                    Text(stringResource(R.string.modules_catalog))
+                    Text(stringResource(R.string.find_modules))
                 }
             },
             windowInsets = watchTopAppBarInsets(),
@@ -200,62 +201,15 @@ fun ModuleRepoScreen(
                         IconButton(onClick = { sortDialog = true }) {
                             Icon(
                                 imageVector = Icons.Filled.Sort,
-                                contentDescription = stringResource(R.string.modules_sort),
+                                contentDescription = stringResource(R.string.sort),
                             )
                         }
                         DropdownMenu(
                             expanded = sortDialog,
                             onDismissRequest = { sortDialog = false },
                         ) {
-                            RepoSortChoice(R.string.modules_sort_a_to_z, sort.aToZ) {
-                                sort =
-                                    sort
-                                        .copy(
-                                            aToZ = true,
-                                            zToA = false,
-                                            starsLowToHigh = false,
-                                            starsHighToLow = false,
-                                        )
-                                        .saved()
-                            }
-                            RepoSortChoice(R.string.modules_sort_z_to_a, sort.zToA) {
-                                sort =
-                                    sort
-                                        .copy(
-                                            aToZ = false,
-                                            zToA = true,
-                                            starsLowToHigh = false,
-                                            starsHighToLow = false,
-                                        )
-                                        .saved()
-                            }
-                            RepoSortChoice(
-                                R.string.modules_repo_sort_stars_low_to_high,
-                                sort.starsLowToHigh,
-                            ) {
-                                sort =
-                                    sort
-                                        .copy(
-                                            aToZ = false,
-                                            zToA = false,
-                                            starsLowToHigh = true,
-                                            starsHighToLow = false,
-                                        )
-                                        .saved()
-                            }
-                            RepoSortChoice(
-                                R.string.modules_repo_sort_stars_high_to_low,
-                                sort.starsHighToLow,
-                            ) {
-                                sort =
-                                    sort
-                                        .copy(
-                                            aToZ = false,
-                                            zToA = false,
-                                            starsLowToHigh = false,
-                                            starsHighToLow = true,
-                                        )
-                                        .saved()
+                            RepoOrder.entries.forEach { order ->
+                                RepoSortChoice(order.label, sort == order) { sort = order.saved() }
                             }
                         }
                     }
@@ -265,31 +219,10 @@ fun ModuleRepoScreen(
 
         when {
             // Their loading screen: a spinner in the middle, not a bar under the title.
-            repos == null && error == null -> {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator()
-                }
-            }
+            repos == null && error == null -> RepoLoading()
 
             // Their error screen: what happened, and a way to ask again.
-            all.isEmpty() && error != null -> {
-                Column(
-                    modifier = Modifier.fillMaxSize().padding(16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Text(
-                        text = stringResource(R.string.modules_repo_error),
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    Button(
-                        onClick = { scope.launch { load() } },
-                        modifier = Modifier.padding(top = 16.dp),
-                    ) {
-                        Text(stringResource(R.string.modules_repo_retry))
-                    }
-                }
-            }
+            all.isEmpty() && error != null -> RepoError(onRetry = { scope.launch { load() } })
 
             else -> {
                 Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
@@ -432,7 +365,7 @@ private fun ModuleRepoCard(
                     // worth reading at all: this module is already on the phone.
                     if (installed) {
                         RepoLabel(
-                            text = stringResource(R.string.modules_catalog_installed),
+                            text = stringResource(R.string.installed),
                             container = MaterialTheme.colorScheme.tertiaryContainer,
                             content = MaterialTheme.colorScheme.onTertiaryContainer,
                         )
@@ -499,7 +432,7 @@ private fun ModuleRepoCard(
                                     if (installing) {
                                         R.string.modules_catalog_installing
                                     } else {
-                                        R.string.modules_catalog_install
+                                        R.string.install
                                     }
                                 ),
                             style = MaterialTheme.typography.labelMedium,
@@ -580,47 +513,69 @@ private fun RepoLabel(
     }
 }
 
+@Composable
+private fun RepoLoading() {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+}
+
+@Composable
+private fun RepoError(onRetry: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Text(
+            text = stringResource(R.string.modules_repo_error),
+            style = MaterialTheme.typography.titleMedium,
+        )
+        Button(
+            onClick = onRetry,
+            modifier = Modifier.padding(top = 16.dp),
+        ) {
+            Text(stringResource(R.string.retry))
+        }
+    }
+}
+
 /**
  * The order the find-modules list is shown in: one of their four orders at a time, kept under keys of its own so it
  * does not disturb the installed list's order.
  */
-private data class RepoSort(
-    val aToZ: Boolean = true,
-    val zToA: Boolean = false,
-    val starsLowToHigh: Boolean = false,
-    val starsHighToLow: Boolean = false,
+private enum class RepoOrder(
+    val key: String,
+    @param:StringRes val label: Int,
+    val comparator: Comparator<ModuleRepo>,
 ) {
-    fun order(): Comparator<ModuleRepo> =
-        when {
-            zToA -> compareByDescending { it.name.lowercase() }
-            starsLowToHigh -> compareBy { it.stars }
-            starsHighToLow -> compareByDescending { it.stars }
-            else -> compareBy { it.name.lowercase() }
-        }
+    A_TO_Z(ModuleSettings.REPO_SORT_A_TO_Z, R.string.modules_sort_a_to_z, compareBy { it.name.lowercase() }),
+    Z_TO_A(ModuleSettings.REPO_SORT_Z_TO_A, R.string.modules_sort_z_to_a, compareByDescending { it.name.lowercase() }),
+    STARS_LOW_TO_HIGH(
+        ModuleSettings.REPO_SORT_STARS_LOW_TO_HIGH,
+        R.string.modules_repo_sort_stars_low_to_high,
+        compareBy { it.stars },
+    ),
+    STARS_HIGH_TO_LOW(
+        ModuleSettings.REPO_SORT_STARS_HIGH_TO_LOW,
+        R.string.modules_repo_sort_stars_high_to_low,
+        compareByDescending { it.stars },
+    );
 
-    fun saved(): RepoSort {
-        ModuleSettings.setSortFlag(ModuleSettings.REPO_SORT_A_TO_Z, aToZ)
-        ModuleSettings.setSortFlag(ModuleSettings.REPO_SORT_Z_TO_A, zToA)
-        ModuleSettings.setSortFlag(ModuleSettings.REPO_SORT_STARS_LOW_TO_HIGH, starsLowToHigh)
-        ModuleSettings.setSortFlag(ModuleSettings.REPO_SORT_STARS_HIGH_TO_LOW, starsHighToLow)
-
+    fun saved(): RepoOrder {
+        entries.forEach { ModuleSettings.setSortFlag(it.key, it == this) }
         return this
     }
 
     companion object {
-        fun load(): RepoSort =
-            RepoSort(
-                aToZ = ModuleSettings.sortFlag(ModuleSettings.REPO_SORT_A_TO_Z, true),
-                zToA = ModuleSettings.sortFlag(ModuleSettings.REPO_SORT_Z_TO_A),
-                starsLowToHigh = ModuleSettings.sortFlag(ModuleSettings.REPO_SORT_STARS_LOW_TO_HIGH),
-                starsHighToLow = ModuleSettings.sortFlag(ModuleSettings.REPO_SORT_STARS_HIGH_TO_LOW),
-            )
+        /** The stored flags, in the order that decides between them when more than one is set. */
+        private val precedence = listOf(Z_TO_A, STARS_LOW_TO_HIGH, STARS_HIGH_TO_LOW)
+
+        fun load(): RepoOrder = precedence.firstOrNull { ModuleSettings.sortFlag(it.key) } ?: A_TO_Z
     }
 }
 
 /** One of their sort options: the word, and a tick when it is the one in force. */
 @Composable
-private fun RepoSortChoice(label: Int, selected: Boolean, onClick: () -> Unit) {
+private fun RepoSortChoice(@StringRes label: Int, selected: Boolean, onClick: () -> Unit) {
     DropdownMenuItem(
         text = { Text(stringResource(label)) },
         trailingIcon = { Checkbox(checked = selected, onCheckedChange = null) },

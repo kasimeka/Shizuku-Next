@@ -5,19 +5,8 @@ import android.os.Looper
 import android.webkit.JavascriptInterface
 import kotlinx.coroutines.runBlocking
 
-/** Where a command a module's page asked for came from. */
-enum class ModuleCommandSource {
-    WEB_UI,
-    ACTION,
-    SERVICE,
-}
-
 /** A command about to run, for the user to look at first. */
-data class ModuleCommandRequest(
-    val module: AdbModule,
-    val source: ModuleCommandSource,
-    val command: String,
-)
+data class ModuleCommandRequest(val module: AdbModule, val command: String)
 
 /**
  * The `window.Shizuku` object a module's WebUI talks to.
@@ -40,9 +29,9 @@ class ModuleJsBridge(
     fun getModuleInfo(): String =
         ModuleWebUi.moduleInfoJson(
             module = module,
-            mode = ModuleSettings.getAccessMode(),
+            mode = ModuleSettings.accessMode,
             trusted = ModuleSettings.isTrusted(module.id),
-            backgroundAllowed = ModuleSettings.allowsBackground(),
+            backgroundAllowed = ModuleSettings.allowsBackground,
         )
 
     @JavascriptInterface
@@ -79,7 +68,7 @@ class ModuleJsBridge(
     }
 
     private fun runCommandJson(command: String, timeoutSeconds: Int): String {
-        val mode = ModuleSettings.getAccessMode()
+        val mode = ModuleSettings.accessMode
         if (!ModuleWebUi.canUseShellBridge(module, mode, ModuleSettings.isTrusted(module.id))) {
             return ModuleWebUi.refusedJson("This module has no shell bridge.")
         }

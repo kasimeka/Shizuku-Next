@@ -107,11 +107,11 @@ abstract class LabWidgetProvider(private val switch: LabSwitch) : AppWidgetProvi
      * that window would be true for a second and wrong for the rest of the day.
      */
     private fun readState(): Boolean? {
-        repeat(3) { attempt ->
+        repeat(READ_ATTEMPTS) { attempt ->
             switch.isOn()?.let {
                 return it
             }
-            if (attempt < 2) Thread.sleep(500)
+            if (attempt < READ_ATTEMPTS - 1) Thread.sleep(READ_RETRY_MS)
         }
         return null
     }
@@ -170,7 +170,7 @@ abstract class LabWidgetProvider(private val switch: LabSwitch) : AppWidgetProvi
         // a dark icon on a card that had just turned dark with it - the shield vanished. The
         // layout carries `android:tint="@color/widget_icon_tint"`, which the launcher resolves
         // again on every inflation, and only the alpha is set from here.
-        views.setFloat(R.id.widget_icon, "setAlpha", if (look == LabSwitch.Look.ON) 1f else 0.42f)
+        views.setFloat(R.id.widget_icon, "setAlpha", if (look == LabSwitch.Look.ON) 1f else OFF_ICON_ALPHA)
 
         views.setOnClickPendingIntent(R.id.widget_root, toggleIntent(context))
         return views
@@ -191,7 +191,15 @@ abstract class LabWidgetProvider(private val switch: LabSwitch) : AppWidgetProvi
 
     companion object {
         /** A click, from any instance. */
-        const val ACTION_TOGGLE = "moe.shizuku.manager.action.LAB_WIDGET_TOGGLE"
+        private const val ACTION_TOGGLE = "moe.shizuku.manager.action.LAB_WIDGET_TOGGLE"
+
+        /**
+         * Reads of a state that has no answer yet, and the wait between them: about a second for a binder to arrive.
+         */
+        private const val READ_ATTEMPTS = 3
+        private const val READ_RETRY_MS = 500L
+
+        private const val OFF_ICON_ALPHA = 0.42f
 
         /**
          * Below this the row cannot hold the icon and its name: a one-cell widget is about 70dp wide, and two cells are
@@ -200,7 +208,7 @@ abstract class LabWidgetProvider(private val switch: LabSwitch) : AppWidgetProvi
          * The height is not asked: a one-row widget is about 40dp tall whether it is one cell wide or two, so it says
          * nothing about which layout fits.
          */
-        internal const val COMPACT_WIDTH_DP = 100
+        private const val COMPACT_WIDTH_DP = 100
 
         /**
          * Whether a widget [widthDp] wide is the small, icon-only one.

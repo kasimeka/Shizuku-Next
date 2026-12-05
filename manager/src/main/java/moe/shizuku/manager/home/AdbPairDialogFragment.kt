@@ -3,33 +3,37 @@ package moe.shizuku.manager.home
 import android.annotation.SuppressLint
 import android.app.Application
 import android.app.Dialog
+import android.content.Context
 import android.content.DialogInterface
-import android.os.Build.VERSION_CODES
 import android.os.Bundle
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.widget.Toast
-import androidx.annotation.RequiresApi
 import androidx.appcompat.app.AlertDialog
 import androidx.core.widget.doAfterTextChanged
 import androidx.fragment.app.DialogFragment
-import androidx.fragment.app.FragmentManager
 import androidx.fragment.app.activityViewModels
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
+import androidx.lifecycle.viewModelScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import java.net.ConnectException
+import java.util.Locale
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
 import moe.shizuku.manager.R
 import moe.shizuku.manager.ShizukuSettings
-import moe.shizuku.manager.adb.*
+import moe.shizuku.manager.adb.AdbInvalidPairingCodeException
+import moe.shizuku.manager.adb.AdbKey
+import moe.shizuku.manager.adb.AdbKeyException
+import moe.shizuku.manager.adb.AdbMdns
+import moe.shizuku.manager.adb.AdbPairingClient
+import moe.shizuku.manager.adb.PreferenceAdbKeyStore
 import moe.shizuku.manager.databinding.AdbPairDialogBinding
+import moe.shizuku.manager.utils.Logger.LOGGER
 import moe.shizuku.manager.utils.SettingsHelper
 
-@RequiresApi(VERSION_CODES.R)
 class AdbPairDialogFragment : DialogFragment() {
 
     private lateinit var binding: AdbPairDialogBinding
@@ -39,6 +43,8 @@ class AdbPairDialogFragment : DialogFragment() {
 
     private val viewModel: ViewModel by activityViewModels()
 
+    // The fragment's own inflater is built from this dialog, so asking for it here would recurse.
+    @SuppressLint("UseGetLayoutInflater")
     override fun onCreateDialog(savedInstanceState: Bundle?): Dialog {
         val context = requireContext()
         binding = AdbPairDialogBinding.inflate(LayoutInflater.from(context))
@@ -53,6 +59,7 @@ class AdbPairDialogFragment : DialogFragment() {
         val dialog = builder.create()
         dialog.setCanceledOnTouchOutside(false)
         dialog.setOnShowListener { onDialogShow(dialog) }
+        viewModel.result.observe(this) { showResult(context, it) }
         return dialog
     }
 
@@ -69,13 +76,8 @@ class AdbPairDialogFragment : DialogFragment() {
 
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val context = it.context
-            val port =
-                try {
-                    binding.port.editText!!.text.toString().toInt()
-                } catch (e: Exception) {
-                    -1
-                }
-            if (port > 65535 || port < 1) {
+            val port = binding.port.editText!!.text.toString().toIntOrNull()
+            if (port == null || port !in VALID_PORTS) {
                 binding.port.error = context.getString(R.string.dialog_adb_invalid_port)
                 return@setOnClickListener
             }
@@ -90,40 +92,23 @@ class AdbPairDialogFragment : DialogFragment() {
         viewModel.port.observe(this) { port ->
             val field = binding.port.editText!!
             if (port > 0 && field.text.isNullOrEmpty()) {
-                field.setText(port.toString())
+                field.setText(String.format(Locale.ROOT, "%d", port))
             }
         }
     }
 
-    override fun onActivityCreated(savedInstanceState: Bundle?) {
-        super.onActivityCreated(savedInstanceState)
-
-        val context = requireContext()
-
-        viewModel.result.observe(this) {
-            if (it == null) {
-                dismissAllowingStateLoss()
-            } else {
-                when (it) {
-                    is ConnectException -> {
-                        binding.port.error = context.getString(R.string.cannot_connect_port)
-                    }
-                    is AdbInvalidPairingCodeException -> {
-                        binding.pairingCode.error = context.getString(R.string.paring_code_is_wrong)
-                    }
-                    is AdbKeyException -> {
-                        Toast.makeText(context, context.getString(R.string.adb_error_key_store), Toast.LENGTH_LONG)
-                            .apply { setGravity(Gravity.CENTER, 0, 0) }
-                            .show()
-                    }
-                }
-            }
+    /** Null is a pairing that went through. */
+    private fun showResult(context: Context, error: Throwable?) {
+        when (error) {
+            null -> dismissAllowingStateLoss()
+            is ConnectException -> binding.port.error = context.getString(R.string.cannot_connect_port)
+            is AdbInvalidPairingCodeException ->
+                binding.pairingCode.error = context.getString(R.string.paring_code_is_wrong)
+            is AdbKeyException ->
+                Toast.makeText(context, context.getString(R.string.adb_error_key_store), Toast.LENGTH_LONG)
+                    .apply { setGravity(Gravity.CENTER, 0, 0) }
+                    .show()
         }
-    }
-
-    fun show(fragmentManager: FragmentManager) {
-        if (fragmentManager.isStateSaved) return
-        show(fragmentManager, javaClass.simpleName)
     }
 
     override fun onDismiss(dialog: DialogInterface) {
@@ -131,12 +116,11 @@ class AdbPairDialogFragment : DialogFragment() {
         dismissAction?.invoke()
     }
 
-    override fun getDialog(): AlertDialog? {
-        return super.getDialog() as AlertDialog?
+    private companion object {
+        val VALID_PORTS = 1..65535
     }
 }
 
-@SuppressLint("NewApi")
 class ViewModel(application: Application) : AndroidViewModel(application) {
 
     private val appContext = getApplication<Application>().applicationContext
@@ -160,17 +144,9 @@ class ViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun run(port: Int, password: String) {
-        GlobalScope.launch(Dispatchers.IO) {
+        viewModelScope.launch(Dispatchers.IO) {
             val host = resolvedHost
-
-            val key =
-                try {
-                    AdbKey(PreferenceAdbKeyStore(ShizukuSettings.getPreferences()), "shizuku")
-                } catch (e: Throwable) {
-                    e.printStackTrace()
-                    _result.postValue(AdbKeyException(e))
-                    return@launch
-                }
+            val key = loadKey() ?: return@launch
 
             AdbPairingClient(host, port, password, key)
                 .runCatching {
@@ -178,7 +154,7 @@ class ViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 .onFailure {
                     _result.postValue(it)
-                    it.printStackTrace()
+                    LOGGER.w(it, "ADB pairing failed")
                 }
                 .onSuccess {
                     if (it) {
@@ -187,6 +163,17 @@ class ViewModel(application: Application) : AndroidViewModel(application) {
                 }
         }
     }
+
+    // The keystore and its ciphers fail in ways of their own; every failure is the same answer to the user.
+    @Suppress("TooGenericExceptionCaught")
+    private fun loadKey(): AdbKey? =
+        try {
+            AdbKey(PreferenceAdbKeyStore(ShizukuSettings.getPreferences()), "shizuku")
+        } catch (e: Exception) {
+            LOGGER.w(e, "Could not load the ADB key")
+            _result.postValue(AdbKeyException(e))
+            null
+        }
 
     override fun onCleared() {
         super.onCleared()

@@ -11,7 +11,7 @@ class FirewallBlockedTest {
     @Test
     fun `uninstalled apps are dropped from the recorded firewall set for enumerated users`() {
         val active =
-            PackageTools.installedFirewallBlocked(
+            FirewallList.installedFirewallBlocked(
                 recorded = setOf("com.example.installed", "com.example.uninstalled", "10:com.example.work"),
                 installed = setOf("com.example.installed", "10:com.example.work", "com.example.other"),
                 enumeratedUsers = setOf(0, 10),
@@ -23,7 +23,7 @@ class FirewallBlockedTest {
     @Test
     fun `work profile entries are preserved when only the primary user listing succeeded`() {
         val active =
-            PackageTools.installedFirewallBlocked(
+            FirewallList.installedFirewallBlocked(
                 recorded = setOf("com.example.installed", "com.example.uninstalled", "10:com.example.work"),
                 installed = setOf("com.example.installed", "com.example.other"),
                 enumeratedUsers = setOf(0),
@@ -36,7 +36,7 @@ class FirewallBlockedTest {
     fun `recorded firewall entries are kept when no user enumeration succeeded`() {
         val recorded = setOf("com.example.hidden", "10:com.example.work")
         val active =
-            PackageTools.installedFirewallBlocked(
+            FirewallList.installedFirewallBlocked(
                 recorded = recorded,
                 installed = emptySet(),
                 enumeratedUsers = emptySet(),
@@ -48,7 +48,7 @@ class FirewallBlockedTest {
     @Test
     fun `entries for a deleted profile are dropped`() {
         val active =
-            PackageTools.installedFirewallBlocked(
+            FirewallList.installedFirewallBlocked(
                 recorded = setOf("com.example.installed", "10:com.example.work"),
                 installed = setOf("com.example.installed"),
                 enumeratedUsers = setOf(0),
@@ -61,7 +61,7 @@ class FirewallBlockedTest {
     @Test
     fun `a deleted profile is dropped even when no package listing succeeded`() {
         val active =
-            PackageTools.installedFirewallBlocked(
+            FirewallList.installedFirewallBlocked(
                 recorded = setOf("10:com.example.work"),
                 installed = emptySet(),
                 enumeratedUsers = emptySet(),
@@ -74,7 +74,7 @@ class FirewallBlockedTest {
     @Test
     fun `entries for a profile that still exists are kept`() {
         val active =
-            PackageTools.installedFirewallBlocked(
+            FirewallList.installedFirewallBlocked(
                 recorded = setOf("com.example.installed", "10:com.example.work"),
                 installed = setOf("com.example.installed"),
                 enumeratedUsers = setOf(0),
@@ -87,7 +87,7 @@ class FirewallBlockedTest {
     @Test
     fun `pruning preserves entries recorded while enumeration was running`() {
         val updated =
-            PackageTools.applyFirewallPrune(
+            FirewallList.applyFirewallPrune(
                 current = setOf("com.example.installed", "com.example.uninstalled", "com.example.added"),
                 recordedBefore = setOf("com.example.installed", "com.example.uninstalled"),
                 activeAfter = setOf("com.example.installed"),
@@ -98,9 +98,9 @@ class FirewallBlockedTest {
 
     @Test
     fun `unblocking a missing uid succeeds only when absence is confirmed`() {
-        assertTrue(PackageTools.unblockMissingUidApplied(blocked = false, confirmedAbsent = true))
-        assertFalse(PackageTools.unblockMissingUidApplied(blocked = true, confirmedAbsent = true))
-        assertFalse(PackageTools.unblockMissingUidApplied(blocked = false, confirmedAbsent = false))
-        assertFalse(PackageTools.unblockMissingUidApplied(blocked = true, confirmedAbsent = false))
+        assertTrue(AppFirewall.unblockMissingUidApplied(blocked = false, confirmedAbsent = true))
+        assertFalse(AppFirewall.unblockMissingUidApplied(blocked = true, confirmedAbsent = true))
+        assertFalse(AppFirewall.unblockMissingUidApplied(blocked = false, confirmedAbsent = false))
+        assertFalse(AppFirewall.unblockMissingUidApplied(blocked = true, confirmedAbsent = false))
     }
 }

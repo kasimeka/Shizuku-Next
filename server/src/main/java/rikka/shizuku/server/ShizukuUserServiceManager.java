@@ -13,9 +13,9 @@ import rikka.shizuku.server.util.Android17Compat;
 import rikka.shizuku.server.util.UsersCompat;
 
 /** How kirizuku starts user services, and how it notices that the app behind one went away or was updated. */
-public class ShizukuUserServiceManager implements UserServiceHost {
+public final class ShizukuUserServiceManager implements UserServiceHost {
 
-    private static final Logger LOGGER = new Logger("ShizukuUserServices");
+    static final Logger LOGGER = new Logger("ShizukuUserServices");
 
     private final Map<UserServiceRecord, ApkChangedListener> apkChangedListeners = new ArrayMap<>();
 

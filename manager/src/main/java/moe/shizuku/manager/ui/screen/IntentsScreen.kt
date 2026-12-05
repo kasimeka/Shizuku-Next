@@ -108,7 +108,7 @@ fun IntentsScreen(onBack: () -> Unit) {
                                 },
                                 trailingContent = {
                                     PillButtonQuiet(onClick = { copy("Copied", token) }) {
-                                        Text(stringResource(R.string.intents_copy))
+                                        Text(stringResource(R.string.copy))
                                     }
                                 },
                             )
@@ -141,7 +141,7 @@ fun IntentsScreen(onBack: () -> Unit) {
                                 },
                                 trailingContent = {
                                     PillButtonQuiet(onClick = { copy("Copied", "$PACKAGE.SHIZUKU_CHANGED") }) {
-                                        Text(stringResource(R.string.intents_copy))
+                                        Text(stringResource(R.string.copy))
                                     }
                                 },
                             )
@@ -158,7 +158,7 @@ fun IntentsScreen(onBack: () -> Unit) {
                                 },
                                 trailingContent = {
                                     PillButtonQuiet(onClick = { copy("Copied", Starter.adbCommand) }) {
-                                        Text(stringResource(R.string.intents_copy))
+                                        Text(stringResource(R.string.copy))
                                     }
                                 },
                             )
@@ -170,14 +170,14 @@ fun IntentsScreen(onBack: () -> Unit) {
                     SegmentedColumn(modifier = Modifier.fillMaxWidth()) {
                         item {
                             CopyRow(
-                                label = stringResource(R.string.intents_start),
+                                label = stringResource(R.string.start),
                                 value = broadcast("$PACKAGE.START", token.takeIf { requireToken }),
                                 onCopy = { copy("Copied", it) },
                             )
                         }
                         item {
                             CopyRow(
-                                label = stringResource(R.string.intents_stop),
+                                label = stringResource(R.string.stop),
                                 value = broadcast("$PACKAGE.STOP", token.takeIf { requireToken }),
                                 onCopy = { copy("Copied", it) },
                             )
@@ -185,21 +185,21 @@ fun IntentsScreen(onBack: () -> Unit) {
                         item {
                             CopyRow(
                                 label = stringResource(R.string.intents_watchdog_on),
-                                value = broadcast("$PACKAGE.WATCHDOG_ON", null),
+                                value = broadcast("$PACKAGE.WATCHDOG_ON", token.takeIf { requireToken }),
                                 onCopy = { copy("Copied", it) },
                             )
                         }
                         item {
                             CopyRow(
                                 label = stringResource(R.string.intents_watchdog_off),
-                                value = broadcast("$PACKAGE.WATCHDOG_OFF", null),
+                                value = broadcast("$PACKAGE.WATCHDOG_OFF", token.takeIf { requireToken }),
                                 onCopy = { copy("Copied", it) },
                             )
                         }
                         item {
                             CopyRow(
                                 label = stringResource(R.string.intents_watchdog_toggle),
-                                value = broadcast("$PACKAGE.WATCHDOG_TOGGLE", null),
+                                value = broadcast("$PACKAGE.WATCHDOG_TOGGLE", token.takeIf { requireToken }),
                                 onCopy = { copy("Copied", it) },
                             )
                         }
@@ -221,7 +221,7 @@ fun IntentsScreen(onBack: () -> Unit) {
                     SegmentedColumn(modifier = Modifier.fillMaxWidth()) {
                         item {
                             CopyRow(
-                                label = stringResource(R.string.intents_package),
+                                label = stringResource(R.string.package_label),
                                 value = PACKAGE,
                                 onCopy = { copy("Copied", it) },
                             )
@@ -259,7 +259,7 @@ private fun CopyRow(label: String, value: String, onCopy: (String) -> Unit) {
         supportingContent = { Text(value, fontFamily = FontFamily.Monospace) },
         trailingContent = {
             PillButtonQuiet(onClick = { onCopy(value) }) {
-                Text(stringResource(R.string.intents_copy))
+                Text(stringResource(R.string.copy))
             }
         },
     )
@@ -273,8 +273,8 @@ private fun CopyRow(label: String, value: String, onCopy: (String) -> Unit) {
  */
 private val actions =
     listOf(
-        R.string.intents_start to "START",
-        R.string.intents_stop to "STOP",
+        R.string.start to "START",
+        R.string.stop to "STOP",
         R.string.intents_watchdog_on to "WATCHDOG_ON",
         R.string.intents_watchdog_off to "WATCHDOG_OFF",
         R.string.intents_watchdog_toggle to "WATCHDOG_TOGGLE",

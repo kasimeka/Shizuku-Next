@@ -8,9 +8,9 @@ import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
-import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import androidx.core.content.edit
 import moe.shizuku.manager.ShizukuApplication
 import moe.shizuku.manager.ShizukuSettings
 import moe.shizuku.manager.utils.Diag
@@ -104,7 +104,7 @@ object Activities {
      * Passed in rather than re-read so that the app list, which needs every package anyway, does not pay for a second
      * round of package manager calls.
      */
-    fun of(packageManager: PackageManager, info: PackageInfo): List<Activity> {
+    private fun of(packageManager: PackageManager, info: PackageInfo): List<Activity> {
         val launcher =
             runCatching {
                     packageManager.getLaunchIntentForPackage(info.packageName)?.component?.className
@@ -112,8 +112,8 @@ object Activities {
                 .getOrNull()
 
         // What the app calls itself. An activity with no label of its own is given the app's, and
-        // inside one app's list a row headed by the app's own name says nothing at all - which is
-        // what every row said before this. Dropped, so the row is headed by the class name instead.
+        // inside one app's list a row headed by the app's own name says nothing at all, so that
+        // label is dropped and the row is headed by the class name instead.
         val appLabel =
             runCatching {
                     info.applicationInfo?.let { packageManager.getApplicationLabel(it)?.toString() }
@@ -181,28 +181,30 @@ object Activities {
 
     // ---- starting one ------------------------------------------------------------
 
-    fun launch(context: Context, activity: Activity): Outcome =
-        launch(context, activity, activity.exported, activity.launcher)
-
-    private fun launch(context: Context, activity: Activity, exported: Boolean, launcher: Boolean): Outcome {
-        if (exported || launcher) {
-            val intent = Intent().setComponent(activity.component).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            if (runCatching { context.startActivity(intent) }.isSuccess) {
-                Diag.info(TAG, "started ${activity.component}")
-                return Outcome.STARTED
-            }
-            // An exported activity can still refuse - a signature permission in the manifest does
-            // not show in the export flag - so this falls through to the elevated route rather
-            // than reporting a failure the user has no way to act on.
+    fun launch(context: Context, activity: Activity): Outcome {
+        val intent = Intent().setComponent(activity.component).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        // An exported activity can still refuse - a signature permission in the manifest does
+        // not show in the export flag - so this falls through to the elevated route rather
+        // than reporting a failure the user has no way to act on.
+        val started =
+            (activity.exported || activity.launcher) && runCatching { context.startActivity(intent) }.isSuccess
+        return if (started) {
+            Diag.info(TAG, "started ${activity.component}")
+            Outcome.STARTED
+        } else {
+            launchElevated(activity.component)
         }
-
-        if (!holdsWriteSecureSettings()) return Outcome.REFUSED
-        if (elevate(activity.component)) return Outcome.ELEVATED
-
-        // Neither route worked. Say which half was missing rather than a flat refusal, because
-        // "start Shizuku" is something the user can act on.
-        return if (ShizukuStateMachine.isRunning()) Outcome.REFUSED else Outcome.NO_SHELL
     }
+
+    private fun launchElevated(component: ComponentName): Outcome =
+        when {
+            !holdsWriteSecureSettings() -> Outcome.REFUSED
+            elevate(component) -> Outcome.ELEVATED
+            // Neither route worked. Say which half was missing rather than a flat refusal, because
+            // "start Shizuku" is something the user can act on.
+            ShizukuStateMachine.isRunning() -> Outcome.REFUSED
+            else -> Outcome.NO_SHELL
+        }
 
     /**
      * Starts an intent, with the same two routes an activity row gets.
@@ -222,10 +224,7 @@ object Activities {
             return Outcome.STARTED
         }
 
-        val component = intent.component ?: return Outcome.REFUSED
-        if (!holdsWriteSecureSettings()) return Outcome.REFUSED
-        if (elevate(component)) return Outcome.ELEVATED
-        return if (ShizukuStateMachine.isRunning()) Outcome.REFUSED else Outcome.NO_SHELL
+        return intent.component?.let(::launchElevated) ?: Outcome.REFUSED
     }
 
     /**
@@ -277,7 +276,7 @@ object Activities {
      *
      * Every value is quoted, because a value with a space in it is otherwise two arguments.
      */
-    internal fun intentArguments(intent: Intent): List<String> = buildList {
+    private fun intentArguments(intent: Intent): List<String> = buildList {
         fun pair(flag: String, value: String) {
             add(flag)
             add(quoted(value))
@@ -298,7 +297,9 @@ object Activities {
 
         intent.extras?.let { extras ->
             extras.keySet().forEach { key ->
-                when (val value = extras.get(key)) {
+                // The type is what is being found out here, and only the untyped getter answers that.
+                @Suppress("DEPRECATION") val value = extras.get(key)
+                when (value) {
                     is String -> triple("--es", key, value)
                     is Boolean -> triple("--ez", key, value.toString())
                     is Int -> triple("--ei", key, value.toString())
@@ -357,6 +358,9 @@ object Activities {
      * Write down, then swap, then press, then wait, then restore - in that order, and the restore is in a `finally`.
      * The only way this leaves the phone as it found it is if every step is unconditional.
      */
+    // The settings provider can throw anything back across the binder, and a launch button has
+    // to get an answer either way.
+    @Suppress("TooGenericExceptionCaught")
     private fun elevate(component: ComponentName): Boolean {
         val resolver = ShizukuApplication.application.contentResolver
         val assistant = Settings.Secure.getString(resolver, KEY_ASSISTANT)
@@ -388,7 +392,7 @@ object Activities {
                 if (asked) "asked the system to start $component" else "the assist request could not be made",
             )
             asked
-        } catch (e: Throwable) {
+        } catch (e: Exception) {
             Diag.warn(TAG, "the elevated launch failed", e)
             false
         } finally {
@@ -404,10 +408,6 @@ object Activities {
      * the key, so a phone without Shizuku running can still open a hidden screen.
      */
     private fun askInProcess(): Boolean {
-        // HiddenApiBypass needs Android 9 (API 28); below it there is no bypass to reach the
-        // hidden assist entry points through, so the answer is simply that this way did not work.
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return false
-
         val search =
             runCatching {
                     ShizukuApplication.application.getSystemService(Context.SEARCH_SERVICE) as? SearchManager
@@ -480,7 +480,7 @@ object Activities {
                 .isSuccess
 
         if (restored) {
-            ShizukuSettings.getPreferences().edit().remove(PREF_BACKUP).apply()
+            ShizukuSettings.getPreferences().edit { remove(PREF_BACKUP) }
             Diag.info(TAG, "the assistant is back where it was")
         }
     }

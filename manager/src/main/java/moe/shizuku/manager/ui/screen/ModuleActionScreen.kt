@@ -128,7 +128,7 @@ fun ModuleActionScreen(module: AdbModule, onBack: () -> Unit) {
                         IconButton(onClick = { AdbModuleManager.stopAction(module) }) {
                             Icon(
                                 imageVector = Icons.Outlined.Stop,
-                                contentDescription = stringResource(R.string.modules_action_stop),
+                                contentDescription = stringResource(R.string.stop),
                             )
                         }
                     } else {

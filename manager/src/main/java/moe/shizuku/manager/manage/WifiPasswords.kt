@@ -1,5 +1,6 @@
 package moe.shizuku.manager.manage
 
+import android.annotation.SuppressLint
 import android.content.AttributionSource
 import android.net.wifi.WifiConfiguration
 import android.os.Build
@@ -72,21 +73,16 @@ object WifiPasswords {
 
         /** The server was there and the call did not answer. */
         object Failed : Outcome
-
-        /** Android 8 or older, where the hidden api cannot be reached at all. */
-        object Unsupported : Outcome
     }
 
+    // Reflection into a hidden system service can throw anything, and every failure is the same answer to the screen.
+    @Suppress("TooGenericExceptionCaught")
     fun read(): Outcome {
         if (!ShizukuStateMachine.isRunning()) return Outcome.NoServer
 
-        // HiddenApiBypass needs Android 9; below it there is no way to the hidden wifi service,
-        // so the answer is that this cannot be done on this phone rather than a failure.
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return Outcome.Unsupported
-
         return try {
             Outcome.Networks(networks())
-        } catch (t: Throwable) {
+        } catch (t: Exception) {
             // Written down before it is swallowed: this is the one place a device that refuses the
             // call gets to say why, and "nothing came back" is otherwise indistinguishable from a
             // phone with no saved networks at all.
@@ -95,7 +91,6 @@ object WifiPasswords {
         }
     }
 
-    @RequiresApi(Build.VERSION_CODES.P)
     private fun networks(): List<SavedNetwork> {
         val service = service()
         val extras =
@@ -123,7 +118,7 @@ object WifiPasswords {
      * service checks is 2000 and the permission it wants is one the shell holds. Without the wrapper this is an
      * ordinary app asking, and the answer is a refusal.
      */
-    @RequiresApi(Build.VERSION_CODES.P)
+    @SuppressLint("PrivateApi") // the interface is hidden; reaching it by name is the point
     private fun service(): Any {
         val binder = ShizukuBinderWrapper(checkNotNull(SystemServices.get("wifi")) { "no wifi service" })
         val stub = Class.forName(IWIFI_MANAGER_STUB)
@@ -145,6 +140,12 @@ object WifiPasswords {
             .setAttributionTag(SHELL_PACKAGE)
             .build()
 
+    /** The two shapes of `getPrivilegedConfiguredNetworks`: with the Android 13 extras, and the one before. */
+    private enum class Shape {
+        WITH_EXTRAS,
+        PLAIN,
+    }
+
     /**
      * `getPrivilegedConfiguredNetworks`, in whichever shape this device declares it.
      *
@@ -152,52 +153,43 @@ object WifiPasswords {
      * fallback for the four before it. A shape that is not declared throws from the lookup, which is the signal to try
      * the next one rather than an error to report.
      */
-    @RequiresApi(Build.VERSION_CODES.P)
     private fun configuredNetworks(service: Any, extras: Bundle?): List<WifiConfiguration> {
-        val shapes: List<Array<Class<*>>> =
-            listOf(
-                arrayOf(String::class.java, String::class.java, Bundle::class.java),
-                arrayOf(String::class.java, String::class.java),
-            )
+        // Which shape this device declares is asked first, and separately from the call. The
+        // call is made by name and cannot say which of the two it wants, so a name that is not
+        // there has to be told apart from a call that was refused - the first is what the
+        // other shape is for, and the second is the answer.
+        val shape = Shape.entries.firstOrNull { declares(service, it) } ?: return emptyList()
+        return call(service, shape, extras)?.let(::sliceList).orEmpty()
+    }
 
-        for (parameters in shapes) {
-            // Which shape this device declares is asked first, and separately from the call. The
-            // call is made by name and cannot say which of the two it wants, so a name that is not
-            // there has to be told apart from a call that was refused - the first is what the
-            // other shape is for, and the second is the answer.
-            val declared =
-                runCatching {
-                        HiddenApiBypass.getDeclaredMethod(
-                            service.javaClass,
-                            PRIVILEGED_NETWORKS,
-                            *parameters,
-                        )
-                    }
-                    .isSuccess
-            if (!declared) continue
+    private fun declares(service: Any, shape: Shape): Boolean =
+        runCatching {
+                val type = service.javaClass
+                val text = String::class.java
+                when (shape) {
+                    Shape.WITH_EXTRAS ->
+                        HiddenApiBypass.getDeclaredMethod(type, PRIVILEGED_NETWORKS, text, text, Bundle::class.java)
+                    Shape.PLAIN -> HiddenApiBypass.getDeclaredMethod(type, PRIVILEGED_NETWORKS, text, text)
+                }
+            }
+            .isSuccess
 
+    private fun call(service: Any, shape: Shape, extras: Bundle?): Any? =
+        when (shape) {
             // The bundle is never null on the path that wants it: the three argument shape is the
             // one Android 13 and later declare, and those are the releases that fill the extras.
-            val arguments: Array<Any?> =
-                if (parameters.size == 3) {
-                    arrayOf(SHELL_USER, SHELL_PACKAGE, extras ?: Bundle())
-                } else {
-                    arrayOf(SHELL_USER, SHELL_PACKAGE)
-                }
-
-            val slice =
+            Shape.WITH_EXTRAS ->
                 HiddenApiBypass.invoke(
                     service.javaClass,
                     service,
                     PRIVILEGED_NETWORKS,
-                    *arguments,
-                ) ?: return emptyList()
-
-            return sliceList(slice)
+                    SHELL_USER,
+                    SHELL_PACKAGE,
+                    extras ?: Bundle(),
+                )
+            Shape.PLAIN ->
+                HiddenApiBypass.invoke(service.javaClass, service, PRIVILEGED_NETWORKS, SHELL_USER, SHELL_PACKAGE)
         }
-
-        return emptyList()
-    }
 
     /**
      * The list inside the slice the AIDL answers with.
@@ -205,7 +197,6 @@ object WifiPasswords {
      * `getList` is declared on the slice's *base* class rather than on the slice itself, and the base class is a hidden
      * one too - so it is not named here either, but looked for up the chain until the class that declares it is found.
      */
-    @RequiresApi(Build.VERSION_CODES.P)
     private fun sliceList(slice: Any): List<WifiConfiguration> {
         var type: Class<*>? = slice.javaClass
         while (type != null) {
@@ -241,8 +232,12 @@ object WifiPasswords {
         val psk = config.preSharedKey?.removeSurrounding("\"")
         if (!psk.isNullOrEmpty()) return psk
 
-        return config.wepKeys.orEmpty().firstOrNull { !it.isNullOrBlank() }?.removeSurrounding("\"").orEmpty()
+        return wepKeys(config).firstOrNull { !it.isNullOrBlank() }?.removeSurrounding("\"").orEmpty()
     }
+
+    /** A saved WEP network still keeps its keys here, deprecated or not: there is nowhere else to read them. */
+    @Suppress("DEPRECATION")
+    private fun wepKeys(config: WifiConfiguration): List<String?> = config.wepKeys.orEmpty().toList()
 
     /**
      * How the network is secured, from the key management it allows.
@@ -260,7 +255,7 @@ object WifiPasswords {
                 allowed[WifiConfiguration.KeyMgmt.WPA_EAP] ||
                 allowed[WifiConfiguration.KeyMgmt.WPA2_PSK] -> "WPA2"
 
-            config.wepKeys?.any { !it.isNullOrBlank() } == true -> "WEP"
+            wepKeys(config).any { !it.isNullOrBlank() } -> "WEP"
             else -> "Open"
         }
     }

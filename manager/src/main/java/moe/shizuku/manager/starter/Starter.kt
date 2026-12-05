@@ -19,11 +19,14 @@ import rikka.shizuku.server.ServerConstants
 
 private val app = ShizukuApplication.application
 
+private const val BINDER_TIMEOUT_MS = 60_000L
+private const val STAYED_CHECK_DELAY_MS = 10_000L
+
 object Starter {
 
     private val starterFile = File(app.applicationInfo.nativeLibraryDir, "libshizuku.so")
 
-    val userCommand: String = starterFile.absolutePath
+    private val userCommand: String = starterFile.absolutePath
     val adbCommand = "adb shell $userCommand"
 
     /** What adb runs once the server has started before, which links its starter there. */
@@ -32,11 +35,11 @@ object Starter {
 
     suspend fun waitForBinder() {
         try {
-            withTimeout(60_000) {
+            withTimeout(BINDER_TIMEOUT_MS) {
                 ShizukuStateMachine.asFlow().first { it == ShizukuStateMachine.State.RUNNING }
             }
         } catch (e: TimeoutCancellationException) {
-            throw TimeoutException("Failed to receive binder within 1 minute")
+            throw TimeoutException("Failed to receive binder within 1 minute").apply { initCause(e) }
         }
 
         // And then check that it stayed: a binder can arrive, the start be reported as
@@ -44,7 +47,7 @@ object Starter {
         // caller ending does not cancel it. Only logged: the watchdog is what acts on a service
         // that stops by itself.
         CoroutineScope(Dispatchers.IO).launch {
-            delay(10_000)
+            delay(STAYED_CHECK_DELAY_MS)
             ShizukuStateMachine.update()
 
             // A new start has begun since, or the stop was deliberate: neither is a service that

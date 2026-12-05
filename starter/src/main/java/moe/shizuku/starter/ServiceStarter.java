@@ -1,12 +1,12 @@
 package moe.shizuku.starter;
 
 import android.content.IContentProvider;
-import android.os.Binder;
-import android.os.Build;
 import android.os.Bundle;
 import android.os.IBinder;
 import android.os.Looper;
 import android.util.Log;
+
+import androidx.annotation.NonNull;
 
 import moe.shizuku.starter.util.IContentProviderCompat;
 import rikka.hidden.compat.ActivityManagerApis;
@@ -18,7 +18,7 @@ import rikka.shizuku.server.UserServiceLaunch;
 import rikka.shizuku.server.UserServiceProcess;
 import rikka.shizuku.starter.BuildConfig;
 
-public class ServiceStarter {
+public final class ServiceStarter {
 
     private static final String TAG = "ShizukuServiceStarter";
 
@@ -26,35 +26,33 @@ public class ServiceStarter {
     private static final int PROVIDER_ATTEMPTS = 5;
     private static final long PROVIDER_RETRY_DELAY_MS = 200L;
 
-    public static final String DEBUG_ARGS;
+    /** How long to wait after force stopping the manager before asking for its provider again. */
+    private static final long MANAGER_RESTART_WAIT_MS = 1000;
 
-    static {
-        int sdk = Build.VERSION.SDK_INT;
-        if (sdk >= 30) {
-            DEBUG_ARGS = "-Xcompiler-option" + " --debuggable" +
-                    " -XjdwpProvider:adbconnection" +
-                    " -XjdwpOptions:suspend=n,server=y";
-        } else if (sdk >= 28) {
-            DEBUG_ARGS = "-Xcompiler-option" + " --debuggable" +
-                    " -XjdwpProvider:internal" +
-                    " -XjdwpOptions:transport=dt_android_adb,suspend=n,server=y";
-        } else {
-            DEBUG_ARGS = "-Xcompiler-option" + " --debuggable" +
-                    " -agentlib:jdwp=transport=dt_android_adb,suspend=n,server=y";
-        }
-    }
+    /** The user the manager's provider is asked for in. */
+    private static final int USER_ID = 0;
+
+    private static final String DEBUG_ARGS = "-Xcompiler-option --debuggable"
+            + " -XjdwpProvider:adbconnection"
+            + " -XjdwpOptions:suspend=n,server=y";
 
     // DeathRecipient will automatically be unlinked when all references to the
     // binder is dropped, so we hold the reference here.
     @SuppressWarnings("FieldCanBeLocal")
     private static IBinder shizukuBinder;
 
+    private static String managerPackageName = BuildConfig.MANAGER_APPLICATION_ID;
+
+    private ServiceStarter() {
+    }
+
     /**
      * The shell command that starts a user service's process in the background: this class's main, from the manager's
      * APK, with the launch's arguments. Every part that comes from a client is quoted.
      */
-    public static String commandForUserService(String appProcess, String managerApkPath, String managerPackageName,
-                                               UserServiceLaunch launch) {
+    @NonNull
+    public static String commandForUserService(@NonNull String appProcess, @NonNull String managerApkPath,
+                                               @NonNull String managerPackageName, @NonNull UserServiceLaunch launch) {
         boolean debug = launch.getDebug() == UserServiceDebug.Debuggable;
         return "(CLASSPATH=" + UserServiceLaunch.shellQuote(managerApkPath)
                 + " " + appProcess + (debug ? " " + DEBUG_ARGS : "") + " /system/bin"
@@ -64,9 +62,9 @@ public class ServiceStarter {
                 + " " + launch.shellArguments() + ")&";
     }
 
-    private static String managerPackageName = BuildConfig.MANAGER_APPLICATION_ID;
-
-    public static void main(String[] args) {
+    // app_process starts no main looper, and prepareMainLooper is the only way to make one.
+    @SuppressWarnings("deprecation")
+    public static void main(@NonNull String[] args) {
         if (Looper.getMainLooper() == null) {
             Looper.prepareMainLooper();
         }
@@ -84,23 +82,16 @@ public class ServiceStarter {
             return;
         }
 
-        if (!sendBinder(started.getService(), launch.getToken())) {
+        if (!sendBinder(started.getService(), launch.getToken(), true)) {
             System.exit(1);
         }
 
         Looper.loop();
         System.exit(0);
-
-        Log.i(TAG, "service exited");
-    }
-
-    private static boolean sendBinder(IBinder binder, String token) {
-        return sendBinder(binder, token, true);
     }
 
     private static boolean sendBinder(IBinder binder, String token, boolean retry) {
         String name = managerPackageName + ".shizuku";
-        int userId = 0;
         IContentProvider provider = null;
 
         try {
@@ -110,25 +101,25 @@ public class ServiceStarter {
             // start that would have worked a moment later (upstream RikkaApps/Shizuku
             // pull 1220).
             for (int attempt = 1; attempt <= PROVIDER_ATTEMPTS && provider == null; attempt++) {
-                provider = ActivityManagerApis.getContentProviderExternal(name, userId, null, name);
+                provider = ActivityManagerApis.getContentProviderExternal(name, USER_ID, null, name);
                 if (provider == null) {
-                    Log.w(TAG, String.format("provider is null %s %d, attempt %d", name, userId, attempt));
+                    Log.w(TAG, String.format("provider is null %s %d, attempt %d", name, USER_ID, attempt));
                     Thread.sleep(PROVIDER_RETRY_DELAY_MS);
                 }
             }
             if (provider == null) {
-                Log.e(TAG, String.format("provider is null %s %d", name, userId));
+                Log.e(TAG, String.format("provider is null %s %d", name, USER_ID));
                 return false;
             }
             if (!provider.asBinder().pingBinder()) {
-                Log.e(TAG, String.format("provider is dead %s %d", name, userId));
+                Log.e(TAG, String.format("provider is dead %s %d", name, USER_ID));
 
                 if (retry) {
                     // For unknown reason, sometimes this could happens
                     // Kill Shizuku app and try again could work
-                    ActivityManagerApis.forceStopPackageNoThrow(managerPackageName, userId);
-                    Log.e(TAG, String.format("kill %s in user %d and try again", managerPackageName, userId));
-                    Thread.sleep(1000);
+                    ActivityManagerApis.forceStopPackageNoThrow(managerPackageName, USER_ID);
+                    Log.e(TAG, String.format("kill %s in user %d and try again", managerPackageName, USER_ID));
+                    Thread.sleep(MANAGER_RESTART_WAIT_MS);
                     return sendBinder(binder, token, false);
                 }
                 return false;
@@ -140,27 +131,28 @@ public class ServiceStarter {
 
             Bundle extra = new UserServiceHandover(binder, new UserServiceAttach(token)).toBundle();
 
-            Bundle reply = IContentProviderCompat.call(provider, null, null, name, "sendUserService", null, extra);
-
-            if (reply != null) {
-                Log.i(TAG, String.format("send binder to %s in user %d", managerPackageName, userId));
-                IBinder server = BundlesKt.deliveredBinder(reply);
-
-                if (server != null && server.pingBinder()) {
-                    shizukuBinder = server;
-                    shizukuBinder.linkToDeath(() -> {
-                        Log.i(TAG, "exiting...");
-                        System.exit(0);
-                    }, 0);
-                    return true;
-                } else {
-                    Log.w(TAG, "server binder not received");
-                }
+            Bundle reply = IContentProviderCompat.call(provider, null, name, "sendUserService", null, extra);
+            if (reply == null) {
+                return false;
             }
 
-            return false;
+            if (Log.isLoggable(TAG, Log.INFO)) {
+                Log.i(TAG, String.format("send binder to %s in user %d", managerPackageName, USER_ID));
+            }
+            IBinder server = BundlesKt.deliveredBinder(reply);
+            if (server == null || !server.pingBinder()) {
+                Log.w(TAG, "server binder not received");
+                return false;
+            }
+
+            shizukuBinder = server;
+            shizukuBinder.linkToDeath(() -> {
+                Log.i(TAG, "exiting...");
+                System.exit(0);
+            }, 0);
+            return true;
         } catch (Throwable tr) {
-            Log.e(TAG, String.format("failed send binder to %s in user %d", managerPackageName, userId), tr);
+            Log.e(TAG, String.format("failed send binder to %s in user %d", managerPackageName, USER_ID), tr);
             return false;
         } finally {
             if (provider != null) {

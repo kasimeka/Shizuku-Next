@@ -2,25 +2,29 @@ package moe.shizuku.manager.adb
 
 import android.annotation.SuppressLint
 import android.content.SharedPreferences
-import android.os.Build
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import android.util.Base64
 import android.util.Log
-import androidx.annotation.RequiresApi
 import androidx.core.content.edit
 import java.math.BigInteger
 import java.net.Socket
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
-import java.security.*
+import java.security.Key
+import java.security.KeyFactory
+import java.security.KeyPairGenerator
+import java.security.KeyStore
+import java.security.Principal
+import java.security.PrivateKey
+import java.security.SecureRandom
 import java.security.cert.X509Certificate
 import java.security.interfaces.RSAPrivateKey
 import java.security.interfaces.RSAPublicKey
 import java.security.spec.PKCS8EncodedKeySpec
 import java.security.spec.RSAKeyGenParameterSpec
 import java.security.spec.RSAPublicKeySpec
-import java.util.*
+import java.util.Date
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.spec.GCMParameterSpec
@@ -29,6 +33,7 @@ import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLEngine
 import javax.net.ssl.X509ExtendedKeyManager
 import javax.net.ssl.X509ExtendedTrustManager
+import moe.shizuku.manager.BuildConfig
 import moe.shizuku.manager.ShizukuApplication
 import moe.shizuku.manager.ktx.isUserUnlockedCompat
 import moe.shizuku.manager.utils.Diag
@@ -53,278 +58,56 @@ class AdbKey(private val adbKeyStore: AdbKeyStore, name: String) {
 
         private const val IV_SIZE_IN_BYTES = 12
         private const val TAG_SIZE_IN_BYTES = 16
+        private const val AAD_SIZE_IN_BYTES = 16
 
-        private val PADDING =
-            byteArrayOf(
-                0x00,
-                0x01,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                -1,
-                0x00,
-                0x30,
-                0x21,
-                0x30,
-                0x09,
-                0x06,
-                0x05,
-                0x2b,
-                0x0e,
-                0x03,
-                0x02,
-                0x1a,
-                0x05,
-                0x00,
-                0x04,
-                0x14,
-            )
+        private const val AES_KEY_BITS = 256
+
+        /**
+         * How many times the keystore is asked for its key. A KeyMint under load reports transient failures as the same
+         * exception, and a phone that answers this way three times is one to fall back on rather than to keep the user
+         * waiting on.
+         */
+        private const val KEYSTORE_ATTEMPTS = 3
+        private const val KEYSTORE_RETRY_DELAY_MS = 100L
+
+        /** 2048-01-01, the end of the certificate's validity. */
+        private const val CERTIFICATE_NOT_AFTER_MS = 2_461_449_600_000L
+
+        private const val SHA1_SIZE_IN_BYTES = 20
+
+        /**
+         * The PKCS#1 v1.5 padding and SHA-1 DigestInfo that come before adbd's 20-byte token in the block it is signed
+         * as.
+         */
+        private val PADDING: ByteArray = run {
+            val blockType = byteArrayOf(0x00, 0x01)
+            val separator = byteArrayOf(0x00)
+            val digestInfo =
+                byteArrayOf(0x30, 0x21, 0x30, 0x09, 0x06, 0x05, 0x2b, 0x0e, 0x03, 0x02, 0x1a, 0x05, 0x00, 0x04, 0x14)
+            val fill =
+                ANDROID_PUBKEY_MODULUS_SIZE - SHA1_SIZE_IN_BYTES - digestInfo.size - blockType.size - separator.size
+            blockType + ByteArray(fill) { 0xFF.toByte() } + separator + digestInfo
+        }
     }
 
-    private val encryptionKey: Key
+    private val encryptionKey: Key = getOrCreateEncryptionKey()
 
-    private val privateKey: RSAPrivateKey
-    private val publicKey: RSAPublicKey
-    private val certificate: X509Certificate
+    private val privateKey: RSAPrivateKey = getOrCreatePrivateKey()
+    private val publicKey: RSAPublicKey =
+        KeyFactory.getInstance("RSA").generatePublic(RSAPublicKeySpec(privateKey.modulus, RSAKeyGenParameterSpec.F4))
+            as RSAPublicKey
 
-    init {
-        this.encryptionKey = getOrCreateEncryptionKey()
+    private val certificate: X509Certificate =
+        SelfSignedX509.generate(
+            commonName = "00",
+            serialNumber = BigInteger.ONE,
+            notBefore = Date(0),
+            notAfter = Date(CERTIFICATE_NOT_AFTER_MS),
+            publicKey = publicKey,
+            privateKey = privateKey,
+        )
 
-        this.privateKey = getOrCreatePrivateKey()
-        this.publicKey =
-            KeyFactory.getInstance("RSA")
-                .generatePublic(RSAPublicKeySpec(privateKey.modulus, RSAKeyGenParameterSpec.F4)) as RSAPublicKey
-
-        this.certificate =
-            SelfSignedX509.generate(
-                commonName = "00",
-                serialNumber = BigInteger.ONE,
-                notBefore = Date(0),
-                notAfter = Date(2461449600L * 1000L),
-                publicKey = publicKey,
-                privateKey = privateKey,
-            )
-
-        Log.d(TAG, privateKey.toString())
-    }
-
-    val adbPublicKey: ByteArray by unsafeLazy {
-        publicKey.adbEncoded(name)
-    }
+    val adbPublicKey: ByteArray by unsafeLazy { publicKey.adbEncoded(name) }
 
     /**
      * The key that encrypts the stored ADB private key.
@@ -363,48 +146,37 @@ class AdbKey(private val adbKeyStore: AdbKeyStore, name: String) {
     private fun getOrCreateKeyStoreKey(): Key {
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE)
         keyStore.load(null)
+        return keyStore.getKey(ENCRYPTION_KEY_ALIAS, null) ?: generateKeyStoreKey(keyStore, KEYSTORE_ATTEMPTS)
+    }
 
-        keyStore.getKey(ENCRYPTION_KEY_ALIAS, null)?.let {
-            return it
-        }
+    private tailrec fun generateKeyStoreKey(keyStore: KeyStore, attemptsLeft: Int): Key {
+        val generated = runCatching { newKeyStoreKey() }
+        val failure = generated.exceptionOrNull() ?: return generated.getOrThrow()
+        // An alias that exists but cannot be read looks the same as one that is not there from
+        // the keystore's answer, and generation then fails because the name is taken. Removing it
+        // is safe: a key that could not be read is not one this run can use, and the ciphertext it
+        // would have opened is unreadable either way.
+        runCatching { keyStore.deleteEntry(ENCRYPTION_KEY_ALIAS) }
+        if (attemptsLeft <= 1) throw failure
+        Thread.sleep(KEYSTORE_RETRY_DELAY_MS)
+        return generateKeyStoreKey(keyStore, attemptsLeft - 1)
+    }
 
-        // Tried more than once because a KeyMint under load reports transient failures as the same
-        // exception, and a phone that answers this way three times is one to fall back on rather
-        // than to keep the user waiting on.
-        var failure: Throwable? = null
-        repeat(3) { attempt ->
-            try {
-                val parameterSpec =
-                    KeyGenParameterSpec.Builder(
-                            ENCRYPTION_KEY_ALIAS,
-                            KeyProperties.PURPOSE_DECRYPT or KeyProperties.PURPOSE_ENCRYPT,
-                        )
-                        .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                        .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                        .setKeySize(256)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                    // Naming the ordinary TEE rather than leaving it to a device that may report a
-                    // StrongBox it cannot reach and fail the generation for that reason.
-                    parameterSpec.setIsStrongBoxBacked(false)
-                }
-                val keyGenerator =
-                    KeyGenerator.getInstance(
-                        KeyProperties.KEY_ALGORITHM_AES,
-                        ANDROID_KEYSTORE,
-                    )
-                keyGenerator.init(parameterSpec.build())
-                return keyGenerator.generateKey()
-            } catch (t: Throwable) {
-                failure = t
-                // An alias that exists but cannot be read looks the same as one that is not there
-                // from the answer above, and generation then fails because the name is taken.
-                // Removing it is safe: a key that could not be read is not one this run can use,
-                // and the ciphertext it would have opened is unreadable either way.
-                runCatching { keyStore.deleteEntry(ENCRYPTION_KEY_ALIAS) }
-                if (attempt < 2) Thread.sleep(100)
-            }
-        }
-        throw failure ?: IllegalStateException("AndroidKeyStore generated no key and gave no reason")
+    private fun newKeyStoreKey(): Key {
+        val parameterSpec =
+            KeyGenParameterSpec.Builder(
+                    ENCRYPTION_KEY_ALIAS,
+                    KeyProperties.PURPOSE_DECRYPT or KeyProperties.PURPOSE_ENCRYPT,
+                )
+                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                .setKeySize(AES_KEY_BITS)
+        // Naming the ordinary TEE rather than leaving it to a device that may report a StrongBox
+        // it cannot reach and fail the generation for that reason.
+        parameterSpec.setIsStrongBoxBacked(false)
+        val keyGenerator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE)
+        keyGenerator.init(parameterSpec.build())
+        return keyGenerator.generateKey()
     }
 
     /**
@@ -419,7 +191,7 @@ class AdbKey(private val adbKeyStore: AdbKeyStore, name: String) {
             return SecretKeySpec(Base64.decode(stored, Base64.NO_WRAP), "AES")
         }
 
-        val bytes = ByteArray(32)
+        val bytes = ByteArray(AES_KEY_BITS / Byte.SIZE_BITS)
         SecureRandom().nextBytes(bytes)
         adbKeyStore.putString(PREF_SOFTWARE_KEY, String(Base64.encode(bytes, Base64.NO_WRAP)))
         return SecretKeySpec(bytes, "AES")
@@ -442,7 +214,7 @@ class AdbKey(private val adbKeyStore: AdbKeyStore, name: String) {
         if (ciphertext.size < IV_SIZE_IN_BYTES + TAG_SIZE_IN_BYTES) {
             return null
         }
-        val params = GCMParameterSpec(8 * TAG_SIZE_IN_BYTES, ciphertext, 0, IV_SIZE_IN_BYTES)
+        val params = GCMParameterSpec(Byte.SIZE_BITS * TAG_SIZE_IN_BYTES, ciphertext, 0, IV_SIZE_IN_BYTES)
         val cipher = Cipher.getInstance(TRANSFORMATION)
         cipher.init(Cipher.DECRYPT_MODE, encryptionKey, params)
         cipher.updateAAD(aad)
@@ -450,45 +222,41 @@ class AdbKey(private val adbKeyStore: AdbKeyStore, name: String) {
     }
 
     private fun getOrCreatePrivateKey(): RSAPrivateKey {
-        var privateKey: RSAPrivateKey? = null
-
-        val aad = ByteArray(16)
+        val aad = ByteArray(AAD_SIZE_IN_BYTES)
         "adbkey".toByteArray().copyInto(aad)
+        return adbKeyStore.get()?.let { readPrivateKey(it, aad) } ?: createPrivateKey(aad)
+    }
 
-        var ciphertext = adbKeyStore.get()
-        if (ciphertext != null) {
-            try {
-                val plaintext = decrypt(ciphertext, aad)
-
-                val keyFactory = KeyFactory.getInstance("RSA")
-                privateKey = keyFactory.generatePrivate(PKCS8EncodedKeySpec(plaintext)) as RSAPrivateKey
-            } catch (e: Exception) {
-                // A key that cannot be read is not a key that does not exist, and before the first
-                // unlock the keystore may well not be able to read it yet. Generating a new one here
-                // would be saved over the good one, and the device that trusted it would no longer
-                // know this app: a pairing nobody asked to lose. So while the user is locked the
-                // failure is the answer, and the start reports it; the start made at the unlock
-                // reads the key properly. Unlocked, a key that cannot be decrypted really is gone
-                // (a restored backup, a reset keystore) and a new one is the only way forward.
-                if (!ShizukuApplication.appContext.isUserUnlockedCompat()) {
-                    throw IllegalStateException(
-                        "The ADB key could not be read while the user is locked",
-                        e,
-                    )
-                }
+    /**
+     * The stored key, or null when it cannot be decrypted and a new one has to take its place.
+     *
+     * Any exception counts: the keystore behind the cipher fails with vendor-specific runtime exceptions as well as
+     * security ones, and each of them means the same here.
+     */
+    @Suppress("TooGenericExceptionCaught")
+    private fun readPrivateKey(ciphertext: ByteArray, aad: ByteArray): RSAPrivateKey? =
+        try {
+            val plaintext = decrypt(ciphertext, aad)
+            KeyFactory.getInstance("RSA").generatePrivate(PKCS8EncodedKeySpec(plaintext)) as RSAPrivateKey
+        } catch (e: Exception) {
+            // A key that cannot be read is not a key that does not exist, and before the first
+            // unlock the keystore may well not be able to read it yet. Generating a new one here
+            // would be saved over the good one, and the device that trusted it would no longer
+            // know this app: a pairing nobody asked to lose. So while the user is locked the
+            // failure is the answer, and the start reports it; the start made at the unlock
+            // reads the key properly. Unlocked, a key that cannot be decrypted really is gone
+            // (a restored backup, a reset keystore) and a new one is the only way forward.
+            if (!ShizukuApplication.appContext.isUserUnlockedCompat()) {
+                throw IllegalStateException("The ADB key could not be read while the user is locked", e)
             }
+            null
         }
-        if (privateKey == null) {
-            val keyPairGenerator = KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_RSA)
-            keyPairGenerator.initialize(RSAKeyGenParameterSpec(2048, RSAKeyGenParameterSpec.F4))
-            val keyPair = keyPairGenerator.generateKeyPair()
-            privateKey = keyPair.private as RSAPrivateKey
 
-            ciphertext = encrypt(privateKey.encoded, aad)
-            if (ciphertext != null) {
-                adbKeyStore.put(ciphertext)
-            }
-        }
+    private fun createPrivateKey(aad: ByteArray): RSAPrivateKey {
+        val keyPairGenerator = KeyPairGenerator.getInstance(KeyProperties.KEY_ALGORITHM_RSA)
+        keyPairGenerator.initialize(RSAKeyGenParameterSpec(RSA_KEY_BITS, RSAKeyGenParameterSpec.F4))
+        val privateKey = keyPairGenerator.generateKeyPair().private as RSAPrivateKey
+        encrypt(privateKey.encoded, aad)?.let(adbKeyStore::put)
         return privateKey
     }
 
@@ -509,46 +277,43 @@ class AdbKey(private val adbKeyStore: AdbKeyStore, name: String) {
                     issuers: Array<out Principal>?,
                     socket: Socket?,
                 ): String? {
-                    Log.d(
-                        TAG,
-                        "chooseClientAlias: keyType=${keyTypes.contentToString()}, issuers=${issuers?.contentToString()}",
-                    )
-                    for (keyType in keyTypes) {
-                        if (keyType == "RSA") return alias
+                    if (BuildConfig.DEBUG) {
+                        Log.d(
+                            TAG,
+                            "chooseClientAlias: keyType=${keyTypes.contentToString()}, issuers=${issuers?.contentToString()}",
+                        )
                     }
-                    return null
+                    return if ("RSA" in keyTypes) alias else null
                 }
 
                 override fun getCertificateChain(alias: String?): Array<X509Certificate>? {
-                    Log.d(TAG, "getCertificateChain: alias=$alias")
+                    if (BuildConfig.DEBUG) Log.d(TAG, "getCertificateChain: alias=$alias")
                     return if (alias == this.alias) arrayOf(certificate) else null
                 }
 
                 override fun getPrivateKey(alias: String?): PrivateKey? {
-                    Log.d(TAG, "getPrivateKey: alias=$alias")
+                    if (BuildConfig.DEBUG) Log.d(TAG, "getPrivateKey: alias=$alias")
                     return if (alias == this.alias) privateKey else null
                 }
 
-                override fun getClientAliases(keyType: String?, issuers: Array<out Principal>?): Array<String>? {
-                    return null
-                }
+                override fun getClientAliases(keyType: String?, issuers: Array<out Principal>?): Array<String>? = null
 
-                override fun getServerAliases(keyType: String, issuers: Array<out Principal>?): Array<String>? {
-                    return null
-                }
+                override fun getServerAliases(keyType: String, issuers: Array<out Principal>?): Array<String>? = null
 
                 override fun chooseServerAlias(
                     keyType: String,
                     issuers: Array<out Principal>?,
                     socket: Socket?,
-                ): String? {
-                    return null
-                }
+                ): String? = null
             }
 
+    /**
+     * Accepts every certificate. adbd presents a self-signed one, and what makes the connection trusted is the other
+     * direction: adbd only accepts a client whose key it was paired with. adb's own client does the same.
+     */
     private val trustManager
         get() =
-            @RequiresApi(Build.VERSION_CODES.R)
+            @SuppressLint("CustomX509TrustManager")
             object : X509ExtendedTrustManager() {
 
                 @SuppressLint("TrustAllX509TrustManager")
@@ -556,41 +321,50 @@ class AdbKey(private val adbKeyStore: AdbKeyStore, name: String) {
                     chain: Array<out X509Certificate>?,
                     authType: String?,
                     socket: Socket?,
-                ) {}
+                ) {
+                    // Trusted: see trustManager.
+                }
 
                 @SuppressLint("TrustAllX509TrustManager")
                 override fun checkClientTrusted(
                     chain: Array<out X509Certificate>?,
                     authType: String?,
                     engine: SSLEngine?,
-                ) {}
+                ) {
+                    // Trusted: see trustManager.
+                }
 
                 @SuppressLint("TrustAllX509TrustManager")
-                override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) {}
+                override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) {
+                    // Trusted: see trustManager.
+                }
 
                 @SuppressLint("TrustAllX509TrustManager")
                 override fun checkServerTrusted(
                     chain: Array<out X509Certificate>?,
                     authType: String?,
                     socket: Socket?,
-                ) {}
+                ) {
+                    // Trusted: see trustManager.
+                }
 
                 @SuppressLint("TrustAllX509TrustManager")
                 override fun checkServerTrusted(
                     chain: Array<out X509Certificate>?,
                     authType: String?,
                     engine: SSLEngine?,
-                ) {}
+                ) {
+                    // Trusted: see trustManager.
+                }
 
                 @SuppressLint("TrustAllX509TrustManager")
-                override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {}
-
-                override fun getAcceptedIssuers(): Array<X509Certificate> {
-                    return emptyArray()
+                override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {
+                    // Trusted: see trustManager.
                 }
+
+                override fun getAcceptedIssuers(): Array<X509Certificate> = emptyArray()
             }
 
-    @delegate:RequiresApi(Build.VERSION_CODES.R)
     val sslContext: SSLContext by unsafeLazy {
         val sslContext = SSLContext.getInstance("TLSv1.3")
         sslContext.init(arrayOf(keyManager), arrayOf(trustManager), SecureRandom())
@@ -618,10 +392,8 @@ class PreferenceAdbKeyStore(private val preference: SharedPreferences) : AdbKeyS
         preference.edit { putString(preferenceKey, String(Base64.encode(bytes, Base64.NO_WRAP))) }
     }
 
-    override fun get(): ByteArray? {
-        if (!preference.contains(preferenceKey)) return null
-        return Base64.decode(preference.getString(preferenceKey, null), Base64.NO_WRAP)
-    }
+    override fun get(): ByteArray? =
+        preference.getString(preferenceKey, null)?.let { Base64.decode(it, Base64.NO_WRAP) }
 
     override fun getString(key: String): String? = preference.getString(key, null)
 
@@ -630,26 +402,20 @@ class PreferenceAdbKeyStore(private val preference: SharedPreferences) : AdbKeyS
     }
 }
 
-const val ANDROID_PUBKEY_MODULUS_SIZE = 2048 / 8
-const val ANDROID_PUBKEY_MODULUS_SIZE_WORDS = ANDROID_PUBKEY_MODULUS_SIZE / 4
-const val RSAPublicKey_Size = 524
+private const val RSA_KEY_BITS = 2048
+private const val ANDROID_PUBKEY_MODULUS_SIZE = RSA_KEY_BITS / Byte.SIZE_BITS
+private const val ANDROID_PUBKEY_MODULUS_SIZE_WORDS = ANDROID_PUBKEY_MODULUS_SIZE / Int.SIZE_BYTES
 
-private fun BigInteger.toAdbEncoded(): IntArray {
-    // little-endian integer with padding zeros in the end
+/** The size of the RSAPublicKey struct below: three words and two moduli. */
+private const val RSA_PUBLIC_KEY_SIZE = 3 * Int.SIZE_BYTES + 2 * ANDROID_PUBKEY_MODULUS_SIZE
 
-    val endcoded = IntArray(ANDROID_PUBKEY_MODULUS_SIZE_WORDS)
-    val r32 = BigInteger.ZERO.setBit(32)
+private val WORD_MODULUS: BigInteger = BigInteger.ONE.shiftLeft(Int.SIZE_BITS)
 
-    var tmp = this.add(BigInteger.ZERO)
-    for (i in 0 until ANDROID_PUBKEY_MODULUS_SIZE_WORDS) {
-        val out = tmp.divideAndRemainder(r32)
-        tmp = out[0]
-        endcoded[i] = out[1].toInt()
-    }
-    return endcoded
-}
+/** Little-endian 32-bit words, padded with zeros at the end. */
+private fun BigInteger.toAdbEncoded(): IntArray =
+    IntArray(ANDROID_PUBKEY_MODULUS_SIZE_WORDS) { shiftRight(Int.SIZE_BITS * it).toInt() }
 
-private fun RSAPublicKey.adbEncoded(name: String): ByteArray {
+internal fun RSAPublicKey.adbEncoded(name: String): ByteArray {
     // https://cs.android.com/android/platform/superproject/+/android-10.0.0_r30:system/core/libcrypto_utils/android_pubkey.c
 
     /*
@@ -662,22 +428,16 @@ private fun RSAPublicKey.adbEncoded(name: String): ByteArray {
     } RSAPublicKey;
     */
 
-    val r32 = BigInteger.ZERO.setBit(32)
-    val n0inv = modulus.remainder(r32).modInverse(r32).negate()
-    val r = BigInteger.ZERO.setBit(ANDROID_PUBKEY_MODULUS_SIZE * 8)
+    val n0inv = modulus.remainder(WORD_MODULUS).modInverse(WORD_MODULUS).negate()
+    val r = BigInteger.ONE.shiftLeft(RSA_KEY_BITS)
     val rr = r.modPow(BigInteger.valueOf(2), modulus)
 
-    val buffer = ByteBuffer.allocate(RSAPublicKey_Size).order(ByteOrder.LITTLE_ENDIAN)
+    val buffer = ByteBuffer.allocate(RSA_PUBLIC_KEY_SIZE).order(ByteOrder.LITTLE_ENDIAN)
     buffer.putInt(ANDROID_PUBKEY_MODULUS_SIZE_WORDS)
     buffer.putInt(n0inv.toInt())
     modulus.toAdbEncoded().forEach { buffer.putInt(it) }
     rr.toAdbEncoded().forEach { buffer.putInt(it) }
     buffer.putInt(publicExponent.toInt())
 
-    val base64Bytes = Base64.encode(buffer.array(), Base64.NO_WRAP)
-    val nameBytes = " $name\u0000".toByteArray()
-    val bytes = ByteArray(base64Bytes.size + nameBytes.size)
-    base64Bytes.copyInto(bytes)
-    nameBytes.copyInto(bytes, base64Bytes.size)
-    return bytes
+    return Base64.encode(buffer.array(), Base64.NO_WRAP) + " $name\u0000".toByteArray()
 }

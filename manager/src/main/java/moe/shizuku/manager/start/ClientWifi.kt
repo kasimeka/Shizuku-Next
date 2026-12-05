@@ -6,7 +6,6 @@ import android.net.NetworkCapabilities
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.provider.Settings
-import androidx.annotation.RequiresApi
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -40,6 +39,10 @@ object ClientWifi {
 
     /** `Settings.Global.WIFI_ON`, the toggle as the platform keeps it across the radio's own states. */
     private const val WIFI_ON = "wifi_on"
+
+    /** [WIFI_ON] values meaning off: switched off, and off with airplane mode on. */
+    private const val WIFI_DISABLED = 0
+    private const val WIFI_DISABLED_AIRPLANE_ON = 3
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -92,16 +95,13 @@ object ClientWifi {
      *
      * What this build was seen to do comes first: a platform can report that its radio does both and still drop the
      * client, and a start on such a device has already paid for finding out once (see [rememberDisplacement]).
-     * Otherwise the platform answers from Android 11 on; before it the answer is "unknown", which leaves the start as
-     * it always was.
+     * Otherwise the platform answers, or null when it cannot be asked.
      */
     fun hotspotDisplacesClient(context: Context): Boolean? {
         if (ShizukuSettings.getHotspotDisplacesWifiBuild() == Build.FINGERPRINT) return true
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
         return staApConcurrency(context)?.not()
     }
 
-    @RequiresApi(Build.VERSION_CODES.R)
     private fun staApConcurrency(context: Context): Boolean? =
         runCatching { wifi(context)?.isStaApConcurrencySupported }.getOrNull()
 
@@ -138,7 +138,7 @@ object ClientWifi {
                         Settings.Global.getInt(appContext.contentResolver, WIFI_ON, -1)
                     }
                     .getOrDefault(-1)
-            if (toggle == 0 || toggle == 3) {
+            if (toggle == WIFI_DISABLED || toggle == WIFI_DISABLED_AIRPLANE_ON) {
                 Diag.info(AppConstants.TAG, "Wi-Fi was switched off after the hotspot; leaving it off")
                 return@launch
             }

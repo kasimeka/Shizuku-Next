@@ -1,16 +1,8 @@
 package moe.shizuku.manager.manage
 
-import android.os.Build
-import androidx.annotation.RequiresApi
 import java.io.ByteArrayOutputStream
-import java.security.SecureRandom
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
-import javax.crypto.Cipher
-import javax.crypto.SecretKeyFactory
-import javax.crypto.spec.GCMParameterSpec
-import javax.crypto.spec.PBEKeySpec
-import javax.crypto.spec.SecretKeySpec
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -70,39 +62,12 @@ object WifiBackup {
         object Failed : Decoded
     }
 
-    /** The size of each part of the encrypted container, in bytes. */
-    private const val SALT_BYTES = 16
-    private const val IV_BYTES = 12
-
-    /** What the key is stretched to. Their numbers: a file has to stay readable by both apps. */
-    private const val ITERATIONS = 100_000
-    private const val KEY_BITS = 256
-    private const val TAG_BITS = 128
-
-    /**
-     * The smallest thing that can be a container: its header, plus the tag a body cannot be shorter than. Used to tell
-     * a container from a file that merely starts with the same byte.
-     */
-    private const val MIN_CONTAINER_BYTES = 1 + SALT_BYTES + IV_BYTES + TAG_BITS / 8
-
-    private const val TRANSFORMATION = "AES/GCM/NoPadding"
-    private const val ALGORITHM = "AES"
-
     private const val SPACE = ' '.code.toByte()
     private const val TAB = '\t'.code.toByte()
     private const val NEWLINE = '\n'.code.toByte()
     private const val RETURN = '\r'.code.toByte()
     private const val OPEN_BRACKET = '['.code.toByte()
     private const val OPEN_BRACE = '{'.code.toByte()
-
-    /**
-     * Whether a password can be offered at all.
-     *
-     * `PBKDF2WithHmacSHA256` arrived with Android 8; below it there is only the SHA-1 form, and a file made with one of
-     * those does not open with the other. Rather than write files that only some phones can read, the password is not
-     * offered on those phones and the plain export is.
-     */
-    fun canEncrypt(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
 
     /** What a file is, from its first bytes. */
     fun kind(bytes: ByteArray): Kind =
@@ -116,45 +81,41 @@ object WifiBackup {
             // A container is a format number, a salt, a vector and a body. Asking for all of that is
             // what keeps any other file that happens to start with a 0 from being reported as one this
             // app should ask a password for.
-            bytes.size >= MIN_CONTAINER_BYTES && bytes[0].toInt() in 0 until Format.entries.size -> Kind.ENCRYPTED
+            bytes.size >= WifiBackupCipher.MIN_CONTAINER_BYTES && bytes[0].toInt() in 0 until Format.entries.size ->
+                Kind.ENCRYPTED
 
             else -> Kind.UNKNOWN
         }
 
-    /** The file to write, or null when a password was asked for on a phone that cannot make one. */
-    fun encode(networks: List<Network>, format: Format, password: String?): ByteArray? {
+    /** The file to write, encrypted when a password is given. */
+    fun encode(networks: List<Network>, format: Format, password: String?): ByteArray {
         val body =
             when (format) {
                 Format.PLAIN -> text(networks).toByteArray(Charsets.UTF_8)
                 Format.COMPRESSED -> gzip(text(networks).toByteArray(Charsets.UTF_8))
             }
 
-        if (password.isNullOrEmpty()) return body
-        if (!canEncrypt()) return null
-
-        return encrypt(body, password, format)
+        return if (password.isNullOrEmpty()) body else WifiBackupCipher.encrypt(body, password, format)
     }
 
     /** What the file holds, or why it could not be read. */
-    fun decode(bytes: ByteArray, password: String?): Decoded {
-        val body =
-            when (kind(bytes)) {
-                Kind.UNKNOWN -> return Decoded.Failed
+    fun decode(bytes: ByteArray, password: String?): Decoded =
+        when (kind(bytes)) {
+            Kind.UNKNOWN -> Decoded.Failed
+            Kind.ENCRYPTED -> decodeEncrypted(bytes, password)
+            Kind.GZIP -> runCatching { gunzip(bytes) }.getOrNull()?.let(::networksOf) ?: Decoded.Failed
+            Kind.TEXT -> networksOf(bytes)
+        }
 
-                Kind.ENCRYPTED -> {
-                    if (password.isNullOrEmpty()) return Decoded.NeedsPassword
-                    if (!canEncrypt()) return Decoded.Failed
-                    val opened = decrypt(bytes, password) ?: return Decoded.Failed
-                    return decode(opened, password = null)
-                }
+    private fun decodeEncrypted(bytes: ByteArray, password: String?): Decoded =
+        if (password.isNullOrEmpty()) {
+            Decoded.NeedsPassword
+        } else {
+            WifiBackupCipher.decrypt(bytes, password)?.let { decode(it, password = null) } ?: Decoded.Failed
+        }
 
-                Kind.GZIP -> runCatching { gunzip(bytes) }.getOrNull() ?: return Decoded.Failed
-                Kind.TEXT -> bytes
-            }
-
-        val networks = runCatching { parse(String(body, Charsets.UTF_8)) }.getOrNull() ?: return Decoded.Failed
-        return Decoded.Networks(networks)
-    }
+    private fun networksOf(body: ByteArray): Decoded =
+        runCatching { parse(String(body, Charsets.UTF_8)) }.getOrNull()?.let { Decoded.Networks(it) } ?: Decoded.Failed
 
     /** The name a file is offered with, which is how a person tells two exports apart. */
     fun fileName(format: Format, encrypted: Boolean, stamp: String): String {
@@ -235,52 +196,11 @@ object WifiBackup {
     /** The name their files use for a label of ours. */
     internal fun securityName(label: String): String = label.trim().uppercase().ifEmpty { "OPEN" }
 
-    internal fun gzip(content: ByteArray): ByteArray =
+    private fun gzip(content: ByteArray): ByteArray =
         ByteArrayOutputStream().use { out ->
             GZIPOutputStream(out).use { gzip -> gzip.write(content) }
             out.toByteArray()
         }
 
-    internal fun gunzip(content: ByteArray): ByteArray = GZIPInputStream(content.inputStream()).use { it.readBytes() }
-
-    /**
-     * The container: the format byte, a fresh salt, a fresh initialisation vector, then the ciphertext. The random
-     * parts are per file rather than per password, so exporting twice with the same password does not produce the same
-     * file.
-     */
-    @RequiresApi(Build.VERSION_CODES.O)
-    internal fun encrypt(content: ByteArray, password: String, format: Format): ByteArray {
-        val salt = ByteArray(SALT_BYTES).also { SecureRandom().nextBytes(it) }
-        val iv = ByteArray(IV_BYTES).also { SecureRandom().nextBytes(it) }
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.ENCRYPT_MODE, key(password, salt), GCMParameterSpec(TAG_BITS, iv))
-
-        return byteArrayOf(format.ordinal.toByte()) + salt + iv + cipher.doFinal(content)
-    }
-
-    /** What the container held, or null when the password does not open it. */
-    @RequiresApi(Build.VERSION_CODES.O)
-    internal fun decrypt(container: ByteArray, password: String): ByteArray? =
-        runCatching {
-                val salt = container.copyOfRange(1, 1 + SALT_BYTES)
-                val iv = container.copyOfRange(1 + SALT_BYTES, 1 + SALT_BYTES + IV_BYTES)
-                val body = container.copyOfRange(1 + SALT_BYTES + IV_BYTES, container.size)
-
-                // The format byte says what the plaintext is, and the ciphertext authenticates itself: a
-                // wrong password fails here rather than coming back as noise for a parser to choke on.
-                val format = Format.entries[container[0].toInt()]
-                val cipher = Cipher.getInstance(TRANSFORMATION)
-                cipher.init(Cipher.DECRYPT_MODE, key(password, salt), GCMParameterSpec(TAG_BITS, iv))
-                format to cipher.doFinal(body)
-            }
-            .getOrNull()
-            ?.second
-
-    @RequiresApi(Build.VERSION_CODES.O)
-    private fun key(password: String, salt: ByteArray): SecretKeySpec {
-        val spec = PBEKeySpec(password.toCharArray(), salt, ITERATIONS, KEY_BITS)
-        val stretched = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
-
-        return SecretKeySpec(stretched, ALGORITHM)
-    }
+    private fun gunzip(content: ByteArray): ByteArray = GZIPInputStream(content.inputStream()).use { it.readBytes() }
 }

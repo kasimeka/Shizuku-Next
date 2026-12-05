@@ -6,12 +6,6 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.Build
 import android.os.UserManager
-import moe.shizuku.manager.ShizukuApplication
-
-val Context.application: ShizukuApplication
-    get() {
-        return applicationContext as ShizukuApplication
-    }
 
 /**
  * Whether credential-encrypted storage is readable yet. False from boot until the first unlock, which is when the app

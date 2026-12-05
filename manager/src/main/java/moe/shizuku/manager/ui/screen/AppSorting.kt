@@ -19,6 +19,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.core.content.edit
 import moe.shizuku.manager.R
 import moe.shizuku.manager.ShizukuSettings
 
@@ -40,7 +41,7 @@ enum class SortOrder {
  *
  * Only the alphabetical order reads labels, and each one is resolved once per app rather than inside the comparator: a
  * comparator is asked for its keys about n log n times, and these lists re-sort on every keystroke of their search
- * field, so a lookup per comparison was the same few labels fetched over and over. The two timestamp orders need no
+ * field, so a lookup per comparison would fetch the same few labels over and over. The two timestamp orders need no
  * label at all, so they do not pay to load every app's.
  */
 fun List<PackageInfo>.sortedForDisplay(
@@ -65,21 +66,21 @@ object AppSortPreferences {
     private const val ORDER_PREFIX = "labs_sort_order_"
     private const val KEEP_PLACE_PREFIX = "labs_sort_keep_place_"
 
-    fun order(key: String, default: SortOrder = SortOrder.ALPHABETICAL): SortOrder {
+    fun order(key: String, default: SortOrder): SortOrder {
         val stored = ShizukuSettings.getPreferences().getString(ORDER_PREFIX + key, null)
-        // An order this build no longer knows falls back to the default rather than to a list
+        // An order this build does not know falls back to the default rather than to a list
         // sorted by something arbitrary.
         return SortOrder.entries.firstOrNull { it.name == stored } ?: default
     }
 
     fun setOrder(key: String, order: SortOrder) {
-        ShizukuSettings.getPreferences().edit().putString(ORDER_PREFIX + key, order.name).apply()
+        ShizukuSettings.getPreferences().edit { putString(ORDER_PREFIX + key, order.name) }
     }
 
     fun keepInPlace(key: String): Boolean = ShizukuSettings.getPreferences().getBoolean(KEEP_PLACE_PREFIX + key, false)
 
     fun setKeepInPlace(key: String, keep: Boolean) {
-        ShizukuSettings.getPreferences().edit().putBoolean(KEEP_PLACE_PREFIX + key, keep).apply()
+        ShizukuSettings.getPreferences().edit { putBoolean(KEEP_PLACE_PREFIX + key, keep) }
     }
 }
 
@@ -140,7 +141,6 @@ fun rememberAppSort(
  */
 @Composable
 fun AppSortMenu(
-    sortOrder: SortOrder,
     onSortOrderChange: (SortOrder) -> Unit,
     modifier: Modifier = Modifier,
     keepInPlace: Boolean? = null,
@@ -152,7 +152,7 @@ fun AppSortMenu(
         IconButton(onClick = { open = true }) {
             Icon(
                 Icons.Filled.Sort,
-                contentDescription = stringResource(R.string.app_management_sort),
+                contentDescription = stringResource(R.string.sort),
             )
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
@@ -164,7 +164,7 @@ fun AppSortMenu(
                 },
             )
             DropdownMenuItem(
-                text = { Text(stringResource(R.string.app_management_sort_updated)) },
+                text = { Text(stringResource(R.string.updated)) },
                 onClick = {
                     onSortOrderChange(SortOrder.RECENTLY_UPDATED)
                     open = false

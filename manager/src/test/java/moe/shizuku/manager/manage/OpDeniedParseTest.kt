@@ -17,36 +17,36 @@ class OpDeniedParseTest {
     fun `package names come back as themselves`() {
         assertEquals(
             setOf("com.example.one", "com.example.two"),
-            PackageTools.parseOpDenied("com.example.one\ncom.example.two\n"),
+            AppOps.parseOpDenied("com.example.one\ncom.example.two\n"),
         )
     }
 
     @Test
     fun `a message is not a package`() {
-        assertTrue(PackageTools.parseOpDenied("Error: Unknown operation string: RUN_ANY_IN_BACKGROUND").isEmpty())
+        assertTrue(AppOps.parseOpDenied("Error: Unknown operation string: RUN_ANY_IN_BACKGROUND").isEmpty())
     }
 
     @Test
     fun `a line that is only part of a sentence is not a package`() {
-        assertTrue(PackageTools.parseOpDenied("No operations.").isEmpty())
+        assertTrue(AppOps.parseOpDenied("No operations.").isEmpty())
     }
 
     @Test
     fun `surrounding whitespace is trimmed and blank lines dropped`() {
         assertEquals(
             setOf("com.example.one"),
-            PackageTools.parseOpDenied("\n  com.example.one  \n\n"),
+            AppOps.parseOpDenied("\n  com.example.one  \n\n"),
         )
     }
 
     @Test
     fun `an interior tab is not a package name`() {
-        assertTrue(PackageTools.parseOpDenied("com.example\tone").isEmpty())
+        assertTrue(AppOps.parseOpDenied("com.example\tone").isEmpty())
     }
 
     @Test
     fun `nothing printed is nothing denied`() {
-        assertTrue(PackageTools.parseOpDenied(null).isEmpty())
-        assertTrue(PackageTools.parseOpDenied("").isEmpty())
+        assertTrue(AppOps.parseOpDenied(null).isEmpty())
+        assertTrue(AppOps.parseOpDenied("").isEmpty())
     }
 }

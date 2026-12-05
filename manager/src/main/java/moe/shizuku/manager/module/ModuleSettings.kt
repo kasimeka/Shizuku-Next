@@ -1,5 +1,6 @@
 package moe.shizuku.manager.module
 
+import androidx.core.content.edit
 import moe.shizuku.manager.ShizukuSettings
 
 /**
@@ -15,40 +16,34 @@ object ModuleSettings {
     private const val KEY_TRUSTED_PREFIX = "module_trusted_"
     private const val KEY_SOURCE_PREFIX = "module_source_"
 
-    fun getAccessMode(): ModuleAccessMode =
-        ModuleAccessMode.fromValue(ShizukuSettings.getPreferences().getString(KEY_ACCESS_MODE, null))
+    var accessMode: ModuleAccessMode
+        get() = ModuleAccessMode.fromValue(ShizukuSettings.getPreferences().getString(KEY_ACCESS_MODE, null))
+        set(mode) = ShizukuSettings.getPreferences().edit { putString(KEY_ACCESS_MODE, mode.value) }
 
-    fun setAccessMode(mode: ModuleAccessMode) {
-        ShizukuSettings.getPreferences().edit().putString(KEY_ACCESS_MODE, mode.value).apply()
-    }
-
-    fun allowsBackground(): Boolean = ShizukuSettings.getPreferences().getBoolean(KEY_BACKGROUND, false)
-
-    fun setAllowsBackground(allowed: Boolean) {
-        ShizukuSettings.getPreferences().edit().putBoolean(KEY_BACKGROUND, allowed).apply()
-    }
+    var allowsBackground: Boolean
+        get() = ShizukuSettings.getPreferences().getBoolean(KEY_BACKGROUND, false)
+        set(allowed) = ShizukuSettings.getPreferences().edit { putBoolean(KEY_BACKGROUND, allowed) }
 
     fun isTrusted(moduleId: String): Boolean =
         ShizukuSettings.getPreferences().getBoolean(KEY_TRUSTED_PREFIX + moduleId, false)
 
     fun setTrusted(moduleId: String, trusted: Boolean) {
-        ShizukuSettings.getPreferences().edit().putBoolean(KEY_TRUSTED_PREFIX + moduleId, trusted).apply()
+        ShizukuSettings.getPreferences().edit { putBoolean(KEY_TRUSTED_PREFIX + moduleId, trusted) }
     }
 
     /**
      * Where a module came from, when this app installed it from the catalogue.
      *
-     * A module's directory name is its own id, which says nothing about the repository it was built from - so the
-     * catalogue, which shows repositories, had no way to tell that one of them was already installed: it compared the
-     * repository's name against the ids and the two could never match, since an id cannot contain a slash. Recording
-     * the source at install is what makes the question answerable, and it is the only answer that is a fact rather than
-     * a guess.
+     * A module's directory name is its own id, which says nothing about the repository it was built from, and a
+     * repository's full name can never match an id, since an id cannot contain a slash. Recording the source at install
+     * is what lets the catalogue, which shows repositories, tell that one of them is already installed, and it is the
+     * only answer that is a fact rather than a guess.
      */
     fun setSource(moduleId: String, repoFullName: String) {
-        ShizukuSettings.getPreferences().edit().putString(KEY_SOURCE_PREFIX + moduleId, repoFullName).apply()
+        ShizukuSettings.getPreferences().edit { putString(KEY_SOURCE_PREFIX + moduleId, repoFullName) }
     }
 
-    fun sourceOf(moduleId: String): String? =
+    private fun sourceOf(moduleId: String): String? =
         ShizukuSettings.getPreferences().getString(KEY_SOURCE_PREFIX + moduleId, null)
 
     /** Everything an installed module answers to: its own id, and the repository it came from. */
@@ -98,6 +93,6 @@ object ModuleSettings {
         ShizukuSettings.getPreferences().getBoolean(key, default)
 
     fun setSortFlag(key: String, value: Boolean) {
-        ShizukuSettings.getPreferences().edit().putBoolean(key, value).apply()
+        ShizukuSettings.getPreferences().edit { putBoolean(key, value) }
     }
 }

@@ -182,6 +182,6 @@ class BugReportDialog : DialogFragment() {
 
     private companion object {
         /** The repository's issue templates, which is where a report should start. */
-        const val ISSUES_NEW = "https://github.com/kasimeka/kirizuku/issues/new/choose"
+        private const val ISSUES_NEW = "https://github.com/kasimeka/kirizuku/issues/new/choose"
     }
 }

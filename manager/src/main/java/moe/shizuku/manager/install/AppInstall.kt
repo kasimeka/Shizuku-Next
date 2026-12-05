@@ -40,6 +40,8 @@ object AppInstall {
     /** How many zip entries are read before an unnamed file is treated as a plain apk. */
     private const val MAX_PROBE_ENTRIES = 256
 
+    private const val MAX_HEADLINE_CHARS = 200
+
     /**
      * The flags `pm install` takes, as the screen's switches.
      *
@@ -83,13 +85,9 @@ object AppInstall {
          */
         val flags: List<String>
 
-        data class Done(val output: String, override val flags: List<String>) : Outcome
+        data class Done(override val flags: List<String>) : Outcome
 
-        data class Failed(
-            val message: String,
-            val output: String = "",
-            override val flags: List<String> = emptyList(),
-        ) : Outcome
+        data class Failed(val message: String, override val flags: List<String> = emptyList()) : Outcome
     }
 
     /**
@@ -97,6 +95,7 @@ object AppInstall {
      *
      * Runs on IO: every line of this goes through a binder call to the shell, and a package is tens of megabytes of it.
      */
+    @Suppress("TooGenericExceptionCaught") // Binder calls to the shell can fail any way; a failure is an outcome.
     suspend fun install(
         target: String,
         options: Options,
@@ -149,16 +148,12 @@ object AppInstall {
                 val refusal = output.lineSequence().firstOrNull { it.trimStart().startsWith("Failure") }
                 if (refusal != null) {
                     Diag.warn(TAG, "${name(target)} was refused: ${refusal.trim()}")
-                    Outcome.Failed(
-                        refusal.trim().removePrefix("Failure").trim().trim('[', ']'),
-                        output,
-                        flags(options),
-                    )
+                    Outcome.Failed(refusal.trim().removePrefix("Failure").trim().trim('[', ']'), flags(options))
                 } else {
                     Diag.info(TAG, "installed ${name(target)}: ${headline(output)}")
-                    Outcome.Done(output, flags(options))
+                    Outcome.Done(flags(options))
                 }
-            } catch (t: Throwable) {
+            } catch (t: Exception) {
                 Diag.warn(TAG, "installing ${name(target)} failed", t)
                 Outcome.Failed(t.message ?: "the install failed")
             }
@@ -166,11 +161,7 @@ object AppInstall {
 
     /** The one line worth logging out of `pm`'s answer, which can run to a stack trace. */
     private fun headline(output: String): String =
-        output
-            .lineSequence()
-            .map { it.trim() }
-            .firstOrNull { it.contains("Success") || it.startsWith("Failure") || it.isNotEmpty() }
-            ?.take(200) ?: "no output"
+        output.lineSequence().map { it.trim() }.firstOrNull { it.isNotEmpty() }?.take(MAX_HEADLINE_CHARS) ?: "no output"
 
     /**
      * Why a package cannot be installed, when its own archive is the reason.
@@ -219,9 +210,9 @@ object AppInstall {
      * The command for a single apk, which is a copy and then the install.
      *
      * The copy is not tidiness, it is the whole thing working: an install whose source is on the shared storage is
-     * refused on this platform, and when it is not refused outright the native libraries fail to extract, which is the
-     * error this screen used to answer with. The shell's own directory is the one the installer is written for - `pm`
-     * says so itself, in the error it gives for the other one - and the copy is removed whatever the install does.
+     * refused on this platform, and when it is not refused outright the native libraries fail to extract. The shell's
+     * own directory is the one the installer is written for - `pm` says so itself, in the error it gives for the other
+     * one - and the copy is removed whatever the install does.
      *
      * `-S` is deliberately not passed: with a path, `pm` reads the file itself, and a size would be a second thing to
      * be wrong.
@@ -282,51 +273,39 @@ object AppInstall {
             .also { onOutput("installing ${apks.size} apks as one package\n") }
     }
 
-    private fun flags(options: Options): List<String> = buildList {
-        if (options.replace) add("-r")
-        if (options.downgrade) add("-d")
-        if (options.grantAll) add("-g")
-        if (options.allowTest) add("-t")
-        if (options.keepRunning) add("--dont-kill")
-        if (options.skipVerification) add("--skip-verification")
-        // Only where the platform has the switch; passing an unknown flag makes `pm` refuse the
-        // whole install, which would be a worse outcome than not bypassing anything.
-        if (options.bypassLowTargetSdk && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            add("--bypass-low-target-sdk-block")
-        }
-        add("--user")
-        add(options.user)
-        if (options.location in 1..2) {
-            add("--install-location")
-            add(options.location.toString())
-        }
-        options.installerPackage
-            ?.trim()
-            ?.takeIf { it.isNotEmpty() }
-            ?.let {
-                add("-i")
-                add(it)
-            }
-        // The rest of what this `pm` documents, in the order its own help lists them. Every one
-        // of these is a thing a terminal could do and a phone could not, which is the whole
-        // reason the screen exists.
-        if (options.instant) add("--instant")
-        if (options.rollback) add("--enable-rollback")
-        if (options.ignoreDexoptProfile) add("--ignore-dexopt-profile")
-        options.dexoptFilter
-            ?.takeIf { it.isNotBlank() }
-            ?.let {
-                add("--dexopt-compiler-filter")
-                add(it)
-            }
-        options.referrer
-            ?.trim()
-            ?.takeIf { it.isNotEmpty() }
-            ?.let {
-                add("--referrer")
-                add(it)
-            }
-    }
+    private fun flags(options: Options): List<String> =
+        switches(
+            options.replace to "-r",
+            options.downgrade to "-d",
+            options.grantAll to "-g",
+            options.allowTest to "-t",
+            options.keepRunning to "--dont-kill",
+            options.skipVerification to "--skip-verification",
+            // Only where the platform has the switch; passing an unknown flag makes `pm` refuse the
+            // whole install, which would be a worse outcome than not bypassing anything.
+            (options.bypassLowTargetSdk && Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) to
+                "--bypass-low-target-sdk-block",
+        ) +
+            listOf("--user", options.user) +
+            valued("--install-location", options.location.takeIf { it in 1..2 }?.toString()) +
+            valued("-i", options.installerPackage?.trim()) +
+            // The rest of what this `pm` documents, in the order its own help lists them. Every one
+            // of these is a thing a terminal could do and a phone could not, which is the whole
+            // reason the screen exists.
+            switches(
+                options.instant to "--instant",
+                options.rollback to "--enable-rollback",
+                options.ignoreDexoptProfile to "--ignore-dexopt-profile",
+            ) +
+            valued("--dexopt-compiler-filter", options.dexoptFilter?.takeIf { it.isNotBlank() }) +
+            valued("--referrer", options.referrer?.trim())
+
+    private fun switches(vararg flags: Pair<Boolean, String>): List<String> =
+        flags.filter { it.first }.map { it.second }
+
+    /** [flag] followed by [value], or nothing when there is no value. */
+    private fun valued(flag: String, value: String?): List<String> =
+        value?.takeIf { it.isNotEmpty() }?.let { listOf(flag, it) }.orEmpty()
 
     /**
      * Puts [source] where the shell can read it, and answers that path.
@@ -367,23 +346,15 @@ object AppInstall {
         if (target.endsWith(".apk", ignoreCase = true)) return false
 
         return runCatching {
-                var found = false
                 PrivilegedFiles.openRead(target).use { descriptor ->
                     ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { input ->
                         ZipInputStream(input).use { zip ->
-                            var entries = 0
-                            while (entries < MAX_PROBE_ENTRIES) {
-                                val entry = zip.nextEntry ?: break
-                                entries++
-                                if (!entry.isDirectory && entry.name.endsWith(".apk", ignoreCase = true)) {
-                                    found = true
-                                    break
-                                }
-                            }
+                            generateSequence { zip.nextEntry }
+                                .take(MAX_PROBE_ENTRIES)
+                                .any { !it.isDirectory && it.name.endsWith(".apk", ignoreCase = true) }
                         }
                     }
                 }
-                found
             }
             .getOrDefault(false)
     }
@@ -391,9 +362,7 @@ object AppInstall {
     private suspend fun unpackInto(target: String, into: String, onOutput: (String) -> Unit): List<String> {
         onOutput("unpacking ${name(target)}...\n")
         val unpacked = FileOperations.extract(target, into, onProgress = {}, cancelled = { false })
-        if (unpacked is FileOperations.Outcome.Failed) {
-            throw IllegalStateException(unpacked.message)
-        }
+        if (unpacked is FileOperations.Outcome.Failed) error(unpacked.message)
 
         val found = ArrayList<String>()
         collectApks(into, found)

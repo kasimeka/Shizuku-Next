@@ -1,5 +1,6 @@
 package moe.shizuku.manager.manage
 
+import androidx.core.content.edit
 import moe.shizuku.manager.ShizukuSettings
 
 /**
@@ -25,7 +26,7 @@ object BlockedGates {
     fun isEnabled(key: String): Boolean = ShizukuSettings.getPreferences().getBoolean(ENABLED_PREFIX + key, true)
 
     fun setEnabled(key: String, enabled: Boolean) {
-        ShizukuSettings.getPreferences().edit().putBoolean(ENABLED_PREFIX + key, enabled).apply()
+        ShizukuSettings.getPreferences().edit { putBoolean(ENABLED_PREFIX + key, enabled) }
     }
 
     /** What was on the list when the gate was last turned off. */
@@ -37,6 +38,6 @@ object BlockedGates {
             .toSet()
 
     fun setKept(key: String, packages: Set<String>) {
-        ShizukuSettings.getPreferences().edit().putStringSet(KEPT_PREFIX + key, packages.toSet()).apply()
+        ShizukuSettings.getPreferences().edit { putStringSet(KEPT_PREFIX + key, packages.toSet()) }
     }
 }
