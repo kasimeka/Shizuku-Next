@@ -212,18 +212,6 @@ class AdbStartRun(
                 // Don't let the authorized connection expire while we connect.
                 applicationContext.writeGlobalLongSetting("adb_allowed_connection_time", 0L)
             } else if (withoutNetwork) {
-                // "Without Wi-Fi" has no wireless network to raise adbd with, and the classic port it
-                // runs over exists only while adbd does, so the USB toggle is what starts it - but
-                // only when it is off. Android 17 redacts that read and answers "on" for a phone
-                // that has it off, so there the write is what "off" has to mean.
-                if (!EnvironmentUtils.isAdbEnabled() || Build.VERSION.SDK_INT >= 37) {
-                    if (applicationContext.writeGlobalSetting(Settings.Global.ADB_ENABLED, 1)) {
-                        Diag.info(
-                            AppConstants.TAG,
-                            "Start without Wi-Fi: switched USB debugging on for adbd"
-                        )
-                    }
-                }
                 // Android 17 refuses to run adbd's wireless server without a wireless network, so on
                 // that platform the classic port is this method's only transport rather than the
                 // faster one: TCP mode is switched on with it, which is the setting that keeps that
@@ -252,6 +240,17 @@ class AdbStartRun(
                 // somebody pairs again over Wi-Fi. The USB method keeps the key the same way.
                 if (classicFallback) {
                     applicationContext.writeGlobalLongSetting("adb_allowed_connection_time", 0L)
+                }
+                // Where the classic port carries this start, it exists only while adbd does, and USB
+                // debugging is what keeps adbd up with no wireless network. Only there: anywhere else
+                // the start goes over wireless debugging, and switching USB debugging on restarts adbd
+                // and drops the connection the start is making. Android 17 redacts the read and
+                // answers "on" for a phone that has it off, so there the write is what "off" means.
+                val classicPortCarries = classicFallback || EnvironmentUtils.isAdbWifiOverhauled()
+                if (classicPortCarries && (!EnvironmentUtils.isAdbEnabled() || Build.VERSION.SDK_INT >= 37)) {
+                    if (applicationContext.writeGlobalSetting(Settings.Global.ADB_ENABLED, 1)) {
+                        Diag.info(AppConstants.TAG, "Start without Wi-Fi: switched USB debugging on for adbd")
+                    }
                 }
             } else if (wirelessAlreadyEnabled && !forcedWireless) {
                 // Wireless is already active. Writing adb_wifi_enabled=1 again is a

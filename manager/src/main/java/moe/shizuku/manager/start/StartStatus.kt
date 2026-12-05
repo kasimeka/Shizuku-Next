@@ -68,6 +68,7 @@ fun startMethodLabelRes(@ShizukuSettings.StartMethod method: Int): Int = when (m
 @StringRes
 fun runningStartMethodLabelRes(): Int? = when (ShizukuSettings.getRunningStartMethod()) {
     ShizukuSettings.StartMethod.WIRELESS -> R.string.start_method_wireless
+    ShizukuSettings.StartMethod.WIRELESS_NO_NETWORK -> R.string.start_method_wireless_no_network
     ShizukuSettings.StartMethod.USB -> R.string.start_method_usb
     ShizukuSettings.StartMethod.SYSTEM -> R.string.start_method_system
     ShizukuSettings.StartMethod.ROOT -> R.string.start_method_root

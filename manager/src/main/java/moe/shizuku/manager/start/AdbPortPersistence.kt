@@ -185,6 +185,14 @@ object AdbPortPersistence {
         classicPortFallback(ClientWifi.hotspotDisplacesClient(context), selinuxNotEnforced())
 
     /**
+     * Whether the configured start needs the classic port, so USB debugging, behind it: the offline method where
+     * Android 17 will not run adbd's wireless server without a network, or where [needsClassicPortFallback].
+     */
+    fun classicPortRequired(context: Context): Boolean =
+        ShizukuSettings.startsWithoutNetwork() &&
+            (EnvironmentUtils.isAdbWifiOverhauled() || needsClassicPortFallback(context))
+
+    /**
      * After a start that got through: brings the persistent port in line with what the no-network
      * fallback needs (see the class comment), and takes it back once the start no longer needs it.
      * Only ever touches a port the fallback wrote itself; one the user switched on or off stays as
