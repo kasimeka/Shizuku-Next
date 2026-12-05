@@ -31,10 +31,8 @@ class StubApkTest {
     private val attrValue = 0x01010024
 
     private fun stubDex(): File =
-        sequenceOf("src/main/assets", "manager/src/main/assets")
-            .map { File(it, STUB_DEX_ASSET) }
-            .firstOrNull { it.isFile }
-            ?: throw AssertionError("$STUB_DEX_ASSET is missing; :stub has to be assembled first")
+        System.getProperty("kirizuku.stubDex")?.let(::File)?.takeIf { it.isFile }
+            ?: throw AssertionError("$STUB_DEX_ASSET is missing; run the test through Gradle, which builds it")
 
     private fun build(): ApkModule =
         stubApkModule(
