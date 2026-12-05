@@ -54,6 +54,7 @@ import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.MoreHoriz
 import androidx.compose.material.icons.rounded.Wifi
+import androidx.compose.material.icons.outlined.WifiTethering
 import moe.shizuku.manager.ui.component.AppAlertDialog
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -116,6 +117,7 @@ import moe.shizuku.manager.start.StartStatusReporter
 import moe.shizuku.manager.start.stillInTheWay
 import moe.shizuku.manager.utils.Diag
 import moe.shizuku.manager.service.HidingWatchService
+import moe.shizuku.manager.start.canWriteSecureSettings
 import moe.shizuku.manager.start.isDeveloperOptionsEnabled
 import moe.shizuku.manager.start.isPermissionPermanentlyDenied
 import moe.shizuku.manager.start.StartConfigPolicy
@@ -191,10 +193,15 @@ fun HomeScreen(bottomPadding: Dp) {
     var hidingActive by remember { mutableStateOf(false) }
     // Saved, so the section somebody opened is still open after a rotation.
     var otherMethodsOpen by rememberSaveable { mutableStateOf(false) }
+    // Whether the last start from this screen was the Without Wi-Fi card, whose start says it can take minutes.
+    var startedWithoutNetwork by remember { mutableStateOf(false) }
     var selinuxRes by remember { mutableStateOf<Int?>(null) }
     var seccompRes by remember { mutableStateOf<Int?>(null) }
     var diagnostics by remember { mutableStateOf("") }
     val startStatus by StartStatusReporter.status.collectAsState()
+    LaunchedEffect(startStatus) {
+        if (startStatus !is StartStatus.Starting) startedWithoutNetwork = false
+    }
 
     // A wireless start with no pairing behind it fails at the handshake, and that failure is the
     // only reliable way to learn the device is not paired: a pairing is a connection, not a flag.
@@ -867,16 +874,7 @@ fun HomeScreen(bottomPadding: Dp) {
                             ExpressiveCard(
                                 icon = Icons.Rounded.Wifi,
                                 title = stringResource(R.string.home_wireless_adb_title),
-                                // A start without a network can spend two minutes asking before it
-                                // either starts or gives up, and a card that only spins for that long
-                                // reads as stuck.
-                                body = if (startStatus is StartStatus.Starting &&
-                                    ShizukuSettings.startsWithoutNetwork()
-                                ) {
-                                    stringResource(R.string.home_wireless_adb_starting_without_wifi)
-                                } else {
-                                    stringResource(R.string.home_wireless_adb_summary)
-                                },
+                                body = stringResource(R.string.home_wireless_adb_summary),
                                 enabled = !running,
                                 onClick = {
                                     startWithRequiredPermissions(ShizukuSettings.StartMethod.WIRELESS) {
@@ -885,6 +883,36 @@ fun HomeScreen(bottomPadding: Dp) {
                                             userInitiated = true,
                                             startMethod = ShizukuSettings.StartMethod.WIRELESS,
                                             reason = "home-wireless"
+                                        )
+                                    }
+                                }
+                            )
+                            // Writing adb_wifi_enabled is how this start works, so it needs
+                            // WRITE_SECURE_SETTINGS, which a running Shizuku grants itself.
+                            val canWriteSettings = context.canWriteSecureSettings()
+                            ExpressiveCard(
+                                icon = Icons.Outlined.WifiTethering,
+                                title = stringResource(R.string.home_wireless_no_network_title),
+                                // It can spend two minutes asking before it either starts or gives
+                                // up, and a card that only spins for that long reads as stuck.
+                                body = stringResource(
+                                    when {
+                                        !canWriteSettings -> R.string.settings_needs_write_secure_settings
+                                        startStatus is StartStatus.Starting &&
+                                            (startedWithoutNetwork || ShizukuSettings.startsWithoutNetwork()) ->
+                                            R.string.home_wireless_adb_starting_without_wifi
+                                        else -> R.string.home_wireless_no_network_summary
+                                    }
+                                ),
+                                enabled = !running && canWriteSettings,
+                                onClick = {
+                                    startedWithoutNetwork = true
+                                    startWithRequiredPermissions(ShizukuSettings.StartMethod.WIRELESS_NO_NETWORK) {
+                                        ShizukuReceiverStarter.start(
+                                            context,
+                                            userInitiated = true,
+                                            startMethod = ShizukuSettings.StartMethod.WIRELESS_NO_NETWORK,
+                                            reason = "home-wireless-no-network"
                                         )
                                     }
                                 }
