@@ -24,9 +24,12 @@ it starts over adb only, never as root, and it is english only.
 
 ## why use it
 
-**it starts without wi-fi or usb debugging.** the loopback start method brings shizuku up on the phone alone and keeps
-it up when wi-fi goes away, with usb debugging switched off the whole time. apps that refuse to run while usb debugging
-is on, such as many banking apps, don't notice it. [how loopback works](#loopback) is below.
+**it starts without wi-fi or usb debugging, and stays out of sight.** the loopback start method brings shizuku up on
+the phone alone and keeps it up when wi-fi goes away, with usb debugging switched off the whole time. that makes it
+the stealthiest way to run shizuku: wireless debugging and usb starts leave a debugging switch on that apps can see,
+and the "start without wi-fi" option of other managers turns usb debugging on for every start. apps that refuse to
+run while debugging is on don't notice loopback; it is tested with cib pay, which does. [how loopback works](#loopback)
+is below.
 
 **it tells you before you break it.** the debugging switches on the home screen follow the system settings live. turning
 one off warns you first when that would stop shizuku or close the adb tcp port, and settings that would stop the
@@ -43,6 +46,13 @@ such as material files' `Android/data` access work, and `newProcess` is public a
 **kish replaces rish.** kish is a shell with shizuku's privileges for any terminal app. it returns real exit codes,
 `kish CMD` runs one command the way sudo does, and plain `kish` opens an interactive shell. its loader, `kish.dex`, is
 a few kilobytes and finds kirizuku by itself.
+
+**it is built to be robust.** the parts that decide how shizuku starts and stays up are written as explicit state
+machines with unit tests, not as flags spread across the app. one model of the phone's adb situation (the two
+debugging switches, the tcp port and the running server) answers every "what happens if" question the app asks, from
+the home screen's warnings to hiding's checks. each start method's connection setup, loopback's search for adb
+included, is a set of named states with the moves between them spelled out, so a start in an odd situation lands in a
+known state instead of a guess. strict linting with warnings as errors gates every build.
 
 **it is small.** it ships no unused libraries: the icons it uses are plain vector drawables, and certificates and http
 use what android already provides.
