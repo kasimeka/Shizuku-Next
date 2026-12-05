@@ -35,43 +35,14 @@ class StartConfigPolicyTest {
     }
 
     @Test
-    fun `loopback forbids waitForWifi, and usb after start only where the classic port carries it`() {
-        val noTcp = StartConfigPolicy.evaluate(
-            Config(method = TransportMethod.WIRELESS_NO_NETWORK, tcpMode = false)
-        )
-        assertEquals(Rule.IMPOSSIBLE, noTcp.waitForWifi)
-        assertEquals(Rule.ALLOWED, noTcp.autoDisableUsbAfterStart)
-        assertEquals(Rule.IMPOSSIBLE, noTcp.autoDisableWirelessAfterStart)
-
-        val classic = StartConfigPolicy.evaluate(
-            Config(method = TransportMethod.WIRELESS_NO_NETWORK, tcpMode = false, classicPortRequired = true)
-        )
-        assertEquals(Rule.IMPOSSIBLE, classic.autoDisableUsbAfterStart)
-
-        val withTcp = StartConfigPolicy.evaluate(
-            Config(method = TransportMethod.WIRELESS_NO_NETWORK, tcpMode = true)
-        )
-        assertEquals(Rule.IMPOSSIBLE, withTcp.waitForWifi)
-        assertEquals(Rule.IMPOSSIBLE, withTcp.autoDisableUsbAfterStart)
-        assertEquals(Rule.ALLOWED, withTcp.autoDisableWirelessAfterStart)
-    }
-
-    @Test
-    fun `wireless without network requires tcp when platform needs classic fallback`() {
-        val norm = StartConfigPolicy.normalize(
-            Config(
-                method = TransportMethod.WIRELESS_NO_NETWORK,
-                tcpMode = false,
-                classicPortRequired = true,
-                waitForWifi = true,
-                autoDisableUsbAfterStart = true,
-                autoDisableWirelessAfterStart = true
-            )
-        )
-        assertTrue(norm.tcpMode)
-        assertFalse(norm.waitForWifi)
-        assertFalse(norm.autoDisableUsbAfterStart)
-        assertTrue(norm.autoDisableWirelessAfterStart)
+    fun `loopback forbids waitForWifi and wireless after start, and allows usb after start`() {
+        listOf(false, true).forEach { tcp ->
+            val c = StartConfigPolicy.evaluate(Config(method = TransportMethod.WIRELESS_NO_NETWORK, tcpMode = tcp))
+            assertEquals(Rule.IMPOSSIBLE, c.waitForWifi)
+            assertEquals(Rule.ALLOWED, c.autoDisableUsbAfterStart)
+            assertEquals(Rule.IMPOSSIBLE, c.autoDisableWirelessAfterStart)
+            assertEquals(Rule.ALLOWED, c.tcpMode)
+        }
     }
 
     @Test

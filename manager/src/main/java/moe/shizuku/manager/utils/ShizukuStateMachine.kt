@@ -22,7 +22,6 @@ import moe.shizuku.manager.utils.Diag
 import moe.shizuku.manager.manage.HidingGrants
 import moe.shizuku.manager.manage.LabsReapply
 import moe.shizuku.manager.receiver.ShizukuReceiverStarter
-import moe.shizuku.manager.start.AdbPortPersistence
 import moe.shizuku.manager.start.StartConfigPolicy
 import moe.shizuku.manager.start.applyAdbWithoutDeveloperOptions
 import moe.shizuku.manager.start.grantLocalHotspotPermissionIfNeeded
@@ -237,7 +236,6 @@ object ShizukuStateMachine {
                 method = StartConfigPolicy.TransportMethod.fromInt(ShizukuSettings.getStartMethod()),
                 tcpMode = ShizukuSettings.getTcpMode(),
                 adbFallback = ShizukuSettings.getAdbFallback(),
-                classicPortRequired = AdbPortPersistence.classicPortRequired(appContext),
                 autoDisableUsb = ShizukuSettings.getAutoDisableUsbDebugging(),
                 autoDisableUsbAfterStart = ShizukuSettings.getAutoDisableUsbDebuggingAfterStart(),
                 autoDisableWireless = ShizukuSettings.getAutoDisableWirelessDebugging(),

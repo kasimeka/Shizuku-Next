@@ -1,5 +1,6 @@
 package moe.shizuku.manager.receiver
 
+import moe.shizuku.manager.start.StartConfigPolicy
 import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -311,8 +312,15 @@ object ShizukuReceiverStarter {
         }
 
         // User-initiated starts never wait for Wi-Fi; unattended background restarts
-        // honour the "wait for Wi-Fi" setting.
-        val immediate = userInitiated || !ShizukuSettings.getWaitForWifi()
+        // honour the "wait for Wi-Fi" setting, where the start method uses Wi-Fi at all.
+        val waitsForWifi = ShizukuSettings.getWaitForWifi() &&
+            StartConfigPolicy.evaluate(
+                StartConfigPolicy.Config(
+                    method = StartConfigPolicy.TransportMethod.fromInt(startMethod),
+                    tcpMode = ShizukuSettings.getTcpMode()
+                )
+            ).waitForWifi == StartConfigPolicy.Rule.ALLOWED
+        val immediate = userInitiated || !waitsForWifi
 
         if (lockedStart) {
             // The service does not wait for a network the way the queued work does: it makes one

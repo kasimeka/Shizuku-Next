@@ -45,7 +45,6 @@ object StartConfigPolicy {
         val method: TransportMethod,
         val tcpMode: Boolean,
         val adbFallback: Boolean = false,
-        val classicPortRequired: Boolean = false,
         val waitForWifi: Boolean = false,
         val autoDisableUsb: Boolean = false,
         val autoDisableUsbAfterStart: Boolean = false,
@@ -115,9 +114,7 @@ object StartConfigPolicy {
 
     fun evaluate(config: Config): Constraints {
         val tcpRule = when (config.method) {
-            TransportMethod.WIRELESS -> Rule.ALLOWED
-            TransportMethod.WIRELESS_NO_NETWORK ->
-                if (config.classicPortRequired) Rule.REQUIRED else Rule.ALLOWED
+            TransportMethod.WIRELESS, TransportMethod.WIRELESS_NO_NETWORK -> Rule.ALLOWED
             TransportMethod.USB, TransportMethod.ROOT, TransportMethod.SYSTEM -> Rule.NOT_APPLICABLE
         }
 
@@ -136,9 +133,8 @@ object StartConfigPolicy {
         val usbAfterStartRule = when (config.method) {
             TransportMethod.WIRELESS ->
                 if (effectiveTcp) Rule.IMPOSSIBLE else Rule.ALLOWED
-            // Loopback goes without USB debugging, unless the classic port carries it (Android 17, fallback devices).
-            TransportMethod.WIRELESS_NO_NETWORK ->
-                if (effectiveTcp || config.classicPortRequired) Rule.IMPOSSIBLE else Rule.ALLOWED
+            // Loopback keeps adbd up by itself, without USB debugging, TCP mode or not.
+            TransportMethod.WIRELESS_NO_NETWORK -> Rule.ALLOWED
             TransportMethod.USB -> Rule.IMPOSSIBLE
             TransportMethod.ROOT ->
                 if (config.adbFallback) Rule.IMPOSSIBLE else Rule.ALLOWED
@@ -146,8 +142,9 @@ object StartConfigPolicy {
         }
 
         val wirelessAfterStartRule = when (config.method) {
-            TransportMethod.WIRELESS, TransportMethod.WIRELESS_NO_NETWORK ->
-                if (effectiveTcp) Rule.ALLOWED else Rule.IMPOSSIBLE
+            TransportMethod.WIRELESS -> if (effectiveTcp) Rule.ALLOWED else Rule.IMPOSSIBLE
+            // Loopback runs on the wireless debugging setting holding adbd up; turning it off stops the server.
+            TransportMethod.WIRELESS_NO_NETWORK -> Rule.IMPOSSIBLE
             TransportMethod.USB, TransportMethod.ROOT, TransportMethod.SYSTEM -> Rule.ALLOWED
         }
 
@@ -200,7 +197,7 @@ object StartConfigPolicy {
                 keepWireless = false
             )
             TransportMethod.WIRELESS_NO_NETWORK -> RequiredTransports(
-                keepUsb = norm.tcpMode,
+                keepUsb = false,
                 keepWireless = true
             )
             TransportMethod.ROOT,

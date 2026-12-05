@@ -1,5 +1,9 @@
 package moe.shizuku.manager.ui.screen
 
+import androidx.compose.runtime.DisposableEffect
+import androidx.lifecycle.repeatOnLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import moe.shizuku.manager.manage.LabSwitch
 import moe.shizuku.manager.start.liveServerKind
 import android.content.Context
 import android.content.Intent
@@ -254,56 +258,6 @@ fun SettingsScreen(
         }
     }
     var tcpMode by remember { mutableStateOf(ShizukuSettings.getTcpMode()) }
-    // Whether this device's start without Wi-Fi rests on the classic port (a radio that drops Wi-Fi
-    // for a hotspot, or SELinux not enforced); off the main thread, it reads selinuxfs.
-    val classicPortFallback by produceState(initialValue = false) {
-        value = withContext(Dispatchers.IO) {
-            runCatching { AdbPortPersistence.needsClassicPortFallback(context) }.getOrDefault(false)
-        }
-    }
-    // Choosing the Without Wi-Fi method switches TCP mode on where it needs the classic port, but the
-    // switch stays the user's after that. The warning in the row says what turning it off costs.
-    val withoutNetworkNeedsTcp =
-        withoutNetwork && (EnvironmentUtils.isAdbWifiOverhauled() || classicPortFallback)
-    val startConstraints = remember(startMethod, tcpMode, adbFallback, withoutNetworkNeedsTcp) {
-        StartConfigPolicy.evaluate(
-            StartConfigPolicy.Config(
-                method = StartConfigPolicy.TransportMethod.fromInt(startMethod),
-                tcpMode = tcpMode,
-                adbFallback = adbFallback,
-                classicPortRequired = withoutNetworkNeedsTcp
-            )
-        )
-    }
-    LaunchedEffect(startConstraints) {
-        val prefs = ShizukuSettings.getPreferences().edit()
-        var dirty = false
-        if (startConstraints.waitForWifi == StartConfigPolicy.Rule.IMPOSSIBLE && waitForWifi) {
-            ShizukuSettings.setWaitForWifi(false)
-            waitForWifi = false
-        }
-        if (startConstraints.autoDisableUsbAfterStart == StartConfigPolicy.Rule.IMPOSSIBLE &&
-            autoDisableUsbAfterStart
-        ) {
-            prefs.putBoolean(
-                ShizukuSettings.Keys.KEY_AUTO_DISABLE_USB_DEBUGGING_AFTER_START,
-                false
-            )
-            autoDisableUsbAfterStart = false
-            dirty = true
-        }
-        if (startConstraints.autoDisableWirelessAfterStart == StartConfigPolicy.Rule.IMPOSSIBLE &&
-            autoDisableWirelessAfterStart
-        ) {
-            prefs.putBoolean(
-                ShizukuSettings.Keys.KEY_AUTO_DISABLE_WIRELESS_DEBUGGING_AFTER_START,
-                false
-            )
-            autoDisableWirelessAfterStart = false
-            dirty = true
-        }
-        if (dirty) prefs.apply()
-    }
     // The persistent ADB port follows the start method and TCP mode as they change: written where
     // the start without Wi-Fi needs it (switching to that method while the server runs must not wait
     // for the next start with a network), taken back when the fallback wrote it and the start no
@@ -511,6 +465,32 @@ fun SettingsScreen(
     // permissions has no other route, and the rows below used to stay disabled there forever.
     var writeSecureSettings by remember { mutableStateOf(context.canWriteSecureSettings()) }
 
+    // What runs now and the two debugging switches, for the rows that would cut the running server. Read again on
+    // resume, whenever a switch changes, and whenever the server starts or stops.
+    var liveServer by remember { mutableStateOf(liveServerKind()) }
+    var liveUsb by remember { mutableStateOf(EnvironmentUtils.isUsbDebuggingEnabled()) }
+    var liveWireless by remember { mutableStateOf(EnvironmentUtils.isWirelessDebuggingEnabled()) }
+    fun readLive() {
+        liveServer = liveServerKind()
+        liveUsb = EnvironmentUtils.isUsbDebuggingEnabled()
+        liveWireless = EnvironmentUtils.isWirelessDebuggingEnabled()
+    }
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(lifecycleOwner) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            LabSwitch.platformSettingChanges(context).collect { readLive() }
+        }
+    }
+    DisposableEffect(Unit) {
+        val listener: (ShizukuStateMachine.State) -> Unit = { readLive() }
+        ShizukuStateMachine.addListener(listener)
+        onDispose { ShizukuStateMachine.removeListener(listener) }
+    }
+    /** Whether turning [toggle] off after a start would stop the server running now. */
+    fun cutsRunningServer(toggle: StartConfigPolicy.DebugToggle): Boolean =
+        StartConfigPolicy.turningOffImpact(toggle, liveServer, liveUsb, liveWireless, classicPortOpen = false) is
+            StartConfigPolicy.ToggleImpact.Cuts
+
     // The language can be changed without this screen: from Android 13 the system's own per-app
     // language screen sets it too, and the framework rebuilds the activities rather than the
     // process, so the row would go on naming the language that used to be chosen.
@@ -518,6 +498,7 @@ fun SettingsScreen(
         AppLocale.reconcile(context)
         language = ShizukuSettings.getLanguageTag()
         writeSecureSettings = context.canWriteSecureSettings()
+        readLive()
     }
 
     // Root can be gone since the method was chosen (an OTA, root switched off in the
@@ -681,12 +662,17 @@ fun SettingsScreen(
                                 leadingContent = { SettingsIcon(Icons.Outlined.Restore) },
                                 headlineContent = { Text(stringResource(R.string.settings_after_start)) },
                                 supportingContent = {
-                                    Text(stringResource(R.string.settings_auto_disable_usb_after_start_summary))
+                                    Text(
+                                        stringResource(
+                                            if (cutsRunningServer(StartConfigPolicy.DebugToggle.USB_DEBUGGING)) R.string.settings_after_start_cuts_usb
+                                            else R.string.settings_auto_disable_usb_after_start_summary
+                                        )
+                                    )
                                 },
-                                switchState = autoDisableUsbAfterStart &&
-                                    startConstraints.autoDisableUsbAfterStart == StartConfigPolicy.Rule.ALLOWED,
-                                switchEnabled =
-                                    startConstraints.autoDisableUsbAfterStart == StartConfigPolicy.Rule.ALLOWED,
+                                switchState = autoDisableUsbAfterStart,
+                                // On stays operable, so a setting that would cut the server now can still be turned off.
+                                switchEnabled = autoDisableUsbAfterStart ||
+                                    !cutsRunningServer(StartConfigPolicy.DebugToggle.USB_DEBUGGING),
                                 onSwitchChange =
                                     {
                                         ShizukuSettings.getPreferences().edit()
@@ -712,16 +698,11 @@ fun SettingsScreen(
                                                 !writeSecureSettings ->
                                                     R.string.settings_needs_write_secure_settings
 
-                                                withoutNetwork ->
-                                                    R.string.settings_forced_off_override
-
                                                 else -> R.string.settings_auto_disable_wireless_debugging_summary
                                             }
                                         )
                                     )
                                 },
-                                // Choosing the Without Wi-Fi method turns this off, but it stays the
-                                // user's setting: overriding it may stop that start working.
                                 switchState = autoDisableWireless,
                                 switchEnabled = autoDisableWireless || writeSecureSettings,
                                 onSwitchChange =
@@ -739,12 +720,20 @@ fun SettingsScreen(
                                     leadingContent = { SettingsIcon(Icons.Outlined.Restore) },
                                     headlineContent = { Text(stringResource(R.string.settings_after_start)) },
                                     supportingContent = {
-                                        Text(stringResource(R.string.settings_auto_disable_wireless_after_start_summary))
+                                        Text(
+                                            stringResource(
+                                                if (cutsRunningServer(StartConfigPolicy.DebugToggle.WIRELESS_DEBUGGING)) {
+                                                    R.string.settings_after_start_cuts_wireless
+                                                } else {
+                                                    R.string.settings_auto_disable_wireless_after_start_summary
+                                                }
+                                            )
+                                        )
                                     },
-                                    switchState = autoDisableWirelessAfterStart &&
-                                        startConstraints.autoDisableWirelessAfterStart == StartConfigPolicy.Rule.ALLOWED,
-                                    switchEnabled =
-                                        startConstraints.autoDisableWirelessAfterStart == StartConfigPolicy.Rule.ALLOWED,
+                                    switchState = autoDisableWirelessAfterStart,
+                                    // On stays operable, so a setting that would cut the server now can still be turned off.
+                                    switchEnabled = autoDisableWirelessAfterStart ||
+                                        !cutsRunningServer(StartConfigPolicy.DebugToggle.WIRELESS_DEBUGGING),
                                     onSwitchChange =
                                         {
                                             ShizukuSettings.getPreferences().edit()
@@ -869,17 +858,11 @@ fun SettingsScreen(
                             supportingContent = {
                                 Text(
                                     stringResource(
-                                        if (withoutNetwork) R.string.settings_forced_off_override
-                                        else R.string.settings_wait_for_wifi_summary
+                                        R.string.settings_wait_for_wifi_summary
                                     )
                                 )
                             },
-                            // Choosing the Without Wi-Fi method turns this off, but the user can put
-                            // it back: the two together may stop that start from working.
-                            switchState = waitForWifi &&
-                                startConstraints.waitForWifi == StartConfigPolicy.Rule.ALLOWED,
-                            switchEnabled =
-                                startConstraints.waitForWifi == StartConfigPolicy.Rule.ALLOWED,
+                            switchState = waitForWifi,
                             onSwitchChange =
                                 {
                                     ShizukuSettings.setWaitForWifi(it)
@@ -922,15 +905,11 @@ fun SettingsScreen(
                             supportingContent = {
                                 Text(
                                     stringResource(
-                                        if (withoutNetworkNeedsTcp) R.string.settings_forced_on_override
-                                        else R.string.settings_tcp_mode_summary
+                                        R.string.settings_tcp_mode_summary
                                     )
                                 )
                             },
-                            switchState = tcpMode ||
-                                startConstraints.tcpMode == StartConfigPolicy.Rule.REQUIRED,
-                            switchEnabled =
-                                startConstraints.tcpMode == StartConfigPolicy.Rule.ALLOWED,
+                            switchState = tcpMode,
                             onSwitchChange =
                                 { checked ->
                                     when {
@@ -1847,25 +1826,6 @@ fun SettingsScreen(
             onDismiss = { startMethodDialog = false },
             onSelect = {
                 val value = it.toIntOrNull() ?: ShizukuSettings.StartMethod.USB
-                if (value == ShizukuSettings.StartMethod.WIRELESS_NO_NETWORK && !withoutNetwork) {
-                    // Waiting for a network is what this start goes without, and turning wireless
-                    // debugging off when Shizuku stops would undo it on the way out. Both stay rows
-                    // in this list, so they can be put back.
-                    ShizukuSettings.setWaitForWifi(false)
-                    waitForWifi = false
-                    ShizukuSettings.getPreferences().edit()
-                        .putBoolean(ShizukuSettings.Keys.KEY_AUTO_DISABLE_WIRELESS_DEBUGGING, false)
-                        .apply()
-                    autoDisableWireless = false
-                    // Android 17 will not run adbd's wireless server without a wireless network, and
-                    // some devices' start without Wi-Fi rests on the classic port (a head unit whose
-                    // radio drops Wi-Fi for a hotspot, or SELinux not enforced): the classic port is
-                    // then this start's only transport.
-                    if (EnvironmentUtils.isAdbWifiOverhauled() || classicPortFallback) {
-                        ShizukuSettings.setTcpMode(true)
-                        tcpMode = true
-                    }
-                }
                 ShizukuSettings.setStartMethod(value)
                 startMethod = value
                 startMethodDialog = false

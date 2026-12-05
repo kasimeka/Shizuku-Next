@@ -796,8 +796,8 @@
     <string name="settings_watchdog">Watchdog</string>
     <string name="settings_watchdog_summary">Restart Shizuku automatically if it crashes</string>
     <string name="settings_auto_disable_wireless_debugging">Disable wireless debugging</string>
-    <string name="settings_auto_disable_wireless_debugging_summary">Turn off wireless debugging after a TCP start or when Shizuku stops.</string>
-    <string name="settings_auto_disable_wireless_after_start_summary">Also turn off wireless debugging after every start, not only a TCP start. Not applied with the Loopback start method.</string>
+    <string name="settings_auto_disable_wireless_debugging_summary">Turn off wireless debugging after a TCP start or when Shizuku stops. Doesn\'t work with Loopback.</string>
+    <string name="settings_auto_disable_wireless_after_start_summary">Also turn off wireless debugging after every start, not only a TCP start. Doesn\'t work with Loopback, or with Wireless debugging while TCP mode is off.</string>
     <string name="settings_start_method">Default start method</string>
     <string name="settings_adb_fallback">Allow ADB fallback</string>
     <string name="settings_adb_fallback_summary">When Root is unavailable, start over wireless or USB debugging instead. Off fails the start and leaves the ADB settings alone.</string>
@@ -825,9 +825,7 @@
     <string name="settings_adb_without_developer_options_confirm">Turn off</string>
     <string name="settings_adb_without_developer_options_failed">Shizuku could not change the settings. Grant WRITE_SECURE_SETTINGS on the permissions page first.</string>
     <string name="settings_wait_for_wifi">Wait for Wi-Fi</string>
-    <string name="settings_wait_for_wifi_summary">Automatic Shizuku restarts wait for an unmetered Wi-Fi connection.</string>
-    <string name="settings_forced_off_override">The Loopback start method turns this off. You can turn it back on, but that start may stop working.</string>
-    <string name="settings_forced_on_override">The Loopback start method needs this on here. You can turn it off, but that start will stop working.</string>
+    <string name="settings_wait_for_wifi_summary">Automatic Shizuku restarts wait for an unmetered Wi-Fi connection. Doesn\'t work with Loopback, USB debugging, Root or System.</string>
     <!-- One wording for every switch that is nothing but a settings write, so they all say the
          same thing about the permission the write needs. -->
     <string name="settings_needs_write_secure_settings">Needs the WRITE_SECURE_SETTINGS permission. Start Shizuku once to grant it, then come back.</string>
@@ -846,7 +844,7 @@
     <string name="home_system_summary">Run Shizuku as the system user (UID 1000) instead of as adb: Samsung only, through the FOTA agent those builds ship</string>
     <string name="home_adb_command_summary">Start Shizuku from a computer over ADB. Tap to copy the command</string>
     <string name="settings_tcp_mode">TCP mode</string>
-    <string name="settings_tcp_mode_summary">"Allows Shizuku to restart without Wi-Fi, once it has started since the last reboot. If the Loopback start method works for you, you likely don't need this."</string>
+    <string name="settings_tcp_mode_summary">"Allows Shizuku to restart without Wi-Fi, once it has started since the last reboot. If the Loopback start method works for you, you likely don't need this. Doesn't work with the USB debugging, Root or System start methods."</string>
     <string name="settings_tcp_mode_dialog_close_port">"The TCP port will be closed immediately. You will need Wi-Fi to turn on TCP mode again. Continue?"</string>
     <string name="settings_tcp_mode_close_wireless">Not closed: wireless debugging is on. Closing the port would stop it. The port will close when the phone restarts.</string>
     <string name="settings_tcp_mode_close_usb_off">Not closed: USB debugging is off. Turn it on and try again.</string>
@@ -858,7 +856,10 @@
     <string name="settings_auto_disable_usb_debugging">Disable USB debugging</string>
     <string name="settings_auto_disable_usb_debugging_summary">Disable USB debugging when stopping Shizuku</string>
     <string name="settings_after_start">After Shizuku starts</string>
-    <string name="settings_auto_disable_usb_after_start_summary">Turn off USB debugging after Shizuku starts. Not applied while the classic ADB port needs it.</string>
+    <!-- Shown instead of the after-start summaries while that setting would stop the server running now. -->
+    <string name="settings_after_start_cuts_usb">Not available right now: Shizuku is running through ADB with wireless debugging off, so USB debugging is what keeps it running.</string>
+    <string name="settings_after_start_cuts_wireless">Not available right now: Shizuku is running through ADB with USB debugging off, so wireless debugging is what keeps it running.</string>
+    <string name="settings_auto_disable_usb_after_start_summary">Turn off USB debugging after Shizuku starts. Doesn\'t work with the USB debugging start method, with Wireless debugging while TCP mode is on, or with Root while ADB fallback is on.</string>
     <string name="settings_language">Language</string>
     <string name="settings_language_system">System default</string>
     <string name="settings_black_night_theme">Amoled Black</string>

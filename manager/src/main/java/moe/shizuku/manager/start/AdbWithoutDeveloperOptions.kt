@@ -29,8 +29,7 @@ fun applyAdbWithoutDeveloperOptions(context: Context): Boolean {
         StartConfigPolicy.Config(
             method = StartConfigPolicy.TransportMethod.fromInt(ShizukuSettings.getStartMethod()),
             tcpMode = ShizukuSettings.getTcpMode(),
-            adbFallback = ShizukuSettings.getAdbFallback(),
-            classicPortRequired = AdbPortPersistence.classicPortRequired(context)
+            adbFallback = ShizukuSettings.getAdbFallback()
         )
     )
 

@@ -251,19 +251,6 @@ class AdbStartRun(
                 if (classicFallback) {
                     applicationContext.writeGlobalLongSetting("adb_allowed_connection_time", 0L)
                 }
-                // Where the classic port carries this start (Android 17, or the fallback devices above), it
-                // exists only while adbd does, and USB debugging is what keeps adbd up there. Nowhere else:
-                // the method exists to start with USB debugging off. Raised before any connection is made,
-                // since the write restarts adbd. Android 17 redacts the read and answers "on" for a phone that
-                // has it off, so there the write is what "off" has to mean.
-                if ((classicFallback || EnvironmentUtils.isAdbWifiOverhauled()) &&
-                    (!EnvironmentUtils.isAdbEnabled() || Build.VERSION.SDK_INT >= 37)
-                ) {
-                    if (applicationContext.writeGlobalSetting(Settings.Global.ADB_ENABLED, 1)) {
-                        Diag.info(AppConstants.TAG, "Start without Wi-Fi: switched USB debugging on for adbd")
-                        awaitAdbdRestart()
-                    }
-                }
             } else if (wirelessAlreadyEnabled && !forcedWireless) {
                 // Skipped with the experiment on and no Wi-Fi, where the framework is reverting the setting every
                 // tenth of a second anyway: there is no need to force a change, and writing 0 would only help it
@@ -983,22 +970,6 @@ class AdbStartRun(
         answer
     }
 
-    /**
-     * Waits for adbd to come back after the USB debugging write restarted it: until the classic port answers where
-     * one is set this boot, or a fixed settle time where there is none to ask.
-     */
-    private suspend fun awaitAdbdRestart() {
-        val port = EnvironmentUtils.getAdbTcpPort()
-        if (port <= 0) {
-            delay(ADBD_RESTART_SETTLE_MS)
-            return
-        }
-        val listening = withTimeoutOrNull(ADBD_RESTART_WAIT_MS) {
-            while (!AdbStarter.isPortListening(port)) delay(ADBD_RESTART_POLL_MS)
-        } != null
-        Diag.info(AppConstants.TAG, "Start without Wi-Fi: port $port answers after the restart = $listening")
-    }
-
     companion object {
         /**
          * How long a start waits before checking that the server it brought up is still there.
@@ -1100,15 +1071,9 @@ class AdbStartRun(
          */
         private const val FORCED_DISCOVERY_TIMEOUT_MS = 130_000L
 
-        /** How long adbd gets to come back after a start switched USB debugging on, and how often it is asked. */
-        private const val ADBD_RESTART_WAIT_MS = 5_000L
-        private const val ADBD_RESTART_POLL_MS = 200L
-
         /** How often a start without a network asks whether adbd answers on the classic port. */
         private const val CLASSIC_PROBE_INTERVAL_MS = 500L
 
-        /** Where there is no classic port to ask, how long a restarting adbd is given instead. */
-        private const val ADBD_RESTART_SETTLE_MS = 1_500L
 
         /**
          * How long an attempt begun before the unlock searches for a port. The long window above
