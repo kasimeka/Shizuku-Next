@@ -803,17 +803,17 @@ fun HomeScreen(bottomPadding: Dp) {
                     val toggleName = stringResource(sw.label)
                     val reasonText = when (reason) {
                         StartConfigPolicy.CutReason.USB_TRANSPORT_ACTIVE ->
-                            "Turning off $toggleName now will stop Shizuku because it is running over USB debugging."
+                            stringResource(R.string.debug_switch_off_usb_transport)
                         StartConfigPolicy.CutReason.CLASSIC_PORT_CLOSES ->
-                            "Turning off $toggleName closes ADB's TCP port ${EnvironmentUtils.getAdbTcpPort()}, and every connection over it: Shizuku's, if it started over that port, and any computer's."
+                            stringResource(R.string.debug_switch_off_classic_port, EnvironmentUtils.getAdbTcpPort())
                         StartConfigPolicy.CutReason.WIRELESS_TRANSPORT_ACTIVE ->
-                            "Turning off $toggleName now will stop Shizuku because it is running over wireless debugging without TCP mode."
+                            stringResource(R.string.debug_switch_off_wireless_transport)
                         StartConfigPolicy.CutReason.ONLY_ACTIVE_ADB_TRANSPORT ->
-                            "Turning off $toggleName now will stop Shizuku because no other ADB debugging transport is enabled."
+                            stringResource(R.string.debug_switch_off_only_transport)
                     }
                     AlertDialog(
                         onDismissRequest = { pendingStopToggle = null },
-                        title = { Text("Turn off $toggleName?") },
+                        title = { Text(stringResource(R.string.debug_switch_off_title, toggleName)) },
                         text = { Text(reasonText) },
                         confirmButton = {
                             TextButton(onClick = {
@@ -823,7 +823,7 @@ fun HomeScreen(bottomPadding: Dp) {
                                 } else {
                                     toggleSwitch(sw, wirelessDebugging) { wirelessDebugging = it }
                                 }
-                            }) { Text("Turn off anyway") }
+                            }) { Text(stringResource(R.string.debug_switch_off_confirm)) }
                         },
                         dismissButton = {
                             TextButton(onClick = { pendingStopToggle = null }) {

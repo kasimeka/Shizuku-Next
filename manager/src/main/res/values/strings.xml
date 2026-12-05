@@ -1331,6 +1331,14 @@
     <string name="lab_switch_developer_options">Developer options</string>
     <string name="lab_switch_usb_debugging">USB debugging</string>
     <string name="lab_switch_wireless_debugging">Wireless debugging</string>
+    <!-- Asked before a home screen debugging switch is turned off when that would cut a connection. %1$s is the switch's name. -->
+    <string name="debug_switch_off_title">Turn off %1$s?</string>
+    <string name="debug_switch_off_confirm">Turn off</string>
+    <string name="debug_switch_off_usb_transport">Shizuku was started over USB debugging. Turning it off stops Shizuku.</string>
+    <!-- %1$d is the port number, usually 5555. -->
+    <string name="debug_switch_off_classic_port">ADB\'s TCP port %1$d stays open only while USB debugging is on. Turning it off closes the port and disconnects everything using it, including a computer connected over ADB, and Shizuku if it was started over that port.</string>
+    <string name="debug_switch_off_wireless_transport">Shizuku was started over wireless debugging, and TCP mode is off. Turning it off stops Shizuku.</string>
+    <string name="debug_switch_off_only_transport">Shizuku needs USB debugging or wireless debugging to keep running, and this is the only one on. Turning it off stops Shizuku.</string>
     <string name="lab_switch_hide_developer_options">Hide developer options</string>
     <string name="lab_switch_hide_usb_debugging">Hide USB debugging</string>
     <string name="lab_switch_hide_wireless_debugging">Hide wireless debugging</string>
