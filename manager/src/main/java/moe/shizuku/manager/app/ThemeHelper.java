@@ -54,15 +54,4 @@ public class ThemeHelper {
         }
     }
 
-    public static void applySnackbarTheme(Context context, Snackbar snackbar) {
-        snackbar.setBackgroundTint(resolveColor(context, com.google.android.material.R.attr.colorPrimaryContainer))
-            .setTextColor(resolveColor(context, com.google.android.material.R.attr.colorOnSurface))
-            .setActionTextColor(resolveColor(context, android.R.attr.colorPrimary));
-    }
-
-    private static int resolveColor(Context context, int color) {
-        TypedValue typedValue = new TypedValue();
-        context.getTheme().resolveAttribute(color, typedValue, true);
-        return typedValue.data;
-    }
 }

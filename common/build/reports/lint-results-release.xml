@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 9.2.1">
+
+    <issue
+        id="UnknownNullness"
+        severity="Warning"
+        message="Unknown nullability; explicitly declare as `@Nullable` or `@NonNull` to improve Kotlin interoperability; see https://developer.android.com/kotlin/interop#nullability_annotations"
+        category="Interoperability:Kotlin Interoperability"
+        priority="6"
+        summary="Unknown nullness"
+        explanation="To improve referencing this code from Kotlin, consider adding explicit nullness information here with either `@NonNull` or `@Nullable`."
+        url="https://developer.android.com/kotlin/interop#nullability_annotations"
+        urls="https://developer.android.com/kotlin/interop#nullability_annotations"
+        errorLine1="    public static String getSELinuxContext() {"
+        errorLine2="                  ~~~~~~">
+        <location
+            file="/Users/wrd/work/playground/kirizuku/common/src/main/java/moe/shizuku/common/util/OsUtils.java"
+            line="30"
+            column="19"/>
+    </issue>
+
+</issues>

@@ -205,14 +205,6 @@ object Activities {
     }
 
     /**
-     * Whether this app can do the swap at all.
-     *
-     * Only the grant is required, not Shizuku: asking for the assist in-process needs nothing else on any device where
-     * that route answers, and the shell is the fallback rather than the price of entry.
-     */
-    fun canElevate(): Boolean = holdsWriteSecureSettings()
-
-    /**
      * Starts an intent, with the same two routes an activity row gets.
      *
      * The builder can name a component that is not exported as easily as one that is - a class name is a class name -

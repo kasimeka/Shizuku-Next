@@ -110,16 +110,6 @@ object ClientWifi {
         ShizukuSettings.setHotspotDisplacesWifiBuild(Build.FINGERPRINT)
     }
 
-    /** Waits up to [timeoutMs] for the client to join a network; true as soon as it has. */
-    suspend fun awaitConnected(context: Context, timeoutMs: Long): Boolean {
-        val end = System.currentTimeMillis() + timeoutMs
-        while (true) {
-            if (isConnected(context)) return true
-            if (System.currentTimeMillis() >= end) return false
-            delay(POLL_MS)
-        }
-    }
-
     /**
      * Makes sure the Wi-Fi client is on again after a hotspot, in the background: the attempt that raised the hotspot
      * is over and has nothing left to wait on.

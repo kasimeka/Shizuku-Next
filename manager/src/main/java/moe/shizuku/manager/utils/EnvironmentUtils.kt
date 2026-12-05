@@ -61,14 +61,6 @@ object EnvironmentUtils {
         else Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
     }
 
-    /** Whether a start has to wait for a network before it can reach the TLS port. */
-    fun isWifiRequired(): Boolean =
-        StartTransport.wifiRequired(
-            getAdbTcpPort(),
-            ShizukuSettings.getTcpMode(),
-            ShizukuSettings.startsOverLoopback(),
-        )
-
     fun getAdbTcpPort(): Int {
         var port = SystemProperties.getInt("service.adb.tcp.port", -1)
         if (port == -1) port = SystemProperties.getInt("persist.adb.tcp.port", -1)
@@ -136,15 +128,6 @@ object EnvironmentUtils {
      */
     fun isWirelessDebuggingEnabled(): Boolean = wirelessDebuggingState() != DebugSwitchState.OFF
 
-    /**
-     * How a platform debugging switch reads when the raw setting is [rawOn].
-     *
-     * Android 17 redacts these settings to 0, so on that platform a 0 means the value cannot be read rather than off.
-     * They read as on, which is the answer the redaction leaves available. Everything else keeps the raw value.
-     */
-    internal fun platformDebugSwitchOn(key: String, rawOn: Boolean, sdkInt: Int): Boolean =
-        platformDebugSwitchState(key, rawOn, sdkInt) != DebugSwitchState.OFF
-
     /** The three answers a platform debug switch can give without inventing an off state. */
     internal fun platformDebugSwitchState(
         key: String,
@@ -181,17 +164,6 @@ object EnvironmentUtils {
                 .getOrNull(),
             Build.VERSION.SDK_INT,
         ) != DebugSwitchState.OFF
-
-    /**
-     * Whether this platform will not run wireless debugging without a wireless network.
-     *
-     * Android 17 (SDK 37) is that release: its AdbWifiNetworkMonitor answers "Not connected to any wireless network.
-     * Not enabling adbwifi." and stops adbd again within milliseconds, measured with this app's own local-only hotspot
-     * up. Older releases start the server and stop it only when their own constraint check fires, which is the race a
-     * no-network start rides - so the behaviour written for Android 17 is kept to Android 17, and older platforms keep
-     * what they had.
-     */
-    fun isAdbWifiOverhauled(): Boolean = Build.VERSION.SDK_INT >= 37
 
     fun isWifiConnected(): Boolean {
         val cm = appContext.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager

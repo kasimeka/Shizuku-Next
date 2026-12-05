@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<incidents format="6" by="lint 9.2.1" type="incidents">
+
+    <incident
+        id="UnknownNullness"
+        severity="warning"
+        message="Unknown nullability; explicitly declare as `@Nullable` or `@NonNull` to improve Kotlin interoperability; see https://developer.android.com/kotlin/interop#nullability_annotations">
+        <fix-alternatives>
+            <fix-replace
+                description="Annotate @NonNull"
+                oldString="_lint_insert_begin_"
+                replacement="@androidx.annotation.NonNull "
+                shortenNames="true"
+                reformat="value"
+                priority="0">
+                <range
+                    file="${:common*release*MAIN*sourceProvider*0*javaDir*0}/moe/shizuku/common/util/OsUtils.java"
+                    startOffset="595"
+                    endOffset="608"/>
+            </fix-replace>
+            <fix-replace
+                description="Annotate @Nullable"
+                oldString="_lint_insert_begin_"
+                replacement="@androidx.annotation.Nullable "
+                shortenNames="true"
+                reformat="value"
+                priority="0">
+                <range
+                    file="${:common*release*MAIN*sourceProvider*0*javaDir*0}/moe/shizuku/common/util/OsUtils.java"
+                    startOffset="595"
+                    endOffset="608"/>
+            </fix-replace>
+        </fix-alternatives>
+        <location
+            file="${:common*release*MAIN*sourceProvider*0*javaDir*0}/moe/shizuku/common/util/OsUtils.java"
+            line="30"
+            column="19"
+            startOffset="609"
+            endLine="30"
+            endColumn="25"
+            endOffset="615"/>
+    </incident>
+
+</incidents>

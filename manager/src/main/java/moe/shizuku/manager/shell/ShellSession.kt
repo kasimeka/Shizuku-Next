@@ -54,8 +54,6 @@ class ShellSession {
         runCatching { running?.destroy() }
     }
 
-    fun exported(): Map<String, String> = exports
-
     /** The script handed to `sh`. */
     private fun script(command: String): String = buildString {
         exports.forEach { (name, value) ->
@@ -160,8 +158,6 @@ class ShellSession {
         exports[match.groupValues[1]] = match.groupValues[2].trim().removeSurrounding("\"").removeSurrounding("'")
         return true
     }
-
-    fun clearExports() = exports.clear()
 
     private fun pump(
         reader: BufferedReader,

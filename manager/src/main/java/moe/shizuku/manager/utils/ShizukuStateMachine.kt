@@ -320,10 +320,6 @@ object ShizukuStateMachine {
         return get() == State.RUNNING
     }
 
-    fun isDead(): Boolean {
-        return (get() == State.STOPPED || get() == State.CRASHED)
-    }
-
     fun addListener(listener: (State) -> Unit) {
         listeners.add(listener)
         listener(state.get())

@@ -410,10 +410,6 @@ public class ShizukuSettings {
         return getPreferences().getBoolean(Keys.KEY_WATCHDOG, false);
     }
 
-    public static boolean isWatchdogRunning() {
-        return WatchdogService.isRunning();
-    }
-
     /**
      * True while the last stop was requested by the user (as opposed to a crash or
      * the system killing the server). Suppresses the watchdog's proactive

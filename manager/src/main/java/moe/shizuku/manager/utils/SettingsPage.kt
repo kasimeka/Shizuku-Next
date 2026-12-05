@@ -20,8 +20,6 @@ sealed class SettingsPage(
         fragmentArg: String? = null,
     ) : SettingsPage(action, fragmentArg) {
 
-        object HighlightUsbDebugging : Developer(fragmentArg = "enable_adb")
-
         object HighlightWirelessDebugging : Developer(fragmentArg = "toggle_adb_wireless")
 
         object WirelessDebugging : Developer() {

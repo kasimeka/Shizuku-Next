@@ -56,14 +56,6 @@ object ShizukuSystemApis {
             .getOrNull()
     }
 
-    fun getUserInfo(userId: Int): UserInfoCompat {
-        return getUsers(useCache = true).firstOrNull { it.id == userId }
-            ?: UserInfoCompat(
-                UserHandleCompat.myUserId(),
-                "Unknown",
-            )
-    }
-
     /**
      * One user's record, read as the shell.
      *
@@ -77,19 +69,6 @@ object ShizukuSystemApis {
         return runCatching {
             UserManagerApis.getUserInfo(userId)?.let { UserInfoCompat(it.id, it.name) }
         }
-    }
-
-    fun getInstalledPackages(flags: Long, userId: Int): List<PackageInfo> {
-        return if (!ShizukuStateMachine.isRunning()) {
-            ArrayList()
-        } else
-            try {
-                InstalledPackagesCompat.getInstalledPackages(flags, userId)
-            } catch (tr: RemoteException) {
-                throw RuntimeException(tr.message, tr)
-            } catch (tr: ReflectiveOperationException) {
-                throw RuntimeException(tr.message, tr)
-            }
     }
 
     /**
@@ -144,17 +123,6 @@ object ShizukuSystemApis {
         return runCatching {
             PackageManagerApis.getPackageInfo(packageName, flags, userId)
         }
-    }
-
-    fun checkPermission(permName: String, pkgName: String, userId: Int): Int {
-        return if (!ShizukuStateMachine.isRunning()) {
-            PackageManager.PERMISSION_DENIED
-        } else
-            try {
-                PermissionManagerApis.checkPermission(permName, pkgName, userId)
-            } catch (tr: RemoteException) {
-                throw RuntimeException(tr.message, tr)
-            }
     }
 
     fun grantRuntimePermission(packageName: String, permissionName: String, userId: Int) {

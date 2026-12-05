@@ -15,34 +15,6 @@ import org.junit.Test
 class EnvironmentUtilsTest {
 
     @Test
-    fun `android 17 redacted debug switches read as on`() {
-        assertFalse(EnvironmentUtils.platformDebugSwitchOn(Settings.Global.ADB_ENABLED, false, 36))
-        assertTrue(EnvironmentUtils.platformDebugSwitchOn(Settings.Global.ADB_ENABLED, false, 37))
-        assertTrue(
-            EnvironmentUtils.platformDebugSwitchOn(
-                "development_settings_enabled",
-                false,
-                37,
-            )
-        )
-        assertTrue(EnvironmentUtils.platformDebugSwitchOn("adb_wifi_enabled", false, 37))
-    }
-
-    @Test
-    fun `a readable debug switch keeps its raw value`() {
-        assertTrue(EnvironmentUtils.platformDebugSwitchOn(Settings.Global.ADB_ENABLED, true, 36))
-        assertFalse(
-            EnvironmentUtils.platformDebugSwitchOn(
-                "development_settings_enabled",
-                false,
-                36,
-            )
-        )
-        assertFalse(EnvironmentUtils.platformDebugSwitchOn("adb_wifi_enabled", false, 36))
-        assertTrue(EnvironmentUtils.platformDebugSwitchOn("adb_wifi_enabled", true, 37))
-    }
-
-    @Test
     fun `android 17 redacted switches are unknown rather than off`() {
         assertEquals(
             DebugSwitchState.UNKNOWN,

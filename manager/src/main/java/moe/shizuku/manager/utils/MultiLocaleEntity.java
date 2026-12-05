@@ -21,10 +21,6 @@ public class MultiLocaleEntity extends LinkedHashMap<String, String> {
 
     private static LocaleProvider sLocaleProvider = DEFAULT_LOCAL_PROVIDER;
 
-    public static void setLocaleProvider(@NonNull LocaleProvider localeProvider) {
-        sLocaleProvider = localeProvider;
-    }
-
     public String get() {
         return get(sLocaleProvider.get());
     }

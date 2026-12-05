@@ -68,6 +68,4 @@ object ShellOutput {
         return texts.withIndex().filter { it.value.lowercase().contains(needle) }.map { it.index }
     }
 
-    /** How many times [query] occurs across all of [texts]. */
-    fun matchCount(texts: List<String>, query: String): Int = texts.sumOf { matchRangesOf(it, query).size }
 }

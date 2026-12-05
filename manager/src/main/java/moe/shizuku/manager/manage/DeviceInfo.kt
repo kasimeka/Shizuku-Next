@@ -453,11 +453,6 @@ object DeviceInfo {
             }
             .getOrNull()
 
-    /** Formatters the screen reuses, so a timestamp reads the same everywhere. */
-    fun clock(at: Long): String = SimpleDateFormat("HH:mm", Locale.US).format(Date(at))
-
-    fun day(at: Long): String = SimpleDateFormat("MMM d", Locale.US).format(Date(at))
-
     // ---- the rest of the device ---------------------------------------------------
 
     data class SystemFacts(

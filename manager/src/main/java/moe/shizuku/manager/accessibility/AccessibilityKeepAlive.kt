@@ -35,8 +35,6 @@ object AccessibilityKeepAlive {
         return raw.split(':').filter { it.isNotBlank() }.toSet()
     }
 
-    fun isPinned(context: Context, id: String): Boolean = id in pinned(context)
-
     fun pin(context: Context, id: String) = writePinned(context, pinned(context) + id)
 
     /** Locks every service that is on now, which is what the single switch promises. */

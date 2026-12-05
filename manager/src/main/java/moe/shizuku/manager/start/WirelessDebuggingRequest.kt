@@ -335,8 +335,6 @@ object WirelessDebuggingRequest {
         reservation = null
     }
 
-    fun isHotspotRunning(): Boolean = reservation != null
-
     /**
      * Puts the Wi-Fi client back if the hotspot took it down and the platform has not restored it. Called when the
      * attempt is over, after [releaseHotspot]; does nothing when there was no hotspot over a Wi-Fi that was on.

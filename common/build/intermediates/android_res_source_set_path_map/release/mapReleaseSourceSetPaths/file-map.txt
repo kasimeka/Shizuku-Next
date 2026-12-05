@@ -1,0 +1,9 @@
+rikka.shizuku.common-pngs-0 /Users/wrd/work/playground/kirizuku/common/build/generated/res/pngs/release
+rikka.shizuku.common-updated_navigation_xml-1 /Users/wrd/work/playground/kirizuku/common/build/generated/updated_navigation_xml/release
+rikka.shizuku.common-mergeReleaseResources-2 /Users/wrd/work/playground/kirizuku/common/build/intermediates/incremental/release/mergeReleaseResources/merged.dir
+rikka.shizuku.common-mergeReleaseResources-3 /Users/wrd/work/playground/kirizuku/common/build/intermediates/incremental/release/mergeReleaseResources/stripped.dir
+rikka.shizuku.common-release-4 /Users/wrd/work/playground/kirizuku/common/build/intermediates/merged_res/release/mergeReleaseResources
+rikka.shizuku.common-release-5 /Users/wrd/work/playground/kirizuku/common/build/intermediates/packaged_res/release/packageReleaseResources
+rikka.shizuku.common-main-6 /Users/wrd/work/playground/kirizuku/common/src/main/res
+rikka.shizuku.common-release-7 /Users/wrd/work/playground/kirizuku/common/src/release/res
+gradleHome-0 /Users/wrd/.gradle

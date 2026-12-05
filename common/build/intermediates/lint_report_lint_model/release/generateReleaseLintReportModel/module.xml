@@ -1,0 +1,33 @@
+<lint-module
+    format="1"
+    dir="/Users/wrd/work/playground/kirizuku/common"
+    name=":common"
+    type="LIBRARY"
+    maven="kirizuku:common:unspecified"
+    agpVersion="9.2.1"
+    buildFolder="build"
+    bootClassPath="/nix/store/l08jagkhvirim0i3a8zpm3rq71q7a9ym-androidsdk/libexec/android-sdk/platforms/android-37.0/android.jar:/nix/store/l08jagkhvirim0i3a8zpm3rq71q7a9ym-androidsdk/libexec/android-sdk/build-tools/36.0.0/core-lambda-stubs.jar"
+    javaSourceLevel="21"
+    compileTarget="android-37.0"
+    neverShrinking="true"
+    highlightGradualR8Api="false">
+  <lintOptions
+      disable="AndroidGradlePluginVersion,GradleDependency,NewerVersionAvailable"
+      absolutePaths="true"
+      checkAllWarnings="true"
+      checkReleaseBuilds="true"
+      explainIssues="true">
+    <severities>
+      <severity
+        id="AndroidGradlePluginVersion"
+        severity="IGNORE" />
+      <severity
+        id="GradleDependency"
+        severity="IGNORE" />
+      <severity
+        id="NewerVersionAvailable"
+        severity="IGNORE" />
+    </severities>
+  </lintOptions>
+  <variant name="release"/>
+</lint-module>

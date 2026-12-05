@@ -15,42 +15,21 @@ class AdbEnvironmentTest {
     private fun env(
         usb: Boolean = false,
         wireless: Boolean = true,
-        wifi: Boolean = true,
         port: TcpPort = TcpPort.Set(54321),
         server: ServerKind = ServerKind.ADB,
-    ) = AdbEnvironment(usb, wireless, wifi, port, server)
+    ) = AdbEnvironment(usb, wireless, port, server)
 
     @Test
-    fun `adbd runs on either switch, wireless debugging serves only with wifi`() {
-        assertTrue(env(usb = false, wireless = true, wifi = false).adbdRuns)
-        assertFalse(env(wifi = false).wirelessServing)
-        assertTrue(env().wirelessServing)
+    fun `adbd runs on either switch`() {
+        assertTrue(env(usb = false, wireless = true).adbdRuns)
         assertFalse(env(usb = false, wireless = false).adbdRuns)
     }
 
     @Test
     fun `the TCP port listens while adbd runs, with usb debugging off too`() {
-        assertEquals(TcpPort.Set(54321), env(usb = false, wifi = false).tcpPortListening)
+        assertEquals(TcpPort.Set(54321), env(usb = false).tcpPortListening)
         assertNull(env(usb = false, wireless = false).tcpPortListening)
         assertNull(env(port = TcpPort.Unset).tcpPortListening)
-    }
-
-    @Test
-    fun `wifi going ends wireless debugging that served, and with it a server on it alone`() {
-        val after = env().after(Event.Wifi(connected = false))
-        assertFalse(after.wirelessDebugging)
-        assertEquals(ServerKind.NOT_RUNNING, after.server)
-        assertEquals(
-            listOf(Loss.ShizukuStops, Loss.TcpPortCloses(54321)),
-            env().lossesFrom(Event.Wifi(connected = false)),
-        )
-    }
-
-    @Test
-    fun `a refused setting at 1 is not watched, so wifi changes leave it and the server`() {
-        val loopback = env(wifi = false)
-        assertEquals(loopback.copy(wifiConnected = true), loopback.after(Event.Wifi(connected = true)))
-        assertTrue(loopback.lossesFrom(Event.Wifi(connected = false)).isEmpty())
     }
 
     @Test
@@ -61,11 +40,6 @@ class AdbEnvironmentTest {
         )
         assertTrue(env(usb = true).lossesFrom(Event.WirelessDebugging(on = false)).isEmpty())
         assertTrue(env(usb = true).lossesFrom(Event.UsbDebugging(on = false)).isEmpty())
-    }
-
-    @Test
-    fun `stopping the server is not a loss`() {
-        assertTrue(env().lossesFrom(Event.ServerStopped).isEmpty())
     }
 
     @Test

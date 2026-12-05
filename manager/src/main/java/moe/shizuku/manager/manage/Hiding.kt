@@ -192,15 +192,6 @@ object Hiding {
     fun shellAvailable(): Boolean = runCatching { Shizuku.pingBinder() }.getOrDefault(false)
 
     /**
-     * Whether the foreground can be read at all, which is whether the watch can watch.
-     *
-     * Usage access answers it with nothing running, so the watch survives Shizuku being down and survives hiding the
-     * transport Shizuku rides. Without the grant the shell is the only answer, and a watch that cannot see must stand
-     * down rather than guess.
-     */
-    fun canWatch(): Boolean = hasUsageAccess() || shellAvailable()
-
-    /**
      * A signal is hidden only when every one of its keys says so, or when the tunnel is down.
      *
      * Android 17 redacts the three debugging switches to 0 for third-party apps, so a read there cannot tell the lie
@@ -749,15 +740,6 @@ object Hiding {
         // Changing a list is asking for the rule to run, so it also ends a suspension.
         setPaused(false)
         return appsFor(signal).contains(packageName) == listed
-    }
-
-    /** Takes an app off every list, which is what the notification's Restore does. */
-    fun unlist(packageName: String): Boolean {
-        var changed = false
-        Signal.entries.forEach { signal ->
-            if (setOnList(signal, packageName, false)) changed = true
-        }
-        return changed
     }
 
     /**

@@ -53,20 +53,3 @@ abstract class AppBarActivity : AppActivity() {
         rootView.addView(view, 0, params)
     }
 }
-
-abstract class AppBarFragmentActivity : AppBarActivity() {
-
-    abstract fun createFragment(): Fragment
-
-    override fun getLayoutId(): Int = R.layout.appbar_fragment_activity
-
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-
-        supportActionBar?.setDisplayHomeAsUpEnabled(true)
-
-        if (savedInstanceState == null) {
-            supportFragmentManager.beginTransaction().add(R.id.fragment_container, createFragment()).commit()
-        }
-    }
-}

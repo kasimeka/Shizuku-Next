@@ -39,7 +39,7 @@ dependencyResolutionManagement {
     }
 }
 
-include ":server", ":starter", ":stub", ":kish-loader", ":manager", ":common"
+include ":server", ":starter", ":stub", ":kish-loader", ":manager"
 
 // kirizuku-api (github.com/kasimeka/kirizuku-api), a build of its own with its own checks, at api/ (or local.properties' api.dir with api.useLocal=true).
 // Its slices are depended on as kirizuku.api:<slice>.

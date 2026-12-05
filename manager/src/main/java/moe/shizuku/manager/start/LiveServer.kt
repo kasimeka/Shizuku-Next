@@ -25,7 +25,6 @@ fun Context.liveAdbEnvironment(
     AdbEnvironment(
         usbDebugging = usbDebugging,
         wirelessDebugging = wirelessDebugging,
-        wifiConnected = ClientWifi.isEnabled(this) == true && EnvironmentUtils.isWifiConnected(),
         tcpPort = AdbEnvironment.TcpPort.of(EnvironmentUtils.getAdbTcpPort()),
         server = liveServerKind(),
     )

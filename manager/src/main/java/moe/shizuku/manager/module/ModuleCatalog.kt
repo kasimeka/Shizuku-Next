@@ -242,12 +242,6 @@ object ModuleCatalog {
     suspend fun index(url: String = INDEX_URL): List<ModuleRepo> =
         withContext(Dispatchers.IO) { json.decodeFromString(get(url)) }
 
-    /** The releases of [repoFullName], newest first, as GitHub lists them. */
-    suspend fun releases(repoFullName: String): List<Release> =
-        withContext(Dispatchers.IO) {
-            json.decodeFromString(get("https://api.github.com/repos/$repoFullName/releases"))
-        }
-
     /**
      * The manifest a module's `update.json` points at.
      *
