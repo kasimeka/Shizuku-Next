@@ -1,11 +1,8 @@
 package moe.shizuku.manager.start
 
 import moe.shizuku.manager.start.StartConfigPolicy.Config
-import moe.shizuku.manager.start.StartConfigPolicy.DebugToggle
 import moe.shizuku.manager.start.StartConfigPolicy.ServerKind
 import moe.shizuku.manager.start.StartConfigPolicy.Rule
-import moe.shizuku.manager.start.StartConfigPolicy.CutReason
-import moe.shizuku.manager.start.StartConfigPolicy.ToggleImpact
 import moe.shizuku.manager.start.StartConfigPolicy.TransportMethod
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -64,47 +61,6 @@ class StartConfigPolicyTest {
         )
         assertTrue(usb.keepUsb)
         assertFalse(usb.keepWireless)
-    }
-
-    private fun impact(
-        toggle: DebugToggle,
-        server: ServerKind = ServerKind.ADB,
-        usbOn: Boolean = true,
-        wirelessOn: Boolean = true,
-        classicPortOpen: Boolean = false
-    ) = StartConfigPolicy.turningOffImpact(toggle, server, usbOn, wirelessOn, classicPortOpen)
-
-    @Test
-    fun `turning off the last debugging switch stops a server that came through adb`() {
-        assertEquals(
-            ToggleImpact.Cuts(CutReason.ONLY_ACTIVE_ADB_TRANSPORT),
-            impact(DebugToggle.USB_DEBUGGING, wirelessOn = false)
-        )
-        assertEquals(
-            ToggleImpact.Cuts(CutReason.ONLY_ACTIVE_ADB_TRANSPORT),
-            impact(DebugToggle.WIRELESS_DEBUGGING, usbOn = false)
-        )
-        assertEquals(ToggleImpact.Safe, impact(DebugToggle.USB_DEBUGGING))
-        assertEquals(ToggleImpact.Safe, impact(DebugToggle.WIRELESS_DEBUGGING))
-        assertEquals(ToggleImpact.Safe, impact(DebugToggle.DEVELOPER_OPTIONS, usbOn = false))
-    }
-
-    @Test
-    fun `root, system and stopped servers do not depend on the debugging switches`() {
-        listOf(ServerKind.ROOT, ServerKind.SYSTEM, ServerKind.NOT_RUNNING).forEach {
-            assertEquals(ToggleImpact.Safe, impact(DebugToggle.WIRELESS_DEBUGGING, it, usbOn = false))
-            assertEquals(ToggleImpact.Safe, impact(DebugToggle.USB_DEBUGGING, it, wirelessOn = false))
-        }
-    }
-
-    @Test
-    fun `usb debugging off closes an open classic port, whatever runs`() {
-        listOf(ServerKind.ADB, ServerKind.NOT_RUNNING, ServerKind.ROOT).forEach {
-            assertEquals(
-                ToggleImpact.Cuts(CutReason.CLASSIC_PORT_CLOSES),
-                impact(DebugToggle.USB_DEBUGGING, it, classicPortOpen = true)
-            )
-        }
     }
 
     @Test

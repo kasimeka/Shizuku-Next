@@ -64,20 +64,7 @@ object StartConfigPolicy {
         val keepWireless: Boolean
     )
 
-    enum class DebugToggle {
-        DEVELOPER_OPTIONS,
-        USB_DEBUGGING,
-        WIRELESS_DEBUGGING
-    }
 
-    /** What turning a debugging switch off would cut, which is what its warning says. */
-    enum class CutReason {
-        /** The classic ADB TCP port lives behind USB debugging, and every connection over it goes with it. */
-        CLASSIC_PORT_CLOSES,
-
-        /** A server that came through ADB lives as long as adbd, which needs one of the two switches on. */
-        ONLY_ACTIVE_ADB_TRANSPORT
-    }
 
     /** What the running server is, which is what its uid says. */
     enum class ServerKind {
@@ -107,10 +94,6 @@ object StartConfigPolicy {
     private const val ROOT_UID = 0
     private const val SYSTEM_UID = 1000
 
-    sealed interface ToggleImpact {
-        data object Safe : ToggleImpact
-        data class Cuts(val reason: CutReason) : ToggleImpact
-    }
 
     fun evaluate(config: Config): Constraints {
         val tcpRule = when (config.method) {
@@ -206,33 +189,5 @@ object StartConfigPolicy {
                 keepWireless = true
             )
         }
-    }
-
-    /**
-     * What turning [toggle] off right now would cut, and why.
-     *
-     * [classicPortOpen] is whether adbd listens on the classic TCP port. That port closes with USB debugging even while
-     * wireless debugging stays on, dropping any computer connected to it, whether Shizuku runs or not. A server that
-     * came through ADB lives as long as adbd, which runs while either switch is on. Developer options is safe: writing
-     * it leaves adbd running, which is what ADB without Developer options relies on.
-     */
-    fun turningOffImpact(
-        toggle: DebugToggle,
-        server: ServerKind,
-        usbOn: Boolean,
-        wirelessOn: Boolean,
-        classicPortOpen: Boolean
-    ): ToggleImpact = when (toggle) {
-        DebugToggle.DEVELOPER_OPTIONS -> ToggleImpact.Safe
-
-        DebugToggle.USB_DEBUGGING -> when {
-            classicPortOpen -> ToggleImpact.Cuts(CutReason.CLASSIC_PORT_CLOSES)
-            server.dependsOnAdbd && !wirelessOn -> ToggleImpact.Cuts(CutReason.ONLY_ACTIVE_ADB_TRANSPORT)
-            else -> ToggleImpact.Safe
-        }
-
-        DebugToggle.WIRELESS_DEBUGGING ->
-            if (server.dependsOnAdbd && !usbOn) ToggleImpact.Cuts(CutReason.ONLY_ACTIVE_ADB_TRANSPORT)
-            else ToggleImpact.Safe
     }
 }

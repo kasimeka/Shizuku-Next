@@ -16,6 +16,22 @@ fun liveServerKind(): ServerKind {
     return StartConfigPolicy.serverKind(uid != null, uid ?: -1)
 }
 
+/**
+ * The ADB environment as the phone has it now. The two switches can be passed in by a caller that already watches them
+ * (the home screen's buttons). Wi-Fi counts as connected only while the radio reads enabled as well: a restart runs
+ * the moment Wi-Fi is switched off, while the connection still reads as up and the radio already reads disabling.
+ */
+fun Context.liveAdbEnvironment(
+    usbDebugging: Boolean = EnvironmentUtils.isUsbDebuggingEnabled(),
+    wirelessDebugging: Boolean = EnvironmentUtils.isWirelessDebuggingEnabled(),
+): AdbEnvironment = AdbEnvironment(
+    usbDebugging = usbDebugging,
+    wirelessDebugging = wirelessDebugging,
+    wifiConnected = ClientWifi.isEnabled(this) == true && EnvironmentUtils.isWifiConnected(),
+    classicPort = AdbEnvironment.ClassicPort.of(EnvironmentUtils.getAdbTcpPort()),
+    server = liveServerKind(),
+)
+
 /** "adb", "Root" or "System"; null when nothing runs. */
 @StringRes
 fun ServerKind.labelRes(): Int? = when (this) {

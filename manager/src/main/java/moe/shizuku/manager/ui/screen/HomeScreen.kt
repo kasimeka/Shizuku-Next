@@ -2,6 +2,8 @@
 
 package moe.shizuku.manager.ui.screen
 
+import moe.shizuku.manager.start.liveAdbEnvironment
+import moe.shizuku.manager.start.AdbEnvironment
 import moe.shizuku.manager.start.liveAdbTransports
 import moe.shizuku.manager.start.labelRes
 import android.content.ClipData
@@ -190,7 +192,7 @@ fun HomeScreen(bottomPadding: Dp) {
         mutableStateOf(LabSwitch.WIRELESS_DEBUGGING.isOn() ?: false)
     }
     var pendingStopToggle by remember {
-        mutableStateOf<Pair<LabSwitch, StartConfigPolicy.CutReason>?>(null)
+        mutableStateOf<Pair<LabSwitch, List<AdbEnvironment.Loss>>?>(null)
     }
     var hidingActive by remember { mutableStateOf(false) }
     // Saved, so the section somebody opened is still open after a rotation.
@@ -252,23 +254,13 @@ fun HomeScreen(bottomPadding: Dp) {
      */
     fun offerSwitch(
         switch: LabSwitch,
-        toggle: StartConfigPolicy.DebugToggle,
+        off: AdbEnvironment.Event,
         shown: Boolean,
         show: (Boolean) -> Unit
     ) {
-        val impact = if (!shown) {
-            StartConfigPolicy.ToggleImpact.Safe
-        } else {
-            StartConfigPolicy.turningOffImpact(
-                toggle = toggle,
-                server = StartConfigPolicy.serverKind(running, uid),
-                usbOn = usbDebugging,
-                wirelessOn = wirelessDebugging,
-                classicPortOpen = EnvironmentUtils.getAdbTcpPort() > 0
-            )
-        }
-        if (impact is StartConfigPolicy.ToggleImpact.Cuts) {
-            pendingStopToggle = switch to impact.reason
+        val losses = if (shown) context.liveAdbEnvironment(usbDebugging, wirelessDebugging).lossesFrom(off) else emptyList()
+        if (losses.isNotEmpty()) {
+            pendingStopToggle = switch to losses
         } else {
             toggleSwitch(switch, shown, show)
         }
@@ -798,7 +790,7 @@ fun HomeScreen(bottomPadding: Dp) {
                     onUsbDebugging = {
                         offerSwitch(
                             LabSwitch.USB_DEBUGGING,
-                            StartConfigPolicy.DebugToggle.USB_DEBUGGING,
+                            AdbEnvironment.Event.UsbDebugging(on = false),
                             usbDebugging
                         ) { usbDebugging = it }
                     },
@@ -806,12 +798,12 @@ fun HomeScreen(bottomPadding: Dp) {
                     onWirelessDebugging = {
                         offerSwitch(
                             LabSwitch.WIRELESS_DEBUGGING,
-                            StartConfigPolicy.DebugToggle.WIRELESS_DEBUGGING,
+                            AdbEnvironment.Event.WirelessDebugging(on = false),
                             wirelessDebugging
                         ) { wirelessDebugging = it }
                     }
                 )
-                pendingStopToggle?.let { (sw, reason) ->
+                pendingStopToggle?.let { (sw, losses) ->
                     val toggleName = stringResource(sw.label)
                     val statusText = stringResource(
                         when (StartConfigPolicy.serverKind(running, uid)) {
@@ -821,12 +813,13 @@ fun HomeScreen(bottomPadding: Dp) {
                             StartConfigPolicy.ServerKind.SYSTEM -> R.string.debug_switch_status_system
                         }
                     )
-                    val reasonText = when (reason) {
-                        StartConfigPolicy.CutReason.CLASSIC_PORT_CLOSES ->
-                            stringResource(R.string.debug_switch_off_classic_port, EnvironmentUtils.getAdbTcpPort())
-                        StartConfigPolicy.CutReason.ONLY_ACTIVE_ADB_TRANSPORT ->
-                            stringResource(R.string.debug_switch_off_only_transport)
-                    }
+                    val reasonText = losses.map { loss ->
+                        when (loss) {
+                            AdbEnvironment.Loss.ShizukuStops -> stringResource(R.string.debug_switch_off_only_transport)
+                            is AdbEnvironment.Loss.ClassicPortCloses ->
+                                stringResource(R.string.debug_switch_off_classic_port, loss.port)
+                        }
+                    }.joinToString("\n\n")
                     AlertDialog(
                         onDismissRequest = { pendingStopToggle = null },
                         title = { Text(stringResource(R.string.debug_switch_off_title, toggleName)) },

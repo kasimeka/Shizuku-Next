@@ -1,5 +1,7 @@
 package moe.shizuku.manager.manage
 
+import moe.shizuku.manager.start.liveAdbEnvironment
+import moe.shizuku.manager.start.AdbEnvironment
 import moe.shizuku.manager.start.liveServerKind
 import android.app.ActivityManager
 import android.app.ApplicationExitInfo
@@ -742,14 +744,15 @@ object Hiding {
      * Shizuku started over wireless debugging, hiding it left three writes unwritten and the
      * server dead, the watchdog brought the server back, and the next pass killed it again.
      */
+    private fun stopsShizuku(event: AdbEnvironment.Event): Boolean =
+        AdbEnvironment.Loss.ShizukuStops in ShizukuApplication.application.liveAdbEnvironment().lossesFrom(event)
+
     fun carriesSession(signal: Signal): Boolean = !hasUsageAccess() && when (signal) {
         // A server that came through ADB lives as long as adbd, which runs while either switch is on: a switch carries
         // it when it is the only one on.
-        Signal.WIRELESS_DEBUGGING ->
-            liveServerKind().dependsOnAdbd && !EnvironmentUtils.isUsbDebuggingEnabled()
+        Signal.WIRELESS_DEBUGGING -> stopsShizuku(AdbEnvironment.Event.WirelessDebugging(on = false))
 
-        Signal.USB_DEBUGGING ->
-            liveServerKind().dependsOnAdbd && !EnvironmentUtils.isWirelessDebuggingEnabled()
+        Signal.USB_DEBUGGING -> stopsShizuku(AdbEnvironment.Event.UsbDebugging(on = false))
 
         else -> false
     }

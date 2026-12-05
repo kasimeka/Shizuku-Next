@@ -1,5 +1,7 @@
 package moe.shizuku.manager.ui.screen
 
+import moe.shizuku.manager.start.liveAdbEnvironment
+import moe.shizuku.manager.start.AdbEnvironment
 import androidx.compose.runtime.DisposableEffect
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -467,13 +469,9 @@ fun SettingsScreen(
 
     // What runs now and the two debugging switches, for the rows that would cut the running server. Read again on
     // resume, whenever a switch changes, and whenever the server starts or stops.
-    var liveServer by remember { mutableStateOf(liveServerKind()) }
-    var liveUsb by remember { mutableStateOf(EnvironmentUtils.isUsbDebuggingEnabled()) }
-    var liveWireless by remember { mutableStateOf(EnvironmentUtils.isWirelessDebuggingEnabled()) }
+    var liveEnvironment by remember { mutableStateOf(context.liveAdbEnvironment()) }
     fun readLive() {
-        liveServer = liveServerKind()
-        liveUsb = EnvironmentUtils.isUsbDebuggingEnabled()
-        liveWireless = EnvironmentUtils.isWirelessDebuggingEnabled()
+        liveEnvironment = context.liveAdbEnvironment()
     }
     val lifecycleOwner = LocalLifecycleOwner.current
     LaunchedEffect(lifecycleOwner) {
@@ -486,10 +484,9 @@ fun SettingsScreen(
         ShizukuStateMachine.addListener(listener)
         onDispose { ShizukuStateMachine.removeListener(listener) }
     }
-    /** Whether turning [toggle] off after a start would stop the server running now. */
-    fun cutsRunningServer(toggle: StartConfigPolicy.DebugToggle): Boolean =
-        StartConfigPolicy.turningOffImpact(toggle, liveServer, liveUsb, liveWireless, classicPortOpen = false) is
-            StartConfigPolicy.ToggleImpact.Cuts
+    /** Whether [off] after a start would stop the server running now. */
+    fun cutsRunningServer(off: AdbEnvironment.Event): Boolean =
+        AdbEnvironment.Loss.ShizukuStops in liveEnvironment.lossesFrom(off)
 
     // The language can be changed without this screen: from Android 13 the system's own per-app
     // language screen sets it too, and the framework rebuilds the activities rather than the
@@ -664,7 +661,7 @@ fun SettingsScreen(
                                 supportingContent = {
                                     Text(
                                         stringResource(
-                                            if (cutsRunningServer(StartConfigPolicy.DebugToggle.USB_DEBUGGING)) R.string.settings_after_start_cuts_usb
+                                            if (cutsRunningServer(AdbEnvironment.Event.UsbDebugging(on = false))) R.string.settings_after_start_cuts_usb
                                             else R.string.settings_auto_disable_usb_after_start_summary
                                         )
                                     )
@@ -672,7 +669,7 @@ fun SettingsScreen(
                                 switchState = autoDisableUsbAfterStart,
                                 // On stays operable, so a setting that would cut the server now can still be turned off.
                                 switchEnabled = autoDisableUsbAfterStart ||
-                                    !cutsRunningServer(StartConfigPolicy.DebugToggle.USB_DEBUGGING),
+                                    !cutsRunningServer(AdbEnvironment.Event.UsbDebugging(on = false)),
                                 onSwitchChange =
                                     {
                                         ShizukuSettings.getPreferences().edit()
@@ -722,7 +719,7 @@ fun SettingsScreen(
                                     supportingContent = {
                                         Text(
                                             stringResource(
-                                                if (cutsRunningServer(StartConfigPolicy.DebugToggle.WIRELESS_DEBUGGING)) {
+                                                if (cutsRunningServer(AdbEnvironment.Event.WirelessDebugging(on = false))) {
                                                     R.string.settings_after_start_cuts_wireless
                                                 } else {
                                                     R.string.settings_auto_disable_wireless_after_start_summary
@@ -733,7 +730,7 @@ fun SettingsScreen(
                                     switchState = autoDisableWirelessAfterStart,
                                     // On stays operable, so a setting that would cut the server now can still be turned off.
                                     switchEnabled = autoDisableWirelessAfterStart ||
-                                        !cutsRunningServer(StartConfigPolicy.DebugToggle.WIRELESS_DEBUGGING),
+                                        !cutsRunningServer(AdbEnvironment.Event.WirelessDebugging(on = false)),
                                     onSwitchChange =
                                         {
                                             ShizukuSettings.getPreferences().edit()

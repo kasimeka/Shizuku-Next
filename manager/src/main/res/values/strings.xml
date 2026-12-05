@@ -1339,8 +1339,8 @@
     <string name="debug_switch_off_title">Turn off %1$s?</string>
     <string name="debug_switch_off_confirm">Turn off</string>
     <!-- %1$d is the port number, 54321 unless set otherwise. -->
-    <string name="debug_switch_off_classic_port">ADB\'s TCP port %1$d stays open only while USB debugging is on. Turning it off closes the port and disconnects everything using it, such as a computer connected over ADB.</string>
-    <string name="debug_switch_off_only_transport">Shizuku needs USB debugging or wireless debugging to keep running, and this is the only one on. Turning it off stops Shizuku.</string>
+    <string name="debug_switch_off_classic_port">Turning it off stops adbd, which closes ADB\'s TCP port %1$d and disconnects everything using it, such as a computer connected over ADB.</string>
+    <string name="debug_switch_off_only_transport">Shizuku runs only while USB debugging or wireless debugging is on, and this is the only one on. Turning it off stops Shizuku.</string>
     <!-- How the running server was started, the first line of those warnings. -->
     <string name="debug_switch_status_not_running">Shizuku isn\'t running.</string>
     <string name="debug_switch_status_adb">Shizuku is running through ADB.</string>
