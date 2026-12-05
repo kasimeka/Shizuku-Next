@@ -846,7 +846,7 @@
     <string name="home_system_summary">Run Shizuku as the system user (UID 1000) instead of as adb: Samsung only, through the FOTA agent those builds ship</string>
     <string name="home_adb_command_summary">Start Shizuku from a computer over ADB. Tap to copy the command</string>
     <string name="settings_tcp_mode">TCP mode</string>
-    <string name="settings_tcp_mode_summary">"Allows Shizuku to restart without Wi-Fi, once it has started since the last reboot. If the Loopback start method works for you, you likely don't need this."</string>
+    <string name="settings_tcp_mode_summary">"Allows Shizuku to restart without Wi-Fi. (Shizuku must have started once since reboot)"</string>
     <string name="settings_tcp_mode_dialog_close_port">"The TCP port will be closed immediately. You will need Wi-Fi to turn on TCP mode again. Continue?"</string>
     <string name="settings_tcp_mode_close_wireless">Not closed: wireless debugging is on. Closing the port would stop it. The port will close when the phone restarts.</string>
     <string name="settings_tcp_mode_close_usb_off">Not closed: USB debugging is off. Turn it on and try again.</string>
