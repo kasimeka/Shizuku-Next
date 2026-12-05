@@ -73,13 +73,55 @@ object StartConfigPolicy {
 
     /** What turning a debugging switch off would cut, which is what its warning says. */
     enum class CutReason {
-        USB_TRANSPORT_ACTIVE,
-
         /** The classic ADB TCP port lives behind USB debugging, and every connection over it goes with it. */
         CLASSIC_PORT_CLOSES,
-        WIRELESS_TRANSPORT_ACTIVE,
+
+        /** A server that came through ADB lives as long as adbd, which needs one of the two switches on. */
         ONLY_ACTIVE_ADB_TRANSPORT
     }
+
+    /** How the running server was started, as far as this app's records of its own starts can tell. */
+    enum class StartedOver {
+        NOT_RUNNING,
+        CLASSIC_PORT,
+        WIRELESS_DEBUGGING,
+        ROOT,
+        SYSTEM,
+
+        /** Through ADB, but not by a start of this app's this boot: from a computer, for instance. */
+        UNKNOWN;
+
+        /** Whether the server lives in adbd's process tree, so dies with adbd. */
+        val dependsOnAdbd: Boolean
+            get() = this == CLASSIC_PORT || this == WIRELESS_DEBUGGING || this == UNKNOWN
+    }
+
+    /**
+     * How the server was started: its uid says system, the Root method says root, and the port this app's last ADB
+     * start reached adbd on, if it is from this boot, says which ADB transport.
+     */
+    fun startedOver(
+        running: Boolean,
+        serverUid: Int,
+        @StartMethod runningMethod: Int,
+        lastPort: Int,
+        lastPortBoot: Int,
+        bootCount: Int,
+        classicPort: Int
+    ): StartedOver = when {
+        !running -> StartedOver.NOT_RUNNING
+        serverUid == SYSTEM_UID -> StartedOver.SYSTEM
+        // Root through ADB (adb root, on debuggable builds) is still adbd's child, so only the Root method counts.
+        serverUid == ROOT_UID && runningMethod == StartMethod.ROOT -> StartedOver.ROOT
+        lastPort <= 0 || bootCount < 0 || lastPortBoot != bootCount -> StartedOver.UNKNOWN
+        runningMethod == StartMethod.USB || lastPort == classicPort -> StartedOver.CLASSIC_PORT
+        runningMethod == StartMethod.WIRELESS || runningMethod == StartMethod.WIRELESS_NO_NETWORK ->
+            StartedOver.WIRELESS_DEBUGGING
+        else -> StartedOver.UNKNOWN
+    }
+
+    private const val ROOT_UID = 0
+    private const val SYSTEM_UID = 1000
 
     sealed interface ToggleImpact {
         data object Safe : ToggleImpact
@@ -182,40 +224,27 @@ object StartConfigPolicy {
      * What turning [toggle] off right now would cut, and why.
      *
      * [classicPortOpen] is whether adbd listens on the classic TCP port. That port closes with USB debugging even while
-     * wireless debugging stays on, taking Shizuku with it if it started over the port, and any computer connected to it
-     * whether Shizuku runs or not. Developer options is safe: writing it leaves adbd running, which is what ADB without
-     * Developer options relies on.
+     * wireless debugging stays on, dropping any computer connected to it, whether Shizuku runs or not. A server that
+     * came through ADB lives as long as adbd, which runs while either switch is on. Developer options is safe: writing
+     * it leaves adbd running, which is what ADB without Developer options relies on.
      */
     fun turningOffImpact(
         toggle: DebugToggle,
-        running: Boolean,
-        config: Config,
+        startedOver: StartedOver,
         usbOn: Boolean,
         wirelessOn: Boolean,
         classicPortOpen: Boolean
-    ): ToggleImpact {
-        val norm = normalize(config)
+    ): ToggleImpact = when (toggle) {
+        DebugToggle.DEVELOPER_OPTIONS -> ToggleImpact.Safe
 
-        return when (toggle) {
-            DebugToggle.DEVELOPER_OPTIONS -> ToggleImpact.Safe
-
-            DebugToggle.USB_DEBUGGING -> when {
-                running && norm.method == TransportMethod.USB ->
-                    ToggleImpact.Cuts(CutReason.USB_TRANSPORT_ACTIVE)
-                classicPortOpen -> ToggleImpact.Cuts(CutReason.CLASSIC_PORT_CLOSES)
-                running && !wirelessOn -> ToggleImpact.Cuts(CutReason.ONLY_ACTIVE_ADB_TRANSPORT)
-                else -> ToggleImpact.Safe
-            }
-
-            DebugToggle.WIRELESS_DEBUGGING -> when {
-                !running -> ToggleImpact.Safe
-                (norm.method == TransportMethod.WIRELESS ||
-                    norm.method == TransportMethod.WIRELESS_NO_NETWORK) &&
-                    !norm.tcpMode && !usbOn ->
-                    ToggleImpact.Cuts(CutReason.WIRELESS_TRANSPORT_ACTIVE)
-                !usbOn -> ToggleImpact.Cuts(CutReason.ONLY_ACTIVE_ADB_TRANSPORT)
-                else -> ToggleImpact.Safe
-            }
+        DebugToggle.USB_DEBUGGING -> when {
+            classicPortOpen -> ToggleImpact.Cuts(CutReason.CLASSIC_PORT_CLOSES)
+            startedOver.dependsOnAdbd && !wirelessOn -> ToggleImpact.Cuts(CutReason.ONLY_ACTIVE_ADB_TRANSPORT)
+            else -> ToggleImpact.Safe
         }
+
+        DebugToggle.WIRELESS_DEBUGGING ->
+            if (startedOver.dependsOnAdbd && !usbOn) ToggleImpact.Cuts(CutReason.ONLY_ACTIVE_ADB_TRANSPORT)
+            else ToggleImpact.Safe
     }
 }

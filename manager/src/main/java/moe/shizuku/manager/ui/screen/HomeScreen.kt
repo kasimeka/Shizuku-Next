@@ -242,9 +242,19 @@ fun HomeScreen(bottomPadding: Dp) {
         }
     }
 
+    fun startedOver() = StartConfigPolicy.startedOver(
+        running = running,
+        serverUid = uid,
+        runningMethod = ShizukuSettings.getRunningStartMethod(),
+        lastPort = ShizukuSettings.getLastAdbPort(),
+        lastPortBoot = ShizukuSettings.getLastAdbPortBoot(),
+        bootCount = EnvironmentUtils.getBootCount(),
+        classicPort = EnvironmentUtils.getAdbTcpPort()
+    )
+
     /**
-     * Flips a debugging switch, but turning one off that would cut a connection asks first, with the reason. Every
-     * start setting that decides which transport matters goes in, the same ones the Settings screen weighs.
+     * Flips a debugging switch, but turning one off that would cut a connection asks first, with the reason and how
+     * the running server was started.
      */
     fun offerSwitch(
         switch: LabSwitch,
@@ -257,12 +267,7 @@ fun HomeScreen(bottomPadding: Dp) {
         } else {
             StartConfigPolicy.turningOffImpact(
                 toggle = toggle,
-                running = running,
-                config = StartConfigPolicy.Config(
-                    method = StartConfigPolicy.TransportMethod.fromInt(ShizukuSettings.getStartMethod()),
-                    tcpMode = ShizukuSettings.getTcpMode(),
-                    adbFallback = ShizukuSettings.getAdbFallback()
-                ),
+                startedOver = startedOver(),
                 usbOn = usbDebugging,
                 wirelessOn = wirelessDebugging,
                 classicPortOpen = EnvironmentUtils.getAdbTcpPort() > 0
@@ -808,20 +813,26 @@ fun HomeScreen(bottomPadding: Dp) {
                 )
                 pendingStopToggle?.let { (sw, reason) ->
                     val toggleName = stringResource(sw.label)
+                    val statusText = stringResource(
+                        when (startedOver()) {
+                            StartConfigPolicy.StartedOver.NOT_RUNNING -> R.string.debug_switch_status_not_running
+                            StartConfigPolicy.StartedOver.CLASSIC_PORT -> R.string.debug_switch_status_classic_port
+                            StartConfigPolicy.StartedOver.WIRELESS_DEBUGGING -> R.string.debug_switch_status_wireless
+                            StartConfigPolicy.StartedOver.ROOT -> R.string.debug_switch_status_root
+                            StartConfigPolicy.StartedOver.SYSTEM -> R.string.debug_switch_status_system
+                            StartConfigPolicy.StartedOver.UNKNOWN -> R.string.debug_switch_status_unknown
+                        }
+                    )
                     val reasonText = when (reason) {
-                        StartConfigPolicy.CutReason.USB_TRANSPORT_ACTIVE ->
-                            stringResource(R.string.debug_switch_off_usb_transport)
                         StartConfigPolicy.CutReason.CLASSIC_PORT_CLOSES ->
                             stringResource(R.string.debug_switch_off_classic_port, EnvironmentUtils.getAdbTcpPort())
-                        StartConfigPolicy.CutReason.WIRELESS_TRANSPORT_ACTIVE ->
-                            stringResource(R.string.debug_switch_off_wireless_transport)
                         StartConfigPolicy.CutReason.ONLY_ACTIVE_ADB_TRANSPORT ->
                             stringResource(R.string.debug_switch_off_only_transport)
                     }
                     AlertDialog(
                         onDismissRequest = { pendingStopToggle = null },
                         title = { Text(stringResource(R.string.debug_switch_off_title, toggleName)) },
-                        text = { Text(reasonText) },
+                        text = { Text("$statusText\n\n$reasonText") },
                         confirmButton = {
                             TextButton(onClick = {
                                 pendingStopToggle = null
