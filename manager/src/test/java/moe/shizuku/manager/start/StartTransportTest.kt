@@ -13,7 +13,7 @@ import org.junit.Test
 class StartTransportTest {
 
     @Test
-    fun `a classic port with TCP mode on needs no network`() {
+    fun `a TCP port with TCP mode on needs no network`() {
         assertFalse(StartTransport.wifiRequired(tcpPort = 5555, tcpMode = true))
     }
 
@@ -29,21 +29,21 @@ class StartTransportTest {
     }
 
     @Test
-    fun `the classic port is a fallback whenever there is one`() {
-        assertEquals(5555, StartTransport.classicPortFallback(5555))
+    fun `the TCP port is a fallback whenever there is one`() {
+        assertEquals(5555, StartTransport.tcpPortFallback(5555))
     }
 
     @Test
     fun `there is nothing to fall back to without a port`() {
-        assertNull(StartTransport.classicPortFallback(-1))
-        assertNull(StartTransport.classicPortFallback(0))
+        assertNull(StartTransport.tcpPortFallback(-1))
+        assertNull(StartTransport.tcpPortFallback(0))
     }
 
     @Test
-    fun `the experiment does not wait for a network either`() {
+    fun `loopback does not wait for a network either`() {
         // Waiting would gate the start the setting exists to make possible.
-        assertFalse(StartTransport.wifiRequired(tcpPort = -1, tcpMode = false, withoutNetwork = true))
-        assertFalse(StartTransport.wifiRequired(tcpPort = 5555, tcpMode = false, withoutNetwork = true))
+        assertFalse(StartTransport.wifiRequired(tcpPort = -1, tcpMode = false, overLoopback = true))
+        assertFalse(StartTransport.wifiRequired(tcpPort = 5555, tcpMode = false, overLoopback = true))
     }
 
     // -- which port a start uses ----------------------------------------------------------------
@@ -54,7 +54,7 @@ class StartTransportTest {
         // start should take, rather than looking for a wireless one over the network it said it
         // did not need.
         assertTrue(
-            StartTransport.classicPortInUse(
+            StartTransport.tcpPortInUse(
                 usbMethod = false,
                 tlsSupported = true,
                 tcpPort = 5555,
@@ -69,7 +69,7 @@ class StartTransportTest {
         // A mode is not the port itself: with nothing listening there is nothing to use, and
         // discovery is the only way to a port at all.
         assertFalse(
-            StartTransport.classicPortInUse(
+            StartTransport.tcpPortInUse(
                 usbMethod = false,
                 tlsSupported = true,
                 tcpPort = -1,
@@ -78,7 +78,7 @@ class StartTransportTest {
             )
         )
         assertFalse(
-            StartTransport.classicPortInUse(
+            StartTransport.tcpPortInUse(
                 usbMethod = false,
                 tlsSupported = true,
                 tcpPort = 0,
@@ -95,7 +95,7 @@ class StartTransportTest {
         // start connects to nothing and never reaches the search that writes wireless debugging
         // back on; left to discovery, the search brings the daemon and the toggle back with it.
         assertFalse(
-            StartTransport.classicPortInUse(
+            StartTransport.tcpPortInUse(
                 usbMethod = false,
                 tlsSupported = true,
                 tcpPort = 5555,
@@ -144,7 +144,7 @@ class StartTransportTest {
         // Unchanged from before: the mode is what says a port is wanted, and one left behind is not
         // an invitation to skip discovery.
         assertFalse(
-            StartTransport.classicPortInUse(
+            StartTransport.tcpPortInUse(
                 usbMethod = false,
                 tlsSupported = true,
                 tcpPort = 5555,
@@ -155,9 +155,9 @@ class StartTransportTest {
     }
 
     @Test
-    fun `the USB method and platforms without TLS use the classic port as before`() {
+    fun `the USB method and platforms without TLS use the TCP port as before`() {
         assertTrue(
-            StartTransport.classicPortInUse(
+            StartTransport.tcpPortInUse(
                 usbMethod = true,
                 tlsSupported = true,
                 tcpPort = -1,
@@ -166,7 +166,7 @@ class StartTransportTest {
             )
         )
         assertTrue(
-            StartTransport.classicPortInUse(
+            StartTransport.tcpPortInUse(
                 usbMethod = false,
                 tlsSupported = false,
                 tcpPort = -1,
@@ -181,7 +181,7 @@ class StartTransportTest {
         // A USB start is the port or nothing: it never hands over to wireless, so a dead one is the
         // failure it reports rather than a reason to look for another transport.
         assertTrue(
-            StartTransport.classicPortInUse(
+            StartTransport.tcpPortInUse(
                 usbMethod = true,
                 tlsSupported = true,
                 tcpPort = 5555,
@@ -198,7 +198,7 @@ class StartTransportTest {
 
         assertFalse(StartTransport.wifiRequired(tcpPort, tcpMode))
         assertTrue(
-            StartTransport.classicPortInUse(
+            StartTransport.tcpPortInUse(
                 usbMethod = false,
                 tlsSupported = true,
                 tcpPort = tcpPort,
@@ -212,7 +212,7 @@ class StartTransportTest {
     fun `candidates keep the order and say where each came from`() {
         assertEquals(
             listOf(
-                StartTransport.PortCandidate(5555, StartTransport.PortSource.CLASSIC_PROPERTY),
+                StartTransport.PortCandidate(5555, StartTransport.PortSource.TCP_PORT_PROPERTY),
                 StartTransport.PortCandidate(40001, StartTransport.PortSource.TLS_PROPERTY),
                 StartTransport.PortCandidate(43279, StartTransport.PortSource.REMEMBERED),
                 StartTransport.PortCandidate(5556, StartTransport.PortSource.APP_SETTING)
@@ -226,7 +226,7 @@ class StartTransportTest {
     @Test
     fun `a port two guesses agree on is asked once, under the first`() {
         assertEquals(
-            listOf(StartTransport.PortCandidate(5555, StartTransport.PortSource.CLASSIC_PROPERTY)),
+            listOf(StartTransport.PortCandidate(5555, StartTransport.PortSource.TCP_PORT_PROPERTY)),
             StartTransport.candidatePorts(
                 configured = 5555, tlsProperty = -1, remembered = 5555, appTcpPort = 5555
             )
@@ -279,7 +279,7 @@ class StartTransportTest {
     }
 
     @Test
-    fun `the classic port survives a restart`() {
+    fun `the TCP port survives a restart`() {
         assertEquals(
             StartTransport.RememberedPort.USABLE,
             StartTransport.rememberedPortVerdict(

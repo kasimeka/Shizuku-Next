@@ -215,7 +215,7 @@ object ShizukuStateMachine {
             // stopping Shizuku would otherwise undo the state the whole trick exists to
             // hold, and the next start would have to win it all over again.
             if (ShizukuSettings.getAutoDisableWirelessDebugging() &&
-                !ShizukuSettings.startsWithoutNetwork()
+                !ShizukuSettings.startsOverLoopback()
             ) {
                 Settings.Global.putInt(appContext.contentResolver, "adb_wifi_enabled", 0)
             }

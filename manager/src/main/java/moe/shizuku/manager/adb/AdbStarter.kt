@@ -68,7 +68,7 @@ object AdbStarter {
      * @param connectAttempts how many times the connection is tried before it is reported failed;
      *   the callers that have another port to turn to ask for fewer, rather than spend ten seconds
      *   on a port that may be the stale one.
-     * @param openTcpPort open the classic ADB port as part of this start, even when
+     * @param openTcpPort open the TCP port as part of this start, even when
      *   the "TCP mode" setting is off. A USB start asks for exactly that: the port is
      *   what makes later USB starts work without wireless debugging or a computer.
      */
@@ -112,7 +112,7 @@ object AdbStarter {
             // into TCP mode when USB debugging is already on switching during a
             // wireless-only start would tie future restarts to a toggle that's off.
             val usbDebugging = EnvironmentUtils.isAdbEnabled()
-            // Only a USB start opens/switches to the classic ADB port. Letting a
+            // Only a USB start opens/switches to the TCP port. Letting a
             // wireless start do it turned "Wireless debugging" into a TCP connection
             // that then reported itself as USB debugging.
             val keepTcpPort = openTcpPort
@@ -181,11 +181,11 @@ object AdbStarter {
             )
             // The auto-disable setting was only honored on a deliberate stop. A start after a
             // reboot never stops anything, so it never ran there. Once the server has been sent
-            // over the classic port, wireless debugging is no longer carrying the start; honor
+            // over the TCP port, wireless debugging is no longer carrying the start; honor
             // the setting here too. A start without a network is excluded for the same reason
             // the stop path excludes it: it needs the toggle to survive.
             if (viaTcp && ShizukuSettings.getAutoDisableWirelessDebugging() &&
-                !ShizukuSettings.startsWithoutNetwork()
+                !ShizukuSettings.startsOverLoopback()
             ) {
                 val disabled = context.writeGlobalSetting("adb_wifi_enabled", 0)
                 Diag.info(
@@ -205,7 +205,7 @@ object AdbStarter {
             ShizukuSettings.setLastAdbPortBoot(EnvironmentUtils.getBootCount())
             Diag.info(
                 TAG,
-                "Server started over ${if (viaTcp) "the classic (TCP) port" else "the wireless port"}" +
+                "Server started over ${if (viaTcp) "the TCP port" else "the wireless port"}" +
                     " on port $activePort" + BootTimeline.suffix()
             )
         }
@@ -276,7 +276,7 @@ object AdbStarter {
         lastStartAt = SystemClock.elapsedRealtime()
     }
 
-    /** What came of asking for the classic port to be closed. */
+    /** What came of asking for the TCP port to be closed. */
     enum class CloseOutcome {
         /** Tried, and adbd is no longer listening on it. */
         CLOSED,
@@ -313,7 +313,7 @@ object AdbStarter {
         }
 
     /**
-     * Closes the classic ADB port, or says why it cannot be closed.
+     * Closes the TCP port, or says why it cannot be closed.
      *
      * The port is closed by sending `usb:`, and that is a switch of adbd's mode rather than of one
      * port - the same daemon, and the same switch, that wireless debugging's session lives on. Two
@@ -365,14 +365,14 @@ object AdbStarter {
     }
 
     /**
-     * Opens the classic ADB port and returns whether it is up.
+     * Opens the TCP port and returns whether it is up.
      *
      * The port is only ever created by a `tcpip` request sent over an existing
      * connection, and a reboot clears it (it isn't persistent), so after a reboot the
      * app has nothing to connect to until something sends that request. The wireless
      * port is the only one the app can raise on its own, so this borrows it briefly:
-     * connect, ask adbd to also listen on the classic port, and leave the wireless
-     * connection behind. The caller then starts over the classic port as usual.
+     * connect, ask adbd to also listen on the TCP port, and leave the wireless
+     * connection behind. The caller then starts over the TCP port as usual.
      *
      * Returns false when there is no way to try (no Wi-Fi, or no wireless port found).
      * Throws [AdbPairingRequiredException] when the fallback needs pairing first.
@@ -383,8 +383,8 @@ object AdbStarter {
      * is, or the connection to it fails the way a stale port's does, a fresh port is asked for
      * ([freshWirelessPort]) - at most [MAX_FRESH_PORT_SEARCHES] times, never the same one twice.
      *
-     * [hunt] is the caller's search, kept running for as long as the caller needs a port: with the
-     * experiment on, the asking for wireless debugging that keeps the port alive is part of it.
+     * [hunt] is the caller's search, kept running for as long as the caller needs a port: for
+     * Loopback, requesting wireless debugging, which keeps the port alive, is part of it.
      * Without one, a search of its own is made for this call.
      */
     suspend fun openTcpPort(
@@ -400,7 +400,7 @@ object AdbStarter {
         // nothing, rather than this refusing on the grounds that there is no Wi-Fi when the
         // port was just reached over something else.
         if (!EnvironmentUtils.isWifiConnected() &&
-            !ShizukuSettings.startsWithoutNetwork()
+            !ShizukuSettings.startsOverLoopback()
         ) {
             Diag.info(TAG, "Not opening the ADB port: no Wi-Fi connection to borrow")
             return@withContext false
@@ -495,7 +495,7 @@ object AdbStarter {
     }
 
     /**
-     * Whether a failed connection on the way to opening the classic port is worth another port.
+     * Whether a failed connection on the way to opening the TCP port is worth another port.
      * Logged with the reason when it is, because a port that is passed over silently is the thing
      * that made the stale one impossible to see.
      */
@@ -539,7 +539,7 @@ object AdbStarter {
         // Returning null is the same answer the discovery gives when nothing advertises, and
         // it is the truth here - an older platform has no wireless debugging to advertise.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return null
-        val search = hunt ?: WirelessPortHunt(context, forced = false)
+        val search = hunt ?: WirelessPortHunt(context, requesting = false)
         return try {
             search.fresh(exclude, timeoutMs)
         } catch (e: CancellationException) {
@@ -576,7 +576,7 @@ object AdbStarter {
      * The first of [candidates] that something is listening on, or null when none answers.
      *
      * The ports worth trying before searching for one: the port the setting names, the port the last
-     * start used, and the classic port this app would open. A wireless port is random per boot, so
+     * start used, and the TCP port this app would open. A wireless port is random per boot, so
      * the remembered one is what turns a start that spent fifteen seconds searching into one that
      * connects - and a candidate that answers but is not adbd is no worse than a wrong guess, since
      * the handshake fails at once rather than hanging.

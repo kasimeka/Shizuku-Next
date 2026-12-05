@@ -268,7 +268,7 @@ class WatchdogService : Service() {
         //
         // Root is the exception: it needs neither, so a phone that rebooted and sat locked all
         // night can be recovered without waiting for somebody to pick it up, and a USB start with
-        // the classic port already open is the same kind of start as the wireless one. The
+        // the TCP port already open is the same kind of start as the wireless one. The
         // wireless method itself still waits, because before the unlock it is made in a
         // foreground service this loop does not drive.
         val lockedMethod = ShizukuSettings.getStartMethod()
@@ -377,7 +377,7 @@ class WatchdogService : Service() {
                 if (usbMethod && tcpPort > 0 && EnvironmentUtils.isUsbDebuggingEnabled()) {
                     // Direct TCP restart for the USB method fastest path, no mDNS
                     // needed. A wireless setup must restart over TLS below: taking the
-                    // classic port here is what made a wireless setup come back
+                    // TCP port here is what made a wireless setup come back
                     // reporting itself as USB debugging after a crash.
                     pendingRestart = false
                     AdbStarter.startAdb(applicationContext, tcpPort)
@@ -443,7 +443,7 @@ class WatchdogService : Service() {
      */
     private suspend fun awaitStartEnd() {
         val limit =
-            if (ShizukuSettings.startsWithoutNetwork()) FORCED_IN_FLIGHT_GRACE_MS
+            if (ShizukuSettings.startsOverLoopback()) LOOPBACK_IN_FLIGHT_GRACE_MS
             else IN_FLIGHT_GRACE_MS
         var waited = 0L
         while (waited < limit && AdbStartRun.startInProgress()) {
@@ -727,7 +727,7 @@ class WatchdogService : Service() {
         private const val IN_FLIGHT_GRACE_MS = 90_000L
 
         /** Longer for the no-network start, which searches for its port for up to 130 seconds. */
-        private const val FORCED_IN_FLIGHT_GRACE_MS = 140_000L
+        private const val LOOPBACK_IN_FLIGHT_GRACE_MS = 140_000L
 
         /** How often a restart looks again at whether the start it made has ended. */
         private const val START_END_POLL_MS = 1_000L

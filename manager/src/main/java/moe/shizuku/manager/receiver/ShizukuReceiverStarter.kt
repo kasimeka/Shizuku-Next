@@ -57,7 +57,7 @@ object ShizukuReceiverStarter {
         AWAITING_RETRY,
         CONNECTING,
         WAITING_FOR_UNLOCK,
-        FORCING_WIRELESS,
+        REQUESTING_WIRELESS,
         RUNNING,
         STOPPED
     }
@@ -128,11 +128,11 @@ object ShizukuReceiverStarter {
             userInitiated,
             startInFlight = inFlightAgeMs != null,
             userUnlocked = userUnlocked,
-            // A USB start has the classic port to reach or it has nothing: the port that is
+            // A USB start has the TCP port to reach or it has nothing: the port that is
             // already there is what makes it a locked start rather than one waiting for a cable.
             canStartLocked = canStartBeforeUnlock(
                 startMethod,
-                classicPortOpen = EnvironmentUtils.getAdbTcpPort() > 0
+                tcpPortOpen = EnvironmentUtils.getAdbTcpPort() > 0
             ),
             replaceInFlight = replaceInFlight
         )
@@ -259,7 +259,7 @@ object ShizukuReceiverStarter {
         }
 
         // This used to refuse every ADB start without WRITE_SECURE_SETTINGS, including the
-        // ones that never write anything: a USB start, a classic-port start, and a wireless
+        // ones that never write anything: a USB start, a TCP-port start, and a wireless
         // start whose debugging toggle is already on. On a fresh install where the grant
         // from the previous install is gone that demanded a computer before Shizuku could
         // start at all. Now only the start that actually has to switch wireless debugging on
@@ -290,18 +290,17 @@ object ShizukuReceiverStarter {
         // it starts by itself once the network is up.
         //
         // Which starts need it is asked of the same place the worker asks it, rather than being
-        // read off the method: a start that chose no network (Without Wi-Fi, or the experiment
-        // that makes the same start) needs none, and neither does one that TCP mode has left a
-        // classic port to use. Comparing the method alone refused exactly those - a phone with
-        // Wi-Fi off and the no-network mode on was sent to connect to a Wi-Fi network by the
+        // read off the method: a Loopback start needs none, and neither does one that TCP mode has left a
+        // TCP port to use. Comparing the method alone refused exactly those - a phone with
+        // Wi-Fi off and Loopback chosen was sent to connect to a Wi-Fi network by the
         // wireless card, which passes the plain wireless method, while the same start arriving
         // as an intent went ahead, since an unattended start is never refused (issue #79).
-        val withoutNetwork = startMethod == ShizukuSettings.StartMethod.WIRELESS_NO_NETWORK
-        val wirelessStart = startMethod == ShizukuSettings.StartMethod.WIRELESS || withoutNetwork
+        val overLoopback = startMethod == ShizukuSettings.StartMethod.LOOPBACK
+        val wirelessStart = startMethod == ShizukuSettings.StartMethod.WIRELESS || overLoopback
         val needsNetwork = wirelessStart && StartTransport.wifiRequired(
             EnvironmentUtils.getAdbTcpPort(),
             ShizukuSettings.getTcpMode(),
-            withoutNetwork
+            overLoopback
         )
         if (userInitiated && needsNetwork && !hasWifi && !television) {
             StartStatusReporter.failed(
@@ -458,7 +457,7 @@ object ShizukuReceiverStarter {
             WorkerState.AWAITING_RETRY -> R.string.wadb_notification_retry
             WorkerState.CONNECTING -> R.string.wadb_notification_connecting
             WorkerState.WAITING_FOR_UNLOCK -> R.string.wadb_notification_waiting_for_unlock
-            WorkerState.FORCING_WIRELESS -> R.string.wadb_notification_forcing_wireless
+            WorkerState.REQUESTING_WIRELESS -> R.string.wadb_notification_forcing_wireless
             else -> null
         }
         val msg = if (msgId != null) context.getString(msgId) else null

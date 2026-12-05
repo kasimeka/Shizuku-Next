@@ -36,7 +36,7 @@ class WirelessPortRetryTest {
     }
 
     @Test
-    fun `the classic port is never searched for`() {
+    fun `the TCP port is never searched for`() {
         assertEquals(
             PortRetryDecision.USE_AS_IS,
             decideBeforeConnect(wireless = false, listening = false, searchesUsed = 0)
@@ -92,7 +92,7 @@ class WirelessPortRetryTest {
     }
 
     @Test
-    fun `a classic port has no other port to find`() {
+    fun `a TCP port has no other port to find`() {
         assertEquals(
             PortRetryDecision.GIVE_UP,
             decideAfterConnectFailure(false, false, ConnectFailureKind.REFUSED_OR_CLOSED, 0)

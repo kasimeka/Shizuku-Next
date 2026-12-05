@@ -52,7 +52,7 @@ object StartMethodGuard {
 
     private fun isWireless(@ShizukuSettings.StartMethod method: Int): Boolean =
         method == ShizukuSettings.StartMethod.WIRELESS ||
-            method == ShizukuSettings.StartMethod.WIRELESS_NO_NETWORK
+            method == ShizukuSettings.StartMethod.LOOPBACK
 
     /**
      * The method to use: [configured] unless it cannot run here. Root falls back to Wireless
@@ -85,7 +85,7 @@ object StartMethodGuard {
         droppedRoot = configured == ShizukuSettings.StartMethod.ROOT
         val fallback =
             if (supportsWirelessDebugging() &&
-                (droppedRoot || configured == ShizukuSettings.StartMethod.WIRELESS_NO_NETWORK)
+                (droppedRoot || configured == ShizukuSettings.StartMethod.LOOPBACK)
             ) {
                 ShizukuSettings.StartMethod.WIRELESS
             } else {
@@ -117,7 +117,7 @@ object StartMethodGuard {
     fun isAvailable(@ShizukuSettings.StartMethod method: Int): Boolean = when (method) {
         ShizukuSettings.StartMethod.WIRELESS -> supportsWirelessDebugging()
 
-        ShizukuSettings.StartMethod.WIRELESS_NO_NETWORK -> supportsWirelessDebugging()
+        ShizukuSettings.StartMethod.LOOPBACK -> supportsWirelessDebugging()
 
         // adbd root is an ADB start, so it counts as root only while that fallback is allowed:
         // otherwise picking Root on a debuggable build would still switch USB debugging on.

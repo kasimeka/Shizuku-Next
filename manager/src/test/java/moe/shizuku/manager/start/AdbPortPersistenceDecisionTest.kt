@@ -16,14 +16,14 @@ import org.junit.Test
 class AdbPortPersistenceDecisionTest {
 
     private fun persist(
-        withoutNetwork: Boolean = true,
+        overLoopback: Boolean = true,
         tcpMode: Boolean = true,
         fallbackDevice: Boolean = true,
         declined: Boolean = false,
         refusedOnThisBuild: Boolean = false,
         current: Int? = null,
         wanted: Int = 5555
-    ) = shouldAutoPersistPort(withoutNetwork, tcpMode, fallbackDevice, declined, refusedOnThisBuild, current, wanted)
+    ) = shouldAutoPersistPort(overLoopback, tcpMode, fallbackDevice, declined, refusedOnThisBuild, current, wanted)
 
     @Test
     fun `a head unit starting without wifi gets the port`() {
@@ -37,26 +37,26 @@ class AdbPortPersistenceDecisionTest {
     }
 
     @Test
-    fun `a radio that drops wifi for a hotspot needs the classic port`() {
-        assertTrue(classicPortFallback(hotspotDisplacesClient = true, selinuxNotEnforced = false))
+    fun `a radio that drops wifi for a hotspot needs the TCP port`() {
+        assertTrue(tcpPortFallback(hotspotDisplacesClient = true, selinuxNotEnforced = false))
     }
 
     @Test
-    fun `selinux not enforced needs the classic port without asking a hotspot first`() {
+    fun `selinux not enforced needs the TCP port without asking a hotspot first`() {
         // The head unit whose platform claims its radio does both, or will not say.
-        assertTrue(classicPortFallback(hotspotDisplacesClient = false, selinuxNotEnforced = true))
-        assertTrue(classicPortFallback(hotspotDisplacesClient = null, selinuxNotEnforced = true))
+        assertTrue(tcpPortFallback(hotspotDisplacesClient = false, selinuxNotEnforced = true))
+        assertTrue(tcpPortFallback(hotspotDisplacesClient = null, selinuxNotEnforced = true))
     }
 
     @Test
     fun `a phone whose radio does both and whose selinux is enforced is left alone`() {
-        assertFalse(classicPortFallback(hotspotDisplacesClient = false, selinuxNotEnforced = false))
-        assertFalse(classicPortFallback(hotspotDisplacesClient = null, selinuxNotEnforced = false))
+        assertFalse(tcpPortFallback(hotspotDisplacesClient = false, selinuxNotEnforced = false))
+        assertFalse(tcpPortFallback(hotspotDisplacesClient = null, selinuxNotEnforced = false))
     }
 
     @Test
     fun `only the start without a network asks for it`() {
-        assertFalse(persist(withoutNetwork = false))
+        assertFalse(persist(overLoopback = false))
     }
 
     @Test
@@ -86,18 +86,18 @@ class AdbPortPersistenceDecisionTest {
 
     @Test
     fun `the fallback takes its port back when the method changes or tcp mode goes`() {
-        assertTrue(shouldClearAutoPort(autoApplied = true, withoutNetwork = false, tcpMode = true))
-        assertTrue(shouldClearAutoPort(autoApplied = true, withoutNetwork = true, tcpMode = false))
+        assertTrue(shouldClearAutoPort(autoApplied = true, overLoopback = false, tcpMode = true))
+        assertTrue(shouldClearAutoPort(autoApplied = true, overLoopback = true, tcpMode = false))
     }
 
     @Test
     fun `the fallback keeps its port while the start still needs it`() {
-        assertFalse(shouldClearAutoPort(autoApplied = true, withoutNetwork = true, tcpMode = true))
+        assertFalse(shouldClearAutoPort(autoApplied = true, overLoopback = true, tcpMode = true))
     }
 
     @Test
     fun `a port the user switched on is never the fallback's to take`() {
-        assertFalse(shouldClearAutoPort(autoApplied = false, withoutNetwork = false, tcpMode = false))
+        assertFalse(shouldClearAutoPort(autoApplied = false, overLoopback = false, tcpMode = false))
     }
 
     @Test

@@ -1,11 +1,11 @@
 package moe.shizuku.manager.start
 
 /**
- * How a Loopback start finds adbd on the classic port while it asks for wireless debugging with no Wi-Fi.
+ * How a Loopback start finds adbd on the TCP port while it asks for wireless debugging with no Wi-Fi.
  *
- * The asking makes Android start and stop adbd until it settles: either with the setting at 1 and adbd up, listening
- * on the classic port with USB debugging off (what the start wants), or with the setting at 1 and adbd stopped, which
- * nothing asks out of again (the asking only writes over a 0) until the setting is bounced. The asking also keeps the
+ * The requesting makes Android start and stop adbd until it settles: either with the setting at 1 and adbd up, listening
+ * on the TCP port with USB debugging off (what the start wants), or with the setting at 1 and adbd stopped, which
+ * nothing asks out of again (the requesting only writes over a 0) until the setting is bounced. The requesting also keeps the
  * ADB service busy, and that is the service adbd asks to approve a connection's key, so it stops before connecting,
  * and the port has to still answer once it has: the adbd that answered may have been one the race was about to stop.
  *
@@ -13,18 +13,18 @@ package moe.shizuku.manager.start
  */
 sealed interface LoopbackPortSearch {
     /**
-     * Asking for wireless debugging until adbd answers on the classic port. [onWithoutAdbdSince] is when the setting
+     * Requesting wireless debugging until adbd answers on the TCP port. [onWithoutAdbdSince] is when the setting
      * began reading 1 with nothing answering, if it does.
      */
     data class AwaitingAdbd(val onWithoutAdbdSince: Long? = null) : LoopbackPortSearch
 
-    /** adbd answered and the asking stopped at [since]; it has to answer again [STEADY_MS] later. */
+    /** adbd answered and the requesting stopped at [since]; it has to answer again [STEADY_MS] later. */
     data class VerifyingAdbd(val since: Long) : LoopbackPortSearch
 
-    /** adbd kept answering with the asking stopped: connect to it. */
+    /** adbd kept answering with the requesting stopped: connect to it. */
     data object AdbdReady : LoopbackPortSearch
 
-    /** adbd went away once the asking stopped: this attempt is over, and the next one asks again. */
+    /** adbd went away once the requesting stopped: this attempt is over, and the next one asks again. */
     data object AdbdLost : LoopbackPortSearch
 
     /** What the shell sees at [now] (elapsed realtime, ms). */
@@ -34,7 +34,7 @@ sealed interface LoopbackPortSearch {
         /** Write the setting 0, then 1: AdbDebuggingManager is asked again, and AdbService starts adbd again. */
         BOUNCE,
 
-        /** End the asking (and the wireless search with it). */
+        /** End the requesting (and the wireless search with it). */
         STOP_REQUESTING,
     }
 
@@ -46,7 +46,7 @@ sealed interface LoopbackPortSearch {
         /** How long the setting may read 1 with nothing answering before it is bounced. */
         const val STUCK_ON_WITHOUT_ADBD_MS = 2_000L
 
-        /** How long the port has to keep answering once the asking stops. */
+        /** How long the port has to keep answering once the requesting stops. */
         const val STEADY_MS = 1_000L
 
         val start: LoopbackPortSearch = AwaitingAdbd()

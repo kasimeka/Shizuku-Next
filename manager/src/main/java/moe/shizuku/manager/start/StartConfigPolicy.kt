@@ -17,7 +17,7 @@ object StartConfigPolicy {
 
     enum class TransportMethod {
         WIRELESS,
-        WIRELESS_NO_NETWORK,
+        LOOPBACK,
         USB,
         ROOT,
         SYSTEM;
@@ -25,7 +25,7 @@ object StartConfigPolicy {
         companion object {
             fun fromInt(@StartMethod raw: Int): TransportMethod = when (raw) {
                 StartMethod.WIRELESS -> WIRELESS
-                StartMethod.WIRELESS_NO_NETWORK -> WIRELESS_NO_NETWORK
+                StartMethod.LOOPBACK -> LOOPBACK
                 StartMethod.USB -> USB
                 StartMethod.ROOT -> ROOT
                 StartMethod.SYSTEM -> SYSTEM
@@ -97,7 +97,7 @@ object StartConfigPolicy {
 
     fun evaluate(config: Config): Constraints {
         val tcpRule = when (config.method) {
-            TransportMethod.WIRELESS, TransportMethod.WIRELESS_NO_NETWORK -> Rule.ALLOWED
+            TransportMethod.WIRELESS, TransportMethod.LOOPBACK -> Rule.ALLOWED
             TransportMethod.USB, TransportMethod.ROOT, TransportMethod.SYSTEM -> Rule.NOT_APPLICABLE
         }
 
@@ -109,7 +109,7 @@ object StartConfigPolicy {
 
         val waitForWifiRule = when (config.method) {
             TransportMethod.WIRELESS -> Rule.ALLOWED
-            TransportMethod.WIRELESS_NO_NETWORK -> Rule.IMPOSSIBLE
+            TransportMethod.LOOPBACK -> Rule.IMPOSSIBLE
             TransportMethod.USB, TransportMethod.ROOT, TransportMethod.SYSTEM -> Rule.NOT_APPLICABLE
         }
 
@@ -117,7 +117,7 @@ object StartConfigPolicy {
             TransportMethod.WIRELESS ->
                 if (effectiveTcp) Rule.IMPOSSIBLE else Rule.ALLOWED
             // Loopback keeps adbd up by itself, without USB debugging, TCP mode or not.
-            TransportMethod.WIRELESS_NO_NETWORK -> Rule.ALLOWED
+            TransportMethod.LOOPBACK -> Rule.ALLOWED
             TransportMethod.USB -> Rule.IMPOSSIBLE
             TransportMethod.ROOT ->
                 if (config.adbFallback) Rule.IMPOSSIBLE else Rule.ALLOWED
@@ -127,7 +127,7 @@ object StartConfigPolicy {
         val wirelessAfterStartRule = when (config.method) {
             TransportMethod.WIRELESS -> if (effectiveTcp) Rule.ALLOWED else Rule.IMPOSSIBLE
             // Loopback runs on the wireless debugging setting holding adbd up; turning it off stops the server.
-            TransportMethod.WIRELESS_NO_NETWORK -> Rule.IMPOSSIBLE
+            TransportMethod.LOOPBACK -> Rule.IMPOSSIBLE
             TransportMethod.USB, TransportMethod.ROOT, TransportMethod.SYSTEM -> Rule.ALLOWED
         }
 
@@ -179,7 +179,7 @@ object StartConfigPolicy {
                 keepUsb = true,
                 keepWireless = false
             )
-            TransportMethod.WIRELESS_NO_NETWORK -> RequiredTransports(
+            TransportMethod.LOOPBACK -> RequiredTransports(
                 keepUsb = false,
                 keepWireless = true
             )

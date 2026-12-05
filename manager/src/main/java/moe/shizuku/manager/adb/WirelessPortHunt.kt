@@ -27,7 +27,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import moe.shizuku.manager.AppConstants
-import moe.shizuku.manager.start.ForcedWirelessDebugging
+import moe.shizuku.manager.start.WirelessDebuggingRequest
 import moe.shizuku.manager.start.StartTransport
 import moe.shizuku.manager.start.WirelessPortLog
 import moe.shizuku.manager.start.writeGlobalSetting
@@ -40,7 +40,7 @@ import moe.shizuku.manager.utils.EnvironmentUtils
  * needed, and the latest port it has found.
  *
  * This used to be one `callbackFlow` that ended at the first port: mDNS was stopped, the setting's
- * observer dropped and, with the experiment on, the job asking for wireless debugging cancelled the
+ * observer dropped and, for Loopback, the job asking for wireless debugging cancelled the
  * moment a port resolved. That is the wrong moment to stop. Without a network the framework keeps
  * switching `adb_wifi_enabled` back to 0, and every switch back on can give adbd a new random TLS
  * port, so a port found at that moment could be gone before the connection that needed it was made
@@ -50,20 +50,20 @@ import moe.shizuku.manager.utils.EnvironmentUtils
  * the first.
  *
  * Nothing starts until the first [fresh]: a start that already has a port to try has no use for a
- * search, and with the experiment on the search is a hotspot and a lot of settings writes.
+ * search, and for Loopback the search is a hotspot and a lot of settings writes.
  *
- * @param forced the experiment: no network, so the hotspot and the writes stand in for the toggle.
- * @param promoteForHotspot called before the hotspot is asked for (forced only); the platform
+ * @param requesting Loopback: no network, so the hotspot and the writes stand in for the toggle.
+ * @param promoteForHotspot called before the hotspot is asked for (requesting only); the platform
  *   gates the request on the app being in the foreground.
- * @param onForcing called when the start begins asking for wireless debugging (forced only).
+ * @param onForcing called when the start begins asking for wireless debugging (requesting only).
  * @param onWaitingForUnlock called when the network has to be authorized behind a lock screen.
- * @param failFastOnHotspot give up at the first refusal of the hotspot (forced only), with the
+ * @param failFastOnHotspot give up at the first refusal of the hotspot (requesting only), with the
  *   reason as the failure [fresh] throws, instead of asking again and carrying on without one.
  *   For a start that began before the unlock, where a refusal is likely to be the lock's.
  */
 class WirelessPortHunt(
     context: Context,
-    private val forced: Boolean,
+    private val requesting: Boolean,
     private val promoteForHotspot: suspend () -> Unit = {},
     private val onForcing: () -> Unit = {},
     private val onWaitingForUnlock: () -> Unit = {},
@@ -117,7 +117,7 @@ class WirelessPortHunt(
         if (closed) return null
         ensureStarted()
         while (true) {
-            // Not under the timeout: the clock starts when a search is running (for the experiment,
+            // Not under the timeout: the clock starts when a search is running (for Loopback,
             // after the hotspot attempt, which can take longer than the whole window would).
             // Unbounded, as the discovery deadline always was while the network waited to be
             // authorized: that wait can be as long as it takes somebody to unlock the phone. A
@@ -157,7 +157,7 @@ class WirelessPortHunt(
         // reported this the refusal came back as ERROR_INCOMPATIBLE_MODE on a start that had no
         // reason to fail. The call resumes once the start is actually in the foreground, which is
         // the state the request is gated on.
-        if (forced) promoteForHotspot()
+        if (requesting) promoteForHotspot()
 
         val discovery = AdbMdns(appContext, AdbMdns.TLS_CONNECT) { p ->
             if (p.second > 0) {
@@ -169,18 +169,18 @@ class WirelessPortHunt(
             override fun onChange(selfChange: Boolean) {
                 when (EnvironmentUtils.wirelessDebuggingState()) {
                     // Reading 0 is the framework refusing the setting again, which is precisely the
-                    // state the experiment is asking it out of, so it must not end the attempt:
+                    // state Loopback is requesting it out of, so it must not end the attempt:
                     // closing here killed the whole thing about a second in, before the hotspot was
                     // up or the writes had a chance, and the result was a start that only ever said
                     // it was waiting.
-                    DebugSwitchState.OFF -> if (awaitingAuth && !forced) {
+                    DebugSwitchState.OFF -> if (awaitingAuth && !requesting) {
                         fail(SecurityException("Network is not authorized for wireless debugging"))
                     } else handleAuth()
                     DebugSwitchState.ON -> startDiscovery()
                     // Android 17 QPR3 hides the setting, so 0 no longer says the framework
                     // turned it off. Keep the search alive instead of treating a redacted read
                     // as an authorization failure.
-                    DebugSwitchState.UNKNOWN -> if (!forced) startDiscovery()
+                    DebugSwitchState.UNKNOWN -> if (!requesting) startDiscovery()
                 }
             }
         }
@@ -212,12 +212,12 @@ class WirelessPortHunt(
         // advertised next to it. The callback fires when the hotspot attempt is over, whether it
         // came up or not - the latter keeps the discovery attempt a start without a hotspot always
         // had.
-        if (forced) {
+        if (requesting) {
             onForcing()
             nudgeJob = scope.launch {
-                ForcedWirelessDebugging.nudge(
+                WirelessDebuggingRequest.nudge(
                     appContext,
-                    { message -> Diag.info(AppConstants.TAG, "Forced wireless debugging: $message") },
+                    { message -> Diag.info(AppConstants.TAG, "Requesting wireless debugging: $message") },
                     failFast = failFastOnHotspot,
                     onFailFast = { reason ->
                         Diag.warn(AppConstants.TAG, "Forced wireless debugging gave up: $reason")
@@ -267,7 +267,7 @@ class WirelessPortHunt(
     }
 
     /**
-     * Starts the search again over whatever interface there is now. The forced start gives its
+     * Starts the search again over whatever interface there is now. The requesting start gives its
      * hotspot up for Wi-Fi, and takes it again, on a device where the two cannot coexist; a search
      * that began over the other one may never be sent a query on this one.
      */
@@ -288,7 +288,7 @@ class WirelessPortHunt(
 
     @RequiresApi(Build.VERSION_CODES.R)
     private fun handleAuth() {
-        // Only once: this is called again every time the setting changes, and the experiment
+        // Only once: this is called again every time the setting changes, and Loopback
         // makes it change over and over. A second call would post the same "waiting for unlock"
         // notification again and leave another receiver behind.
         synchronized(lock) {
@@ -315,11 +315,11 @@ class WirelessPortHunt(
             }
         }
 
-        // With the experiment on, the attempt keeps discovering: it is fighting a setting the
+        // For Loopback, the attempt keeps discovering: it is fighting a setting the
         // framework keeps reverting, so every revert would otherwise end the only thing that ends
         // the attempt, and the start would wait forever instead of retrying. The daemon can also be
         // up while the setting reads 0, which is the state discovery should stay out for.
-        if (!forced) {
+        if (!requesting) {
             state.update { it.copy(discovering = false) }
             synchronized(lock) { mdns }?.stop()
         }
@@ -346,7 +346,7 @@ class WirelessPortHunt(
     }
 
     private companion object {
-        /** How often the forced search looks at the wireless port's property. */
+        /** How often the requesting search looks at the wireless port's property. */
         const val TLS_PROPERTY_POLL_MS = 1_000L
     }
 }

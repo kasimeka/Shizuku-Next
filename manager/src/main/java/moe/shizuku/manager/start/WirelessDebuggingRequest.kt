@@ -39,7 +39,7 @@ import moe.shizuku.manager.utils.Diag
  *
  * See thedjchi/Shizuku issue 165 for the behaviour this follows.
  */
-object ForcedWirelessDebugging {
+object WirelessDebuggingRequest {
 
     /** The setting the framework watches. */
     private const val KEY_WIFI_ENABLED = "adb_wifi_enabled"
@@ -188,7 +188,7 @@ object ForcedWirelessDebugging {
         // Wi-Fi network the device is connected to, and the hotspot is what disconnects it - and
         // takes the car's internet away for as long as it is held. So no hotspot at all: the start
         // waits for Wi-Fi, which on a head unit is the phone joining a few seconds after the radio
-        // comes up. A start without any network is the persistent classic port's job there.
+        // comes up. A start without any network is the persistent TCP port's job there.
         val wifiWanted = ClientWifi.wantsWifi(context)
         val displaces = ClientWifi.hotspotDisplacesClient(context)
         if (shouldAvoidHotspot(wifiWanted, displaces)) {
@@ -269,7 +269,7 @@ object ForcedWirelessDebugging {
 
         Diag.info(
             AppConstants.TAG,
-            "Forced wireless debugging: asked $writes times over $passes passes, " +
+            "Requesting wireless debugging: asked $writes times over $passes passes, " +
                 "hotspot ${if (reservation == null) "not running" else "running"}"
         )
     }
@@ -310,7 +310,7 @@ object ForcedWirelessDebugging {
         }
         Diag.info(
             AppConstants.TAG,
-            "Forced wireless debugging: waited for Wi-Fi without a hotspot, asked $asked times"
+            "Requesting wireless debugging: waited for Wi-Fi without a hotspot, asked $asked times"
         )
     }
 
@@ -386,7 +386,7 @@ object ForcedWirelessDebugging {
         attempts: Int = HOTSPOT_ATTEMPTS
     ): Boolean {
         // The local-only hotspot arrived with Android 8 (API 26) and the class it is held in
-        // does not exist below it. The experiment that reaches this is only ever useful on a
+        // does not exist below it. A Loopback start that reaches this is only ever useful on a
         // modern platform anyway, so on an older one there is nothing to try, and that is what
         // is reported rather than a NoClassDefFoundError.
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {

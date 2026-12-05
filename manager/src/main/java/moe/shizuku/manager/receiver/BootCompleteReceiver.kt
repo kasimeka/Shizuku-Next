@@ -49,8 +49,8 @@ class BootCompleteReceiver : BroadcastReceiver() {
             manuallyStopped = ShizukuSettings.getManuallyStopped(),
             canStartLocked = canStartBeforeUnlock(
                 ShizukuSettings.getStartMethod(),
-                // A classic port left open across the reboot is all a USB start needs.
-                classicPortOpen = EnvironmentUtils.getAdbTcpPort() > 0
+                // A TCP port left open across the reboot is all a USB start needs.
+                tcpPortOpen = EnvironmentUtils.getAdbTcpPort() > 0
             )
         )) {
             StartNowDecision.START_LOCKED ->

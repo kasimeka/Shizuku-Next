@@ -207,7 +207,7 @@ public class ShizukuSettings {
         StartMethod.USB,
         StartMethod.SYSTEM,
         StartMethod.ROOT,
-        StartMethod.WIRELESS_NO_NETWORK,
+        StartMethod.LOOPBACK,
     })
     @Retention(SOURCE)
     public @interface StartMethod {
@@ -221,7 +221,7 @@ public class ShizukuSettings {
          * and over until it stays on, over a local-only hotspot where needed. What makes it work is
          * a platform bug, so a system update can stop it working.
          */
-        int WIRELESS_NO_NETWORK = 4;
+        int LOOPBACK = 4;
     }
 
     @StartMethod
@@ -231,7 +231,7 @@ public class ShizukuSettings {
             // A wireless start with the old experiment switched on is what the method now is.
             if (prefs.getBoolean(Keys.KEY_FORCE_WIRELESS_DEBUGGING, false)
                     && prefs.getInt(Keys.KEY_START_METHOD, StartMethod.WIRELESS) == StartMethod.WIRELESS) {
-                prefs.edit().putInt(Keys.KEY_START_METHOD, StartMethod.WIRELESS_NO_NETWORK).apply();
+                prefs.edit().putInt(Keys.KEY_START_METHOD, StartMethod.LOOPBACK).apply();
             }
             prefs.edit().remove(Keys.KEY_FORCE_WIRELESS_DEBUGGING).apply();
         }
@@ -243,7 +243,7 @@ public class ShizukuSettings {
             // stored choice can be moved to USB for good.
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R
                     && (method == StartMethod.WIRELESS
-                    || method == StartMethod.WIRELESS_NO_NETWORK)) {
+                    || method == StartMethod.LOOPBACK)) {
                 method = StartMethod.USB;
                 prefs.edit().putInt(Keys.KEY_START_METHOD, method).apply();
             }
@@ -268,8 +268,8 @@ public class ShizukuSettings {
     }
 
     /** Whether starts go without a network: the Without Wi-Fi method is the one chosen. */
-    public static boolean startsWithoutNetwork() {
-        return getStartMethod() == StartMethod.WIRELESS_NO_NETWORK;
+    public static boolean startsOverLoopback() {
+        return getStartMethod() == StartMethod.LOOPBACK;
     }
 
     public static void setStartMethod(@StartMethod int method) {
@@ -578,7 +578,7 @@ public class ShizukuSettings {
     }
 
     /**
-     * Keep the classic ADB port open across reboots by writing persist.adb.tcp.port, so a
+     * Keep the TCP port open across reboots by writing persist.adb.tcp.port, so a
      * start after a reboot has a port to use with no network, no hotspot and no race.
      *
      * The property belongs to adbd's own security context, so this can only ever work on a

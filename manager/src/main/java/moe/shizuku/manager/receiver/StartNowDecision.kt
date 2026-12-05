@@ -58,15 +58,15 @@ internal fun decideStartNow(
  * to wait for the unlock with the rest, which is why a phone that rebooted and then sat locked
  * overnight kept a root server down until the morning, though nothing about it needed the unlock.
  *
- * USB only when [classicPortOpen]: that start is a connection to the phone's own ADB port, and one
+ * USB only when [tcpPortOpen]: that start is a connection to the phone's own ADB port, and one
  * that has to be opened first is a connection somebody at a computer makes. A port left open by
  * `adb tcpip` that survives the reboot is the same thing the wireless start uses, so there is
  * nothing to wait for.
  *
  * The system method opens an activity a locked phone cannot show, so it still waits.
  */
-internal fun canStartBeforeUnlock(method: Int, classicPortOpen: Boolean = false): Boolean =
+internal fun canStartBeforeUnlock(method: Int, tcpPortOpen: Boolean = false): Boolean =
     method == moe.shizuku.manager.ShizukuSettings.StartMethod.WIRELESS ||
-        method == moe.shizuku.manager.ShizukuSettings.StartMethod.WIRELESS_NO_NETWORK ||
+        method == moe.shizuku.manager.ShizukuSettings.StartMethod.LOOPBACK ||
         method == moe.shizuku.manager.ShizukuSettings.StartMethod.ROOT ||
-        (method == moe.shizuku.manager.ShizukuSettings.StartMethod.USB && classicPortOpen)
+        (method == moe.shizuku.manager.ShizukuSettings.StartMethod.USB && tcpPortOpen)

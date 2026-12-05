@@ -248,7 +248,7 @@ fun SettingsScreen(
     // rows that only exist to manage wireless debugging are not offered at all.
     val wirelessSupported = remember { StartMethodGuard.supportsWirelessDebugging() }
     var waitForWifi by remember { mutableStateOf(ShizukuSettings.getWaitForWifi()) }
-    val withoutNetwork = wirelessSupported && startMethod == ShizukuSettings.StartMethod.WIRELESS_NO_NETWORK
+    val overLoopback = wirelessSupported && startMethod == ShizukuSettings.StartMethod.LOOPBACK
     var persistAdbPort by remember { mutableStateOf(ShizukuSettings.getPersistAdbPort()) }
     // Read off the main thread: finding out runs commands.
     val selinuxPermissive by produceState(initialValue = false) {
@@ -455,7 +455,7 @@ fun SettingsScreen(
     var systemStartDialog by remember { mutableStateOf(false) }
     var updateDialog by remember { mutableStateOf(false) }
 
-    // Whether the experiment can write the setting it is made of, which is what decides if it
+    // Whether Loopback can write the setting it works through, which is what decides if it
     // is offered at all. It arrives without this screen being told - a running Shizuku grants
     // itself the permission, and `pm grant` from a computer does the same - so it is read
     // again every time the screen is come back to rather than once when it is built.
@@ -1727,10 +1727,10 @@ fun SettingsScreen(
         // there is no root. The list has to show the same choice, even though it cannot run,
         // rather than opening with nothing selected.
         val rootUnavailable = startMethod == ShizukuSettings.StartMethod.ROOT && !rootAvailable
-        val noNetworkValue = ShizukuSettings.StartMethod.WIRELESS_NO_NETWORK.toString()
+        val noNetworkValue = ShizukuSettings.StartMethod.LOOPBACK.toString()
         // It works by writing the settings provider, which needs WRITE_SECURE_SETTINGS: a running
         // Shizuku grants it itself. The method stays selectable once chosen, so it can be left.
-        val noNetworkUnavailable = !writeSecureSettings && !withoutNetwork
+        val noNetworkUnavailable = !writeSecureSettings && !overLoopback
         ChoiceDialog(
             title = stringResource(R.string.settings_start_method),
             options = buildList {
@@ -1738,7 +1738,7 @@ fun SettingsScreen(
                 // offered only where the platform has something for them to connect to.
                 if (wirelessSupported) {
                     add(ShizukuSettings.StartMethod.WIRELESS.toString() to stringResource(R.string.start_method_wireless))
-                    add(noNetworkValue to stringResource(R.string.start_method_wireless_no_network))
+                    add(noNetworkValue to stringResource(R.string.start_method_loopback))
                 }
                 add(ShizukuSettings.StartMethod.USB.toString() to stringResource(R.string.start_method_usb))
                 add(ShizukuSettings.StartMethod.SYSTEM.toString() to stringResource(R.string.start_method_system))
@@ -1756,7 +1756,7 @@ fun SettingsScreen(
                     noNetworkValue,
                     stringResource(
                         if (noNetworkUnavailable) R.string.settings_needs_write_secure_settings
-                        else R.string.start_method_wireless_no_network_detail
+                        else R.string.start_method_loopback_detail
                     )
                 )
             },

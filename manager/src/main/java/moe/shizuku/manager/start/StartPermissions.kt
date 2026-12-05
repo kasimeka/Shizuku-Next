@@ -45,7 +45,7 @@ fun Context.hasPermission(permission: String): Boolean =
 /**
  * Whether a start over [method] is going to need local-network discovery and so the
  * permission above. A wireless start discovers the TLS port; a USB start only needs that
- * discovery when the classic port is closed and it has to borrow a connection to open it.
+ * discovery when the TCP port is closed and it has to borrow a connection to open it.
  */
 fun Context.needsLocalNetworkPermissionFor(@ShizukuSettings.StartMethod method: Int): Boolean {
     val permission = localNetworkPermission() ?: return false
@@ -108,7 +108,7 @@ fun Context.canWriteSecureSettings(): Boolean =
  * Whether [startMethod] is going to need a secure setting written before it can work.
  *
  * Only the wireless flow ever does: it may have to switch wireless debugging on, and the
- * TLS port isn't advertised without it. USB and the classic ADB port need nothing of the
+ * TLS port isn't advertised without it. USB and the TCP port need nothing of the
  * sort, and neither does a wireless start where the toggle is already on so those
  * shouldn't be held up for a permission they won't use.
  *
@@ -125,7 +125,7 @@ fun Context.canWriteSecureSettings(): Boolean =
  */
 fun Context.needsWriteSecureSettingsFor(@ShizukuSettings.StartMethod startMethod: Int): Boolean =
     (startMethod == ShizukuSettings.StartMethod.WIRELESS ||
-        startMethod == ShizukuSettings.StartMethod.WIRELESS_NO_NETWORK) &&
+        startMethod == ShizukuSettings.StartMethod.LOOPBACK) &&
         EnvironmentUtils.wirelessDebuggingState() == DebugSwitchState.OFF
 
 /**
@@ -259,12 +259,12 @@ fun localHotspotPermission(): String? =
  * permission above.
  *
  * Only a no-network start asks for the hotspot; every other method uses an existing interface or
- * the classic ADB port, so it would be a prompt for something the start never touches.
+ * the TCP port, so it would be a prompt for something the start never touches.
  */
 fun Context.needsLocalHotspotPermissionFor(@ShizukuSettings.StartMethod method: Int): Boolean {
     val permission = localHotspotPermission() ?: return false
     if (hasPermission(permission)) return false
-    return method == ShizukuSettings.StartMethod.WIRELESS_NO_NETWORK
+    return method == ShizukuSettings.StartMethod.LOOPBACK
 }
 
 /**

@@ -965,7 +965,7 @@ object Hiding {
             val unmatched = exits.toMutableList()
             stops[packageName].orEmpty().sorted().forEach { stop ->
                 unmatched
-                    .filter { kotlin.math.abs(it - stop) <= FORCED_STOP_SLACK_MS }
+                    .filter { kotlin.math.abs(it - stop) <= LOOPBACK_STOP_SLACK_MS }
                     .minByOrNull { kotlin.math.abs(it - stop) }
                     ?.let { unmatched.remove(it) }
             }
@@ -996,7 +996,7 @@ object Hiding {
     private val managerStops = ManagerStops()
 
     /** How far either side of a stop of ours an exit record is taken to be that stop. */
-    private const val FORCED_STOP_SLACK_MS = 3_000L
+    private const val LOOPBACK_STOP_SLACK_MS = 3_000L
 
     private val PACKAGE_NAME = Regex("""[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+""")
 

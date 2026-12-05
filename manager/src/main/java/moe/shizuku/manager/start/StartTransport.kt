@@ -5,8 +5,8 @@ package moe.shizuku.manager.start
  * device.
  *
  * Two of them carry a start: the wireless (TLS) port, which is found over mDNS and so
- * needs a network interface, and the classic ADB port, which is a number that is already
- * known and needs nothing at all. TCP mode is what keeps the classic port open, so once
+ * needs a network interface, and the TCP port, which is a number that is already
+ * known and needs nothing at all. TCP mode is what keeps the TCP port open, so once
  * it is on and the port is there a start does not need Wi-Fi which is the point of the
  * mode, and what makes a restart after a reboot work on a device with no network.
  *
@@ -22,15 +22,15 @@ object StartTransport {
     /**
      * Whether a start has to wait for a network before it can reach the TLS port.
      *
-     * [withoutNetwork] is a start over the Without Wi-Fi method, which asks for wireless debugging
+     * [overLoopback] is a start over the Without Wi-Fi method, which asks for wireless debugging
      * without a network at all: waiting for one would gate the exact start it exists to make
      * possible, which is why it overrides everything else here.
      */
-    fun wifiRequired(tcpPort: Int, tcpMode: Boolean, withoutNetwork: Boolean = false): Boolean =
-        !withoutNetwork && (tcpPort <= 0 || !tcpMode)
+    fun wifiRequired(tcpPort: Int, tcpMode: Boolean, overLoopback: Boolean = false): Boolean =
+        !overLoopback && (tcpPort <= 0 || !tcpMode)
 
     /**
-     * Whether a start should go over the classic ADB port rather than look for a wireless one.
+     * Whether a start should go over the TCP port rather than look for a wireless one.
      *
      * The USB method is that port, and a platform without wireless debugging has no other; what is
      * added here is the port TCP mode is keeping open, which is the one that mode exists to provide.
@@ -51,26 +51,26 @@ object StartTransport {
      * wireless debugging back on, which is what the start after that stop has to do. Issue #71:
      * a start there failed with the toggles still off, and needed the toggle switched on by hand.
      */
-    fun classicPortInUse(
+    fun tcpPortInUse(
         usbMethod: Boolean,
         tlsSupported: Boolean,
         tcpPort: Int,
         tcpMode: Boolean,
         portListening: Boolean
     ): Boolean = usbMethod || !tlsSupported ||
-        (tcpMode && classicPortFallback(tcpPort) != null && portListening)
+        (tcpMode && tcpPortFallback(tcpPort) != null && portListening)
 
     /**
      * The port to use when discovery over mDNS has found nothing, or null when there is
      * nothing to fall back to.
      */
-    fun classicPortFallback(tcpPort: Int): Int? = tcpPort.takeIf { it > 0 }
+    fun tcpPortFallback(tcpPort: Int): Int? = tcpPort.takeIf { it > 0 }
 
     /**
      * The ports a start should try, in order, before it searches for one over mDNS.
      *
      * Three answers to the same question, and the order is what they are worth: what the platform
-     * says the classic port is, what the last start actually reached adbd on - a wireless port is
+     * says the TCP port is, what the last start actually reached adbd on - a wireless port is
      * random per boot, so this is the one that makes a restart instant - and the port this app
      * would open itself. [configured] and [appTcpPort] are often the same number and the last one
      * is often absent, which is why the list is cleaned here rather than at each caller: a port
@@ -87,7 +87,7 @@ object StartTransport {
      * when the line also says which of the guesses it was.
      */
     enum class PortSource(val label: String) {
-        CLASSIC_PROPERTY("classic port property"),
+        TCP_PORT_PROPERTY("TCP port property"),
         TLS_PROPERTY("service.adb.tls.port"),
         REMEMBERED("remembered from the last start"),
         APP_SETTING("TCP port setting"),
@@ -115,7 +115,7 @@ object StartTransport {
     /**
      * Whether the port the last start reached adbd on can still be the port adbd listens on.
      *
-     * A classic port is a number the app or the user chose, and it comes back with TCP mode on every
+     * A TCP port is a number the app or the user chose, and it comes back with TCP mode on every
      * boot, so it stays a candidate. A wireless (TLS) port is drawn at random whenever adbd brings
      * its wireless server up, and that happens at every boot: one recorded in an earlier boot is
      * stale by definition, and the log of the phone that reported this showed exactly that, a first
@@ -153,7 +153,7 @@ object StartTransport {
         remembered: Int?,
         appTcpPort: Int
     ): List<PortCandidate> = listOf(
-        PortCandidate(configured, PortSource.CLASSIC_PROPERTY),
+        PortCandidate(configured, PortSource.TCP_PORT_PROPERTY),
         PortCandidate(tlsProperty, PortSource.TLS_PROPERTY),
         PortCandidate(remembered ?: -1, PortSource.REMEMBERED),
         PortCandidate(appTcpPort, PortSource.APP_SETTING)

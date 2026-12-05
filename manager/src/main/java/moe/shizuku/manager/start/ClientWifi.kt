@@ -30,7 +30,7 @@ import moe.shizuku.manager.utils.Diag
  * hotspot would remove.
  *
  * So on a device where the hotspot displaces the client and Wi-Fi is wanted, the forced start does
- * not raise a hotspot at all; it waits for Wi-Fi (see [ForcedWirelessDebugging]), and the classic
+ * not raise a hotspot at all; it waits for Wi-Fi (see [WirelessDebuggingRequest]), and the classic
  * port that outlives a reboot (see [AdbPortPersistence]) is what starts it without a network.
  * Nothing here changes a device whose radio does both.
  */

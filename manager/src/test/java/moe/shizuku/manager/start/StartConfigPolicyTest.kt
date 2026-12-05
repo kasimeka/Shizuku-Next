@@ -34,7 +34,7 @@ class StartConfigPolicyTest {
     @Test
     fun `loopback forbids waitForWifi and wireless after start, and allows usb after start`() {
         listOf(false, true).forEach { tcp ->
-            val c = StartConfigPolicy.evaluate(Config(method = TransportMethod.WIRELESS_NO_NETWORK, tcpMode = tcp))
+            val c = StartConfigPolicy.evaluate(Config(method = TransportMethod.LOOPBACK, tcpMode = tcp))
             assertEquals(Rule.IMPOSSIBLE, c.waitForWifi)
             assertEquals(Rule.ALLOWED, c.autoDisableUsbAfterStart)
             assertEquals(Rule.IMPOSSIBLE, c.autoDisableWirelessAfterStart)

@@ -67,7 +67,7 @@ const val MAX_FRESH_PORT_SEARCHES = 3
  * Before a connection: a wireless port that nothing answers on is not worth a connect.
  *
  * The connect itself retries five times over ten seconds, which is a long time to spend on a
- * socket that refused on the first. A classic port is never searched for - there is no other
+ * socket that refused on the first. A TCP port is never searched for - there is no other
  * port to find - and once the searches are used up the port is left to say what is wrong.
  */
 internal fun decideBeforeConnect(

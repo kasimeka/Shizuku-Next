@@ -816,7 +816,7 @@ fun HomeScreen(bottomPadding: Dp) {
                     val reasonText = losses.map { loss ->
                         when (loss) {
                             AdbEnvironment.Loss.ShizukuStops -> stringResource(R.string.debug_switch_off_only_transport)
-                            is AdbEnvironment.Loss.ClassicPortCloses ->
+                            is AdbEnvironment.Loss.TcpPortCloses ->
                                 stringResource(R.string.debug_switch_off_classic_port, loss.port)
                         }
                     }.joinToString("\n\n")
@@ -894,27 +894,27 @@ fun HomeScreen(bottomPadding: Dp) {
                             val canWriteSettings = context.canWriteSecureSettings()
                             ExpressiveCard(
                                 icon = Icons.Outlined.WifiTethering,
-                                title = stringResource(R.string.home_wireless_no_network_title),
+                                title = stringResource(R.string.home_loopback_title),
                                 // It can spend two minutes asking before it either starts or gives
                                 // up, and a card that only spins for that long reads as stuck.
                                 body = stringResource(
                                     when {
                                         !canWriteSettings -> R.string.settings_needs_write_secure_settings
                                         startStatus is StartStatus.Starting &&
-                                            (startedWithoutNetwork || ShizukuSettings.startsWithoutNetwork()) ->
+                                            (startedWithoutNetwork || ShizukuSettings.startsOverLoopback()) ->
                                             R.string.home_wireless_adb_starting_without_wifi
-                                        else -> R.string.home_wireless_no_network_summary
+                                        else -> R.string.home_loopback_summary
                                     }
                                 ),
                                 enabled = !running && canWriteSettings,
                                 onClick = {
                                     startedWithoutNetwork = true
-                                    startWithRequiredPermissions(ShizukuSettings.StartMethod.WIRELESS_NO_NETWORK) {
+                                    startWithRequiredPermissions(ShizukuSettings.StartMethod.LOOPBACK) {
                                         ShizukuReceiverStarter.start(
                                             context,
                                             userInitiated = true,
-                                            startMethod = ShizukuSettings.StartMethod.WIRELESS_NO_NETWORK,
-                                            reason = "home-wireless-no-network"
+                                            startMethod = ShizukuSettings.StartMethod.LOOPBACK,
+                                            reason = "home-loopback"
                                         )
                                     }
                                 }
@@ -923,7 +923,7 @@ fun HomeScreen(bottomPadding: Dp) {
                         ExpressiveCard(
                             icon = Icons.Rounded.Usb,
                             title = stringResource(R.string.home_usb_adb_title),
-                            // A USB start needs the classic port. On Android 11 and newer with no
+                            // A USB start needs the TCP port. On Android 11 and newer with no
                             // network and no port, the wireless card above is the other way; on
                             // older versions there is no wireless method, so the ADB command is.
                             body = if (!wirelessSupported &&

@@ -84,7 +84,7 @@ class StartNowDecisionTest {
     @Test
     fun `the wireless methods and root can start before the unlock`() {
         assertTrue(canStartBeforeUnlock(ShizukuSettings.StartMethod.WIRELESS))
-        assertTrue(canStartBeforeUnlock(ShizukuSettings.StartMethod.WIRELESS_NO_NETWORK))
+        assertTrue(canStartBeforeUnlock(ShizukuSettings.StartMethod.LOOPBACK))
         // Root was the one that waited for no reason: libsu needs no credential storage, so a
         // phone that rebooted and stayed locked kept a root server down until it was unlocked.
         assertTrue(canStartBeforeUnlock(ShizukuSettings.StartMethod.ROOT))
@@ -96,16 +96,16 @@ class StartNowDecisionTest {
     fun `a USB start can run before the unlock only when its port is already there`() {
         assertFalse(canStartBeforeUnlock(ShizukuSettings.StartMethod.USB))
         assertFalse(
-            canStartBeforeUnlock(ShizukuSettings.StartMethod.USB, classicPortOpen = false)
+            canStartBeforeUnlock(ShizukuSettings.StartMethod.USB, tcpPortOpen = false)
         )
         assertTrue(
-            canStartBeforeUnlock(ShizukuSettings.StartMethod.USB, classicPortOpen = true)
+            canStartBeforeUnlock(ShizukuSettings.StartMethod.USB, tcpPortOpen = true)
         )
     }
 
     @Test
     fun `an open port changes nothing for the methods that never need one`() {
-        assertTrue(canStartBeforeUnlock(ShizukuSettings.StartMethod.ROOT, classicPortOpen = false))
-        assertFalse(canStartBeforeUnlock(ShizukuSettings.StartMethod.SYSTEM, classicPortOpen = true))
+        assertTrue(canStartBeforeUnlock(ShizukuSettings.StartMethod.ROOT, tcpPortOpen = false))
+        assertFalse(canStartBeforeUnlock(ShizukuSettings.StartMethod.SYSTEM, tcpPortOpen = true))
     }
 }

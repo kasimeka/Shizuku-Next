@@ -24,17 +24,17 @@ internal object StartRetryRule {
      * and the network, neither of which changes in the next couple of minutes without somebody
      * doing something - and when somebody does something, they can press Start.
      */
-    const val FORCED_ATTEMPTS = 3
+    const val LOOPBACK_ATTEMPTS = 3
 
     /**
      * Whether a failed start should be retried after it made [attemptsMade] attempts.
      *
      * An unforced start is unchanged: its worker carries a Wi-Fi constraint, so a retry is a wait
      * for the network as much as another attempt, and a start that cannot succeed now may well
-     * succeed once the phone has one. A forced start has no such constraint - the experiment is
+     * succeed once the phone has one. A Loopback start has no such constraint - Loopback is
      * exactly the promise that no network is needed - so what is left of its retries is the heavy
      * attempt itself, and there is a limit past which it is only repeating that.
      */
     fun shouldRetry(forced: Boolean, attemptsMade: Int): Boolean =
-        !forced || attemptsMade < FORCED_ATTEMPTS
+        !forced || attemptsMade < LOOPBACK_ATTEMPTS
 }

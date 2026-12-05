@@ -57,14 +57,14 @@ class AdbStartWorker(context: Context, params: WorkerParameters) :
      * hour later still starts.
      */
     private fun retryOrGiveUp(): Result {
-        val forced = requestedMethod == ShizukuSettings.StartMethod.WIRELESS_NO_NETWORK
+        val forced = requestedMethod == ShizukuSettings.StartMethod.LOOPBACK
         val attemptsMade = runAttemptCount + 1
         if (StartRetryRule.shouldRetry(forced, attemptsMade)) {
             if (forced) {
                 Diag.info(
                     AppConstants.TAG,
-                    "Forced wireless start failed (attempt $attemptsMade of " +
-                        "${StartRetryRule.FORCED_ATTEMPTS}); retrying"
+                    "Loopback start failed (attempt $attemptsMade of " +
+                        "${StartRetryRule.LOOPBACK_ATTEMPTS}); retrying"
                 )
             }
             return Result.retry()
@@ -75,7 +75,7 @@ class AdbStartWorker(context: Context, params: WorkerParameters) :
         // already put on the status card; this says in the log why the attempts have ended.
         Diag.warn(
             AppConstants.TAG,
-            "Forced wireless start gave up: ${StartRetryRule.FORCED_ATTEMPTS} attempts could " +
+            "Forced wireless start gave up: ${StartRetryRule.LOOPBACK_ATTEMPTS} attempts could " +
                 "not turn wireless debugging on without a network"
         )
         (applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
@@ -161,14 +161,14 @@ class AdbStartWorker(context: Context, params: WorkerParameters) :
             val cb = Constraints.Builder()
             // Waiting for a network is only worth it when the start has no other way to
             // reach the port: a wireless start needs one to find the TLS port over mDNS,
-            // while a classic port that TCP mode keeps open needs nothing, and a start
+            // while a TCP port that TCP mode keeps open needs nothing, and a start
             // that has one would sit on this constraint forever on a device with no Wi-Fi.
             // `immediate` (a start the user asked for) skips the wait either way: they get
             // an answer now instead of a job that sits there.
             val needsNetwork = StartTransport.wifiRequired(
                 EnvironmentUtils.getAdbTcpPort(),
                 ShizukuSettings.getTcpMode(),
-                startMethod == ShizukuSettings.StartMethod.WIRELESS_NO_NETWORK
+                startMethod == ShizukuSettings.StartMethod.LOOPBACK
             )
             if (needsNetwork && !immediate)
                 cb.setRequiredNetworkType(NetworkType.UNMETERED)

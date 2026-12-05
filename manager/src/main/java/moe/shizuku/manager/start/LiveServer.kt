@@ -28,7 +28,7 @@ fun Context.liveAdbEnvironment(
     usbDebugging = usbDebugging,
     wirelessDebugging = wirelessDebugging,
     wifiConnected = ClientWifi.isEnabled(this) == true && EnvironmentUtils.isWifiConnected(),
-    classicPort = AdbEnvironment.ClassicPort.of(EnvironmentUtils.getAdbTcpPort()),
+    tcpPort = AdbEnvironment.TcpPort.of(EnvironmentUtils.getAdbTcpPort()),
     server = liveServerKind(),
 )
 
@@ -48,7 +48,7 @@ fun Context.runningAsLabel(): String? = liveServerKind().labelRes()?.let(::getSt
 fun Context.runningAsSuffix(): String = runningAsLabel()?.let { " · $it" } ?: ""
 
 /**
- * The ADB transports adbd offers right now: the classic port if something answers on it (the property outlives
+ * The ADB transports adbd offers right now: the TCP port if something answers on it (the property outlives
  * adbd, so it is asked, not read), and wireless debugging if its server is up or its switch reads on. Blocks for a
  * local connect, so not on the main thread.
  */

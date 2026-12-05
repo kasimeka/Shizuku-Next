@@ -67,7 +67,7 @@ object EnvironmentUtils {
     fun isWifiRequired(): Boolean = StartTransport.wifiRequired(
         getAdbTcpPort(),
         ShizukuSettings.getTcpMode(),
-        ShizukuSettings.startsWithoutNetwork()
+        ShizukuSettings.startsOverLoopback()
     )
 
     /** When root was last asked for, -1 before it ever was. See [isRooted]. */

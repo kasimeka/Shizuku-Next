@@ -18,7 +18,7 @@ import moe.shizuku.manager.utils.ShizukuStateMachine
 import java.io.File
 
 /**
- * Keeping the classic ADB port open across reboots.
+ * Keeping the TCP port open across reboots.
  *
  * adbd listens on the port in `persist.adb.tcp.port` every time it starts, which is the
  * only way to have a port waiting after a reboot: `service.adb.tcp.port`, the one `adb
@@ -36,7 +36,7 @@ import java.io.File
  *
  * The setting is off until someone turns it on, with one exception, [reconcile]: on a device
  * where a hotspot cannot start the server, because raising one takes down the Wi-Fi the
- * framework insists on, the classic port is the only way "Start without Wi-Fi" can mean what it
+ * framework insists on, the TCP port is the only way "Start without Wi-Fi" can mean what it
  * says - and so on a device whose SELinux is not enforced, where the write is known to go
  * through and the boot start then needs no hotspot at all (on Android 13 the hotspot never gets
  * adbd's wireless server started without a Wi-Fi network anyway). There the first start that
@@ -174,15 +174,15 @@ object AdbPortPersistence {
     }.getOrDefault(false).also { selinuxNotEnforcedCache = it }
 
     /**
-     * Whether the start without Wi-Fi rests on the classic port on this device rather than on a
+     * Whether the start without Wi-Fi rests on the TCP port on this device rather than on a
      * hotspot: one that takes Wi-Fi down, where the hotspot cannot get adbd's wireless server
      * started, or one whose policy lets the shell keep the port across reboots, where the port
      * makes the boot start need no network at all. Known without raising a hotspot first on the
      * latter, which is what makes the head unit start from its first boot after a start that got
      * through. False on a phone whose radio does both and whose SELinux is enforced.
      */
-    fun needsClassicPortFallback(context: Context): Boolean =
-        classicPortFallback(ClientWifi.hotspotDisplacesClient(context), selinuxNotEnforced())
+    fun needsTcpPortFallback(context: Context): Boolean =
+        tcpPortFallback(ClientWifi.hotspotDisplacesClient(context), selinuxNotEnforced())
 
     /**
      * After a start that got through: brings the persistent port in line with what the no-network
@@ -199,10 +199,10 @@ object AdbPortPersistence {
     }
 
     private suspend fun reconcileLocked(context: Context, method: Int) {
-        val withoutNetwork = method == ShizukuSettings.StartMethod.WIRELESS_NO_NETWORK
+        val overLoopback = method == ShizukuSettings.StartMethod.LOOPBACK
         val tcpMode = ShizukuSettings.getTcpMode()
 
-        if (shouldClearAutoPort(ShizukuSettings.getPersistAdbPortAuto(), withoutNetwork, tcpMode)) {
+        if (shouldClearAutoPort(ShizukuSettings.getPersistAdbPortAuto(), overLoopback, tcpMode)) {
             when (applyLocked(false)) {
                 Outcome.APPLIED -> {
                     ShizukuSettings.setPersistAdbPort(false)
@@ -219,7 +219,7 @@ object AdbPortPersistence {
         }
 
         val wanted = ShizukuSettings.getTcpPort()
-        val fallbackDevice = needsClassicPortFallback(context)
+        val fallbackDevice = needsTcpPortFallback(context)
         // A port the user switched on is theirs even when this write brings it to a new port:
         // only the fallback's own port may be taken back when the start no longer needs it.
         val userOwned =
@@ -228,7 +228,7 @@ object AdbPortPersistence {
         val refusedHere = ShizukuSettings.getPersistAdbPortRefusedBuild() == Build.FINGERPRINT
         // Everything that needs no shell first: on a device the fallback is not for, this is
         // where it ends, without a single command sent.
-        if (!shouldAutoPersistPort(withoutNetwork, tcpMode, fallbackDevice, declined, refusedHere, null, wanted)) {
+        if (!shouldAutoPersistPort(overLoopback, tcpMode, fallbackDevice, declined, refusedHere, null, wanted)) {
             return
         }
 
@@ -241,7 +241,7 @@ object AdbPortPersistence {
             }
             return
         }
-        if (!shouldAutoPersistPort(withoutNetwork, tcpMode, fallbackDevice, declined, refusedHere, current, wanted)) {
+        if (!shouldAutoPersistPort(overLoopback, tcpMode, fallbackDevice, declined, refusedHere, current, wanted)) {
             return
         }
 
@@ -251,7 +251,7 @@ object AdbPortPersistence {
                 if (!userOwned) ShizukuSettings.setPersistAdbPortAuto(true)
                 Diag.info(
                     AppConstants.TAG,
-                    "Start without Wi-Fi: the classic ADB port $wanted stays open after a reboot, " +
+                    "Start without Wi-Fi: the TCP port $wanted stays open after a reboot, " +
                         "so this device starts without a network"
                 )
             }
@@ -297,35 +297,35 @@ internal fun writeOutcome(exitCode: Int, readBack: Int?, port: Int): AdbPortPers
     }
 
 /**
- * Whether a device needs the classic port for its start without Wi-Fi (see
- * [AdbPortPersistence.needsClassicPortFallback]): a hotspot takes Wi-Fi down, or SELinux is not
+ * Whether a device needs the TCP port for its start without Wi-Fi (see
+ * [AdbPortPersistence.needsTcpPortFallback]): a hotspot takes Wi-Fi down, or SELinux is not
  * enforced. An unknown answer about the hotspot counts as "no".
  */
-internal fun classicPortFallback(hotspotDisplacesClient: Boolean?, selinuxNotEnforced: Boolean): Boolean =
+internal fun tcpPortFallback(hotspotDisplacesClient: Boolean?, selinuxNotEnforced: Boolean): Boolean =
     hotspotDisplacesClient == true || selinuxNotEnforced
 
 /**
  * Whether the no-network fallback should write the persistent ADB port: the start is the one
- * without a network, TCP mode keeps the classic port (without it every start closes the port
- * again), the device needs the classic port ([classicPortFallback]), the user has not switched the port off,
+ * without a network, TCP mode keeps the TCP port (without it every start closes the port
+ * again), the device needs the TCP port ([tcpPortFallback]), the user has not switched the port off,
  * this build has not refused it, and the property does not already say [wanted]. [current] is
  * null when it is not known yet, which is the cheap first pass before anything asks the shell.
  * On a phone whose radio holds a hotspot next to Wi-Fi and whose SELinux is enforced this is always false.
  */
 internal fun shouldAutoPersistPort(
-    withoutNetwork: Boolean,
+    overLoopback: Boolean,
     tcpMode: Boolean,
     fallbackDevice: Boolean,
     declined: Boolean,
     refusedOnThisBuild: Boolean,
     current: Int?,
     wanted: Int
-): Boolean = withoutNetwork && tcpMode && fallbackDevice && !declined &&
+): Boolean = overLoopback && tcpMode && fallbackDevice && !declined &&
     !refusedOnThisBuild && wanted > 0 && current != wanted
 
 /**
  * Whether a persistent port the fallback wrote should go: the start is no longer the one without
  * a network, or TCP mode is off. A port the user switched on is never the fallback's to take.
  */
-internal fun shouldClearAutoPort(autoApplied: Boolean, withoutNetwork: Boolean, tcpMode: Boolean): Boolean =
-    autoApplied && (!withoutNetwork || !tcpMode)
+internal fun shouldClearAutoPort(autoApplied: Boolean, overLoopback: Boolean, tcpMode: Boolean): Boolean =
+    autoApplied && (!overLoopback || !tcpMode)

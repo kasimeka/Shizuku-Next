@@ -9,7 +9,7 @@ import org.junit.Test
 import java.net.ServerSocket
 
 /**
- * The decision in front of closing the classic ADB port.
+ * The decision in front of closing the TCP port.
  *
  * Closing it is `usb:` on adbd, not a change to a port, so it can take away the session the phone
  * is currently being debugged over. Which of those states the phone is in is checked here rather
