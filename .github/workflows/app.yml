@@ -123,10 +123,10 @@ jobs:
           VERSION=""
           for KIND in debug release; do
             FILE=$(ls manager/build/outputs/apk/$KIND/*.apk)
-            BUILD=$(echo "$(basename "$FILE")" | sed -E 's/^shizuku-(.*)-(debug|release)\.apk/\1/')
+            BUILD=$(echo "$(basename "$FILE")" | sed -E 's/^kirizuku-v(.*)-(debug|release)\.apk/\1/')
             [ -z "$VERSION" ] && VERSION="$BUILD"
 
-            NAME="shizuku-$VERSION"
+            NAME="kirizuku-v$VERSION"
             [ "$KIND" = "debug" ] && NAME="$NAME-debug"
             NAME="$NAME.apk"
 
