@@ -1,5 +1,6 @@
 package moe.shizuku.manager.ui.screen
 
+import moe.shizuku.manager.utils.findActivity
 import moe.shizuku.manager.start.liveAdbEnvironment
 import moe.shizuku.manager.start.AdbEnvironment
 import androidx.compose.runtime.DisposableEffect
@@ -133,7 +134,6 @@ import moe.shizuku.manager.start.StartConfigPolicy
 import moe.shizuku.manager.start.applyAdbWithoutDeveloperOptions
 import moe.shizuku.manager.start.restoreDeveloperOptions
 import moe.shizuku.manager.start.startMethodLabelRes
-import moe.shizuku.manager.utils.AppLocale
 import moe.shizuku.manager.utils.CustomTabsHelper
 import moe.shizuku.manager.utils.EnvironmentUtils
 import moe.shizuku.manager.utils.SelinuxMode
@@ -146,7 +146,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import rikka.shizuku.manager.ShizukuLocales
 
 /** The agent a system uid start goes through, checked for when it is not running yet. */
 private const val FOTA_AGENT_PACKAGE = "com.sdet.fotaagent"
@@ -277,8 +276,6 @@ fun SettingsScreen(
     var updateMode by remember { mutableStateOf(ShizukuSettings.getUpdateMode()) }
     var nightMode by remember { mutableStateOf(ShizukuSettings.getNightMode()) }
     var themeDialog by remember { mutableStateOf(false) }
-    var languageDialog by remember { mutableStateOf(false) }
-    var language by remember { mutableStateOf(ShizukuSettings.getLanguageTag()) }
     var useSystemColor by remember {
         mutableStateOf(ShizukuSettings.getPreferences().getBoolean(ShizukuSettings.Keys.KEY_USE_SYSTEM_COLOR, true))
     }
@@ -492,8 +489,6 @@ fun SettingsScreen(
     // language screen sets it too, and the framework rebuilds the activities rather than the
     // process, so the row would go on naming the language that used to be chosen.
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        AppLocale.reconcile(context)
-        language = ShizukuSettings.getLanguageTag()
         writeSecureSettings = context.canWriteSecureSettings()
         readLive()
     }
@@ -1321,25 +1316,6 @@ fun SettingsScreen(
                             )
                         }
                     }
-                    item {
-                        SegmentedListItem(
-                            centerSlots = true,
-                            leadingContent = { SettingsIcon(Icons.Outlined.Translate) },
-                            headlineContent = { Text(stringResource(R.string.settings_language)) },
-                            // The row says which language is in force, because the choice is now
-                            // made here and there is nowhere else to look it up.
-                            supportingContent = {
-                                Text(
-                                    if (language == AppLocale.SYSTEM) stringResource(R.string.settings_language_system)
-                                    else AppLocale.label(language)
-                                )
-                            },
-                            trailingContent = {
-                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
-                            },
-                            onClick = { languageDialog = true }
-                        )
-                    }
                 }
             }
             }
@@ -1564,7 +1540,6 @@ fun SettingsScreen(
             confirmButton = {
                 PillButton(onClick = {
                     restorePending = null
-                    val oldLanguage = ShizukuSettings.getLanguageTag()
                     val oldNightMode = ShizukuSettings.getNightMode()
                     scope.launch {
                         val count = withContext(Dispatchers.IO) {
@@ -1585,23 +1560,11 @@ fun SettingsScreen(
                             Toast.LENGTH_LONG
                         ).show()
 
-                        val newLanguage = ShizukuSettings.getLanguageTag()
                         val newNightMode = ShizukuSettings.getNightMode()
-                        val languageChanged = oldLanguage != newLanguage
-                        val themeChanged = oldNightMode != newNightMode
-
                         AppCompatDelegate.setDefaultNightMode(newNightMode)
                         ThemeState.refresh()
-                        AppLocale.select(context, newLanguage)
-
-                        val activity = AppLocale.activityOf(context)
-                        val needsRecreate =
-                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                !languageChanged && !themeChanged
-                            } else {
-                                !themeChanged
-                            }
-                        if (needsRecreate) activity?.recreate()
+                        // A night mode change recreates the activity itself; anything else restored needs it done here.
+                        if (oldNightMode == newNightMode) context.findActivity()?.recreate()
                     }
                 }) { Text(stringResource(R.string.settings_backup_restore_action)) }
             },
@@ -1712,29 +1675,6 @@ fun SettingsScreen(
             dismissButton = {
                 PillButtonQuiet(onClick = { customAccentDialog = false }) {
                     Text(stringResource(android.R.string.cancel))
-                }
-            }
-        )
-    }
-
-    if (languageDialog) {
-        val systemLabel = stringResource(R.string.settings_language_system)
-        ChoiceDialog(
-            title = stringResource(R.string.settings_language),
-            options = ShizukuLocales.LOCALES.map { tag ->
-                tag to if (tag == AppLocale.SYSTEM) systemLabel else AppLocale.label(tag)
-            },
-            selected = language,
-            onDismiss = { languageDialog = false },
-            onSelect = { tag ->
-                languageDialog = false
-                language = tag
-                AppLocale.select(context, tag)
-                // Android 13+ rebuilds the activities itself when the per-app locale changes.
-                // Below that nothing does, so the context wrapped in attachBaseContext would go
-                // on being the old language until the next launch.
-                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-                    AppLocale.activityOf(context)?.recreate()
                 }
             }
         )

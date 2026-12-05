@@ -18,7 +18,6 @@ import java.util.Locale;
 import moe.shizuku.manager.service.WatchdogService;
 import moe.shizuku.manager.receiver.BootCompleteReceiver;
 import moe.shizuku.manager.receiver.WatchdogAlarmReceiver;
-import moe.shizuku.manager.utils.AppLocale;
 import moe.shizuku.manager.utils.Token;
 import moe.shizuku.manager.utils.EmptySharedPreferencesImpl;
 import moe.shizuku.manager.utils.EnvironmentUtils;
@@ -46,9 +45,7 @@ public class ShizukuSettings {
 
         /** The mode that watch is holding, or -1 when it is not holding one. */
         public static final String KEY_RINGER_LOCK_MODE = "ringer_lock_mode";
-        public static final String KEY_LANGUAGE = "language";
         public static final String KEY_TRANSLATION = "translation";
-        public static final String KEY_TRANSLATION_CONTRIBUTORS = "translation_contributors";
         public static final String KEY_LIGHT_THEME = "light_theme";
         public static final String KEY_NIGHT_MODE = "night_mode";
         public static final String KEY_BLACK_NIGHT_THEME = "black_night_theme";
@@ -769,30 +766,6 @@ public class ShizukuSettings {
 
     public static void setRequireGrantAuthentication(boolean enable) {
         getPreferences().edit().putBoolean(Keys.KEY_REQUIRE_GRANT_AUTHENTICATION, enable).apply();
-    }
-
-    /**
-     * The language the user chose, as a BCP 47 tag, or [AppLocale.SYSTEM] to follow the device.
-     *
-     * What is stored is the tag and not a `Locale`, because the tag is what the framework per-app
-     * locale takes on Android 13+, and because a tag is still meaningful for a language this build
-     * has no resources for.
-     */
-    public static String getLanguageTag() {
-        String tag = getPreferences().getString(Keys.KEY_LANGUAGE, null);
-        return TextUtils.isEmpty(tag) ? AppLocale.SYSTEM : tag;
-    }
-
-    public static void setLanguageTag(String tag) {
-        getPreferences().edit().putString(Keys.KEY_LANGUAGE, tag).apply();
-    }
-
-    public static Locale getLocale() {
-        String tag = getLanguageTag();
-        if (AppLocale.SYSTEM.equals(tag)) {
-            return Locale.getDefault();
-        }
-        return Locale.forLanguageTag(tag);
     }
 
     public static int getUpdateMode() {

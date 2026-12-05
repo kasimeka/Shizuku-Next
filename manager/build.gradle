@@ -7,7 +7,6 @@ plugins {
     id "org.jetbrains.kotlin.plugin.compose"
     id "org.jetbrains.kotlin.plugin.serialization"
     id "dev.rikka.tools.refine"
-    id "dev.rikka.tools.autoresconfig"
     id "dev.rikka.tools.materialthemebuilder"
 }
 
@@ -100,12 +99,6 @@ android {
     }
 }
 
-autoResConfig {
-    generatedClassFullName = "rikka.shizuku.manager.ShizukuLocales"
-    generateRes = false
-    generatedArrayFirstItem = "SYSTEM"
-    generateLocaleConfig = true
-}
 
 materialThemeBuilder {
     themes {

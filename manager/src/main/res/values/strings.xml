@@ -825,7 +825,7 @@
     <string name="settings_adb_without_developer_options_confirm">Turn off</string>
     <string name="settings_adb_without_developer_options_failed">Shizuku could not change the settings. Grant WRITE_SECURE_SETTINGS on the permissions page first.</string>
     <string name="settings_wait_for_wifi">Wait for Wi-Fi</string>
-    <string name="settings_wait_for_wifi_summary">Automatic Shizuku restarts wait for an unmetered Wi-Fi connection. Doesn\'t work with Loopback, USB debugging, Root or System.</string>
+    <string name="settings_wait_for_wifi_summary">Automatic Shizuku restarts wait for an unmetered Wi-Fi connection. Only works with the Wireless debugging start method.</string>
     <!-- One wording for every switch that is nothing but a settings write, so they all say the
          same thing about the permission the write needs. -->
     <string name="settings_needs_write_secure_settings">Needs the WRITE_SECURE_SETTINGS permission. Start Shizuku once to grant it, then come back.</string>
@@ -860,8 +860,6 @@
     <string name="settings_after_start_cuts_usb">Not available right now: Shizuku is running through ADB with wireless debugging off, so USB debugging is what keeps it running.</string>
     <string name="settings_after_start_cuts_wireless">Not available right now: Shizuku is running through ADB with USB debugging off, so wireless debugging is what keeps it running.</string>
     <string name="settings_auto_disable_usb_after_start_summary">Turn off USB debugging after Shizuku starts. Doesn\'t work with the USB debugging start method, with Wireless debugging while TCP mode is on, or with Root while ADB fallback is on.</string>
-    <string name="settings_language">Language</string>
-    <string name="settings_language_system">System default</string>
     <string name="settings_black_night_theme">Amoled Black</string>
     <string name="settings_black_night_theme_summary">Use a pure black theme in dark mode</string>
     <string name="settings_amoled_background_only">Black background only</string>

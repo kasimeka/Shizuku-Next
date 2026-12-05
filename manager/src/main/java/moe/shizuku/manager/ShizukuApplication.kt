@@ -14,7 +14,6 @@ import moe.shizuku.manager.receiver.WatchdogAlarmReceiver
 import moe.shizuku.manager.service.HidingWatchService
 import moe.shizuku.manager.service.RingerLockService
 import moe.shizuku.manager.service.WatchdogService
-import moe.shizuku.manager.utils.AppLocale
 import moe.shizuku.manager.utils.BootTimeline
 import moe.shizuku.manager.utils.Diag
 import moe.shizuku.manager.utils.ShizukuStateMachine
@@ -72,10 +71,6 @@ class ShizukuApplication : Application() {
         // installs from before this read the component back and can be stuck disabled with
         // start on boot switched on.
         ShizukuSettings.updateBootReceiver(context)
-        // The chosen language, which lives in two places depending on the release: the framework
-        // per-app locale from Android 13, and LocaleDelegate - what the activities wrap their
-        // context with - below it. AppLocale knows which is which.
-        AppLocale.initialize(this)
         AppCompatDelegate.setDefaultNightMode(ShizukuSettings.getNightMode())
 
         // Not before the first unlock: the watchdog is not direct-boot aware, so a process that woke

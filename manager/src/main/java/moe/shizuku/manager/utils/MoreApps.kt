@@ -1,5 +1,6 @@
 package moe.shizuku.manager.utils
 
+import android.content.ContextWrapper
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -38,7 +39,7 @@ object MoreApps {
 
         // A browser launched from anything that is not an activity needs a task of its own; in
         // the app it is an activity, so this only matters if the caller was something else.
-        val host = AppLocale.activityOf(context) ?: context
+        val host = context.findActivity() ?: context
         if (host !is Activity) {
             intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
@@ -72,4 +73,14 @@ object MoreApps {
             // question, not a browser answering one.
             .firstOrNull { it != "android" }
     }
+}
+
+/** The activity this context belongs to, through any wrappers, or null when it is not an activity's. */
+fun Context.findActivity(): Activity? {
+    var current: Context? = this
+    while (current is ContextWrapper) {
+        if (current is Activity) return current
+        current = current.baseContext
+    }
+    return null
 }
