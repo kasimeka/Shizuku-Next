@@ -627,8 +627,7 @@
     <string name="action_pair">Parear</string>
     <string name="start_failed_pairing_required">Este dispositivo não está pareado via depuração por Wi-Fi. Pareie-o novamente.</string>
     <string name="start_failed_connection_lost">A conexão ADB foi fechada durante o início. Tente novamente.</string>
-    <string name="start_failed_usb_no_port">Nenhuma porta ADB local está aberta. O Android a limpa a cada reinicialização, e reabri-la exige uma conexão ativa. Conecte-se ao Wi-Fi para o Shizuku reabri-la via depuração por Wi-Fi, execute <b>adb tcpip 5555</b> pelo computador ou escolha <b>Iniciar sem Wi-Fi</b> como método de inicialização.</string>
-    <string name="start_failed_usb_no_port_no_option">Nenhuma porta ADB local está aberta. O Android limpa essa configuração toda vez que o dispositivo é reiniciado. Para reabri-la, é necessário usar uma conexão de rede temporariamente. Conecte-se ao Wi-Fi uma vez ou execute <b>adb tcpip 5555</b> em um computador.</string>
+    <string name="start_failed_usb_no_port">Nenhuma porta ADB local está aberta. O Android a limpa a cada reinicialização, e reabri-la exige uma conexão ativa. Conecte-se ao Wi-Fi para o Shizuku reabri-la via depuração por Wi-Fi, execute <b>adb tcpip %1$d</b> pelo computador ou escolha <b>Iniciar sem Wi-Fi</b> como método de inicialização.</string>
     <string name="start_failed_root_unavailable">O root não está mais disponível neste dispositivo, então o Shizuku não pode iniciar via root. Escolha outro método de início.</string>
     <string name="start_failed_adb_root">O acesso root via ADB não está disponível. Ative a depuração USB em uma build do Android com suporte à depuração ou escolha outro método de inicialização.</string>
     <string name="start_failed_system_needs_app">O método de início do sistema deve ser iniciado a partir do aplicativo.</string>

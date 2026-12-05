@@ -627,8 +627,7 @@
     <string name="action_pair">Accoppia</string>
     <string name="start_failed_pairing_required">Questo dispositivo non è accoppiato per il debug wireless. Accoppialo di nuovo.</string>
     <string name="start_failed_connection_lost">La connessione ADB è stata chiusa all\'avvio. Riprova.</string>
-    <string name="start_failed_usb_no_port">Nessuna porta ADB locale è aperta: Android la chiude a ogni riavvio e, per riaprirla, serve una connessione di cui servirsi. Connettiti al Wi-Fi e Shizuku la riaprirà tramite il debug wireless, esegui <b>adb tcpip 5555</b> da un computer, oppure scegli <b>Avvia senza Wi-Fi</b> come metodo di avvio per avviare invece tramite il debug wireless.</string>
-    <string name="start_failed_usb_no_port_no_option">Nessuna porta ADB locale è aperta. Android la chiude a ogni riavvio e, per riaprirla, serve una connessione di rete a cui appoggiarsi. Connettiti una volta a una rete Wi-Fi oppure esegui <b>adb tcpip 5555</b> da un computer.</string>
+    <string name="start_failed_usb_no_port">Nessuna porta ADB locale è aperta: Android la chiude a ogni riavvio e, per riaprirla, serve una connessione di cui servirsi. Connettiti al Wi-Fi e Shizuku la riaprirà tramite il debug wireless, esegui <b>adb tcpip %1$d</b> da un computer, oppure scegli <b>Avvia senza Wi-Fi</b> come metodo di avvio per avviare invece tramite il debug wireless.</string>
     <string name="start_failed_root_unavailable">Il root non è più disponibile su questo dispositivo, quindi Shizuku non può avviarsi tramite root. Scegli un altro metodo di avvio.</string>
     <string name="start_failed_adb_root">Il root ADB non è disponibile. Attiva il debug USB su una build debuggable oppure scegli un altro metodo di avvio.</string>
     <string name="start_failed_system_needs_app">Il metodo di avvio di sistema deve essere eseguito dall\'app.</string>

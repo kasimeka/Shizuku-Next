@@ -715,8 +715,7 @@ intent:#Intent;action=android.intent.action.VIEW;data=https://example.com;end
     <string name="action_pair">أقرن</string>
     <string name="start_failed_pairing_required">هذا الجهاز غير مقرن بـ \"التصحيح اللاسلكي\"، أقرنه مجددا.</string>
     <string name="start_failed_connection_lost">أُغلق اتصال ADB أثناء البدء. أعد المحاولة.</string>
-    <string name="start_failed_usb_no_port">لم يتم فتح أي منفذ ADB محلي. يقوم نظام أندرويد بإغلاقه عند كل إعادة تشغيل، وإعادة فتحه تتطلب اتصالاً مؤقتاً. اتصل بشبكة الإنترنت وسيقوم Shizuku بإعادة فتحه عبر \"التصحيح اللاسلكي\"، أو قم بتشغيل <b>adb tcpip 5555</b> من الكمبيوتر، أو اختر <b>البدء بدون Wi-Fi</b> كطريقة تشغيل؛ لتبدأ عبر \"التصحيح اللاسلكي\" بدلاً من ذلك.</string>
-    <string name="start_failed_usb_no_port_no_option">لا يوجد منفذ ADB محلي مفتوح. يقوم أندرويد بإزالته عند كل إعادة تشغيل، وإعادة فتحه يحتاج إلى اتصال بالشبكة للاقتراض. اتصل بشبكة Wi-Fi مرة واحدة، أو قم بتشغيل <b>adb tcpip 5555</b> من جهاز الكمبيوتر.</string>
+    <string name="start_failed_usb_no_port">لم يتم فتح أي منفذ ADB محلي. يقوم نظام أندرويد بإغلاقه عند كل إعادة تشغيل، وإعادة فتحه تتطلب اتصالاً مؤقتاً. اتصل بشبكة الإنترنت وسيقوم Shizuku بإعادة فتحه عبر \"التصحيح اللاسلكي\"، أو قم بتشغيل <b>adb tcpip %1$d</b> من الكمبيوتر، أو اختر <b>البدء بدون Wi-Fi</b> كطريقة تشغيل؛ لتبدأ عبر \"التصحيح اللاسلكي\" بدلاً من ذلك.</string>
     <string name="start_failed_root_unavailable">لم يعد الروت متوفرًا على هذا الجهاز، لذلك لا يمكن لـ Shizuku البدء من خلال الروت. اختر طريقة بدء أخرى.</string>
     <string name="start_failed_adb_root">جذر ADB غير متوفر. تمكين تصحيح أخطاء USB على إصدار قابل للتصحيح، أو اختر طريقة بدء أخرى.</string>
     <string name="start_failed_system_needs_app">يجب أن تبدأ طريقة بدء النظام من التطبيق.</string>

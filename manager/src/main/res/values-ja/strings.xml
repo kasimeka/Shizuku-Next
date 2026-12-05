@@ -626,8 +626,7 @@
     <string name="action_pair">ペア</string>
     <string name="start_failed_pairing_required">このデバイスはワイヤレスデバッグ用にペアリングされていません。もう一度ペアリングしてください。</string>
     <string name="start_failed_connection_lost">ADB 接続は開始中に閉じられました。もう一度やり直してください。</string>
-    <string name="start_failed_usb_no_port">現在、ローカルのADBポートは開いていません。Androidは再起動のたびにこのポートを閉じてしまうため、再度開くには接続を確立する必要があります。Wi-Fiに接続してShizuku経由でワイヤレスデバッグを有効にするか、PCから<b>「adb tcpip 5555」</b>コマンドを実行してください。あるいは、起動方法として<b>「Wi-Fiなしで開始」</b>を選択し、ワイヤレスデバッグを利用して開始することも可能です。</string>
-    <string name="start_failed_usb_no_port_no_option">ローカルADBポートが開いていません。Androidは再起動するたびにポートを閉じるため、再び開くにはネットワーク接続が必要です。一度Wi-Fiに接続するか、パソコンから<b>adb tcpip 5555</b>を実行してください。</string>
+    <string name="start_failed_usb_no_port">現在、ローカルのADBポートは開いていません。Androidは再起動のたびにこのポートを閉じてしまうため、再度開くには接続を確立する必要があります。Wi-Fiに接続してShizuku経由でワイヤレスデバッグを有効にするか、PCから<b>「adb tcpip %1$d」</b>コマンドを実行してください。あるいは、起動方法として<b>「Wi-Fiなしで開始」</b>を選択し、ワイヤレスデバッグを利用して開始することも可能です。</string>
     <string name="start_failed_root_unavailable">この端末ではルートが利用できないため、シズクはルートからやり直すことはできません。別のスタート方法を選択してください。</string>
     <string name="start_failed_adb_root">ADBのroot権限を利用できません。デバッグ可能なビルドでUSBデバッグを有効にするか、別の起動方法を選択してください。</string>
     <string name="start_failed_system_needs_app">システム起動方法はアプリから起動する必要があります。</string>

@@ -625,8 +625,7 @@
     <string name="action_pair">配對</string>
     <string name="start_failed_pairing_required">此裝置尚未完成無線偵錯配對。請重新配對。</string>
     <string name="start_failed_connection_lost">ADB 連線在啟動時已關閉，請重試。</string>
-    <string name="start_failed_usb_no_port">沒有已開啟的本地 ADB 連接埠——Android 每次重啟都會清除它，重新開啟需要借用一次連線。連線 Wi-Fi 後 Shizuku 會透過無線偵錯重新開啟；也可以在電腦上執行 <b>adb tcpip 5555</b>，或將啟動方式設為 <b>無 Wi-Fi 啟動</b> 改由無線偵錯啟動。</string>
-    <string name="start_failed_usb_no_port_no_option">沒有已開啟的本地 ADB 連接埠。Android 每次重新啟動都會清除它，重新開啟需要借用網路連線。請連線一次 Wi-Fi，或在電腦上執行 <b>adb tcpip 5555</b>。</string>
+    <string name="start_failed_usb_no_port">沒有已開啟的本地 ADB 連接埠——Android 每次重啟都會清除它，重新開啟需要借用一次連線。連線 Wi-Fi 後 Shizuku 會透過無線偵錯重新開啟；也可以在電腦上執行 <b>adb tcpip %1$d</b>，或將啟動方式設為 <b>無 Wi-Fi 啟動</b> 改由無線偵錯啟動。</string>
     <string name="start_failed_root_unavailable">此裝置不再有 root，Shizuku 無法透過 root 啟動。請選擇其他啟動方式。</string>
     <string name="start_failed_adb_root">ADB root 無法使用。請在可偵錯的版本上啟用 USB 偵錯，或選擇其他啟動方式。</string>
     <string name="start_failed_system_needs_app">系統啟動方式必須在應用程式內使用。</string>

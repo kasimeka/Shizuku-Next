@@ -47,7 +47,8 @@ sealed interface StartStatus {
  * screen shows the reason (and a fix action where one exists).
  */
 /** The message shown when a USB start finds no classic ADB port. */
-fun Context.usbStartNoPortMessage(): String = getString(R.string.start_failed_usb_no_port)
+fun Context.usbStartNoPortMessage(): String =
+    getString(R.string.start_failed_usb_no_port, ShizukuSettings.getTcpPort())
 
 /** Display name of a start method, shared by the home and settings screens. */
 @StringRes

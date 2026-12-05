@@ -410,7 +410,7 @@
     <string name="action_pair">Paring</string>
     <string name="start_failed_pairing_required">Denne enheten er ikke koblet for trådløs feilsøking. Koble den til igjen.</string>
     <string name="start_failed_connection_lost">ADB-tilkoblingen ble lukket under start. Prøv igjen.</string>
-    <string name="start_failed_usb_no_port">Ingen lokal ADB-port er åpen Android nullstiller den på hver omstart og må ha en tilkobling for å låne. Koble til Wi-Fi og Shizuku vil gjenåpne det over trådløs feilsøking, kjør <b>adb tcpip 5555</b> fra en datamaskin. eller velg <b>Start uten Wi-Fi</b> som startmetoden for å starte med trådløs feilsøking i stedet.</string>
+    <string name="start_failed_usb_no_port">Ingen lokal ADB-port er åpen Android nullstiller den på hver omstart og må ha en tilkobling for å låne. Koble til Wi-Fi og Shizuku vil gjenåpne det over trådløs feilsøking, kjør <b>adb tcpip %1$d</b> fra en datamaskin. eller velg <b>Start uten Wi-Fi</b> som startmetoden for å starte med trådløs feilsøking i stedet.</string>
     <string name="start_failed_root_unavailable">Root er ikke lenger tilgjengelig på denne enheten, så Shizuku kan ikke starte med root. Velg en annen startmetode.</string>
     <string name="start_failed_system_needs_app">Systemets startmetode må startes fra appen.</string>
     <string name="start_failed_system_no_exploit">Denne enheten sender ikke Samsung FOTA agens (kom.sdet. otaagent), som er den eneste komponenten startmetoden kan bruke, så det er ikke noe å eskalere med her. Bytt system startmetode til egendefinert kommando: appen viser deg hva du skal kjøre med en eskalering av enheten har.</string>
