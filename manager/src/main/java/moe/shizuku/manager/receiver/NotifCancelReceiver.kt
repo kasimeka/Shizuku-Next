@@ -9,8 +9,6 @@ import moe.shizuku.manager.ShizukuSettings
 import moe.shizuku.manager.ktx.ensureWorkManager
 import moe.shizuku.manager.service.LockedBootStartService
 import moe.shizuku.manager.start.clearStartingStatus
-import moe.shizuku.manager.receiver.ShizukuReceiverStarter
-import moe.shizuku.manager.utils.EnvironmentUtils
 import moe.shizuku.manager.worker.AdbStartWorker
 
 class NotifCancelReceiver : BroadcastReceiver() {

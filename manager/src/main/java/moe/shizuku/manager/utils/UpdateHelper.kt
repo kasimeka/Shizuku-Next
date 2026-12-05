@@ -1,20 +1,19 @@
 package moe.shizuku.manager.utils
 
-import android.content.Context
 import android.widget.Toast
+import java.io.File
+import java.io.IOException
+import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
-import kotlinx.serialization.json.Json
 import kotlinx.serialization.decodeFromString
+import kotlinx.serialization.json.Json
 import moe.shizuku.manager.R
 import moe.shizuku.manager.ShizukuApplication
 import moe.shizuku.manager.ShizukuSettings
 import moe.shizuku.manager.utils.ApkUtils.*
-import java.io.File
-import java.io.IOException
-import java.security.MessageDigest
 
 object UpdateHelper {
     private val app = ShizukuApplication.application
@@ -38,8 +37,7 @@ object UpdateHelper {
                 { it.commit },
             )
 
-        override fun toString(): String =
-            if (commit == 0)  "$major.$minor.$patch" else "$major.$minor.$patch.r$commit"
+        override fun toString(): String = if (commit == 0) "$major.$minor.$patch" else "$major.$minor.$patch.r$commit"
 
         companion object {
             fun parse(tag: String): Version? {
@@ -50,7 +48,7 @@ object UpdateHelper {
                     major.toInt(),
                     minor.toInt(),
                     patch.toInt(),
-                    commit.toIntOrNull() ?: 0
+                    commit.toIntOrNull() ?: 0,
                 )
             }
         }
@@ -60,44 +58,43 @@ object UpdateHelper {
         val version: Version,
         val filename: String,
         val url: String,
-        val digest: String
+        val digest: String,
     )
 
     @Serializable
     data class GitHubRelease(
         val tag_name: String,
         val prerelease: Boolean,
-        val assets: List<GitHubAsset>
+        val assets: List<GitHubAsset>,
     )
 
     @Serializable
     data class GitHubAsset(
         val name: String,
         val browser_download_url: String,
-        val digest: String
+        val digest: String,
     )
 
     private lateinit var latestRelease: Release
     private var fetchedAt = 0L
 
     /**
-     * The outcome of one check. Keeping the failure separate from "nothing newer" is what
-     * lets the UI say why a check did not happen - a rate-limited or offline check used to
-     * report "You already have the latest version".
+     * The outcome of one check. Keeping the failure separate from "nothing newer" is what lets the UI say why a check
+     * did not happen - a rate-limited or offline check used to report "You already have the latest version".
      */
     sealed interface CheckResult {
         data object UpToDate : CheckResult
+
         data class Available(val release: Release) : CheckResult
+
         data class Failed(val message: String) : CheckResult
     }
 
     /** A check that failed for a reason worth showing the user, unlike a plain [Exception]. */
-    private class UpdateCheckException(message: String, cause: Throwable? = null) :
-        Exception(message, cause)
+    private class UpdateCheckException(message: String, cause: Throwable? = null) : Exception(message, cause)
 
     private fun showToast(message: CharSequence, long: Boolean = false) =
-        Toast
-            .makeText(
+        Toast.makeText(
                 appContext,
                 message,
                 if (long) Toast.LENGTH_LONG else Toast.LENGTH_SHORT,
@@ -117,9 +114,7 @@ object UpdateHelper {
     /** A background check: it reports through its result, so it never toasts on its own. */
     suspend fun isNewUpdateAvailable(): Boolean {
         val lastPromptedVersion =
-            Version.parse(ShizukuSettings.getLastPromptedVersion())
-                ?: Version.parse(getVersionName())
-                ?: return false
+            Version.parse(ShizukuSettings.getLastPromptedVersion()) ?: Version.parse(getVersionName()) ?: return false
         val result = check()
         return result is CheckResult.Available && result.release.version > lastPromptedVersion
     }
@@ -130,10 +125,9 @@ object UpdateHelper {
     /**
      * Checks for a release and posts one notification about it.
      *
-     * The home screen's prompt has its own record: opening the app and seeing that card must not
-     * count as having seen a notification, and a notification must not take the card away. The
-     * version is recorded only after the post succeeds, so a denied notification permission can
-     * be granted later and the next check will offer it again.
+     * The home screen's prompt has its own record: opening the app and seeing that card must not count as having seen a
+     * notification, and a notification must not take the card away. The version is recorded only after the post
+     * succeeds, so a denied notification permission can be granted later and the next check will offer it again.
      */
     suspend fun checkAndNotify(): Boolean {
         if (!isCheckForUpdatesEnabled()) {
@@ -157,16 +151,14 @@ object UpdateHelper {
     }
 
     /**
-     * Asks GitHub for the newest release and compares it with the running version. Every
-     * failure is turned into a message instead of an exception so callers can tell a real
-     * "up to date" apart from a check that never happened.
+     * Asks GitHub for the newest release and compares it with the running version. Every failure is turned into a
+     * message instead of an exception so callers can tell a real "up to date" apart from a check that never happened.
      */
     private suspend fun check(): CheckResult =
         try {
             val current = Version.parse(getVersionName())
             val latest = fetchLatestRelease()
-            if (current == null || latest.version <= current) CheckResult.UpToDate
-            else CheckResult.Available(latest)
+            if (current == null || latest.version <= current) CheckResult.UpToDate else CheckResult.Available(latest)
         } catch (e: UpdateCheckException) {
             CheckResult.Failed(e.message ?: appContext.getString(R.string.update_check_failed))
         } catch (e: Exception) {
@@ -178,18 +170,17 @@ object UpdateHelper {
     /**
      * Forgets that this version has been offered, so the next check offers it again.
      *
-     * The prompt is recorded the moment it is shown - that is what keeps it from nagging - and a
-     * failed attempt must not spend that record. Refusing the install (no permission to install
-     * unknown apps is the usual one) left the version marked as dealt with, and the update never
-     * came back: the card was gone for good and reinstalling the app was the only way to see it
-     * again. Any failure on the way to an install now hands the offer back.
+     * The prompt is recorded the moment it is shown - that is what keeps it from nagging - and a failed attempt must
+     * not spend that record. Refusing the install (no permission to install unknown apps is the usual one) left the
+     * version marked as dealt with, and the update never came back: the card was gone for good and reinstalling the app
+     * was the only way to see it again. Any failure on the way to an install now hands the offer back.
      */
     fun clearPromptedVersion() {
         // Said out loud because the symptom it answers is "the update disappeared" and nothing else
         // on the phone would show why it is back.
         Diag.info(
             "UpdateHelper",
-            "the update offer was handed back after an attempt that did not install"
+            "the update offer was handed back after an attempt that did not install",
         )
         ShizukuSettings.setLastPromptedVersion("")
     }
@@ -197,40 +188,47 @@ object UpdateHelper {
     suspend fun update() {
         if (!::latestRelease.isInitialized && !isUpdateAvailable()) return
 
-        Toast
-            .makeText(
+        Toast.makeText(
                 appContext,
                 appContext.getString(R.string.update_downloading),
                 Toast.LENGTH_SHORT,
-            ).show()
+            )
+            .show()
 
         val apk =
             latestRelease.download()?.run {
                 val pm = appContext.packageManager
-                val apkPackageName = pm.getPackageArchiveInfo(
-                    this.path, 0
-                )?.packageName
+                val apkPackageName =
+                    pm.getPackageArchiveInfo(
+                            this.path,
+                            0,
+                        )
+                        ?.packageName
                 if (app.packageName != apkPackageName) {
                     try {
-                        android.util.Log.d("UpdateHelper", "Changing package name from $apkPackageName to ${app.packageName}")
+                        android.util.Log.d(
+                            "UpdateHelper",
+                            "Changing package name from $apkPackageName to ${app.packageName}",
+                        )
 
                         // The name this copy is listed under goes with it: rebuilding the copy
                         // rebuilds the label too, and an update that quietly put this app's name
                         // back would undo what the user chose when they hid.
                         changePackageName(
                             app.packageName,
-                            displayName = displayNameToKeep(
-                                currentLabel = app.applicationInfo.loadLabel(pm).toString(),
-                                appName = appContext.getString(R.string.app_name)
-                            )
+                            displayName =
+                                displayNameToKeep(
+                                    currentLabel = app.applicationInfo.loadLabel(pm).toString(),
+                                    appName = appContext.getString(R.string.app_name),
+                                ),
                         )
                     } catch (e: Exception) {
-                        Toast
-                            .makeText(
+                        Toast.makeText(
                                 appContext,
                                 appContext.getString(R.string.update_failed),
                                 Toast.LENGTH_SHORT,
-                            ).show()
+                            )
+                            .show()
                         clearPromptedVersion()
                         return@update
                     }
@@ -239,12 +237,12 @@ object UpdateHelper {
                 }
             }
         if (apk == null) {
-            Toast
-                .makeText(
+            Toast.makeText(
                     appContext,
                     appContext.getString(R.string.update_download_failed),
                     Toast.LENGTH_SHORT,
-                ).show()
+                )
+                .show()
             clearPromptedVersion()
             return
         }
@@ -275,51 +273,49 @@ object UpdateHelper {
     /**
      * Installs [apk] through the server, answering whether it did.
      *
-     * The APK goes to `pm install` over stdin (`-S` takes the byte count), which is the one way to
-     * hand it a file that leaves nothing behind: a copy in shared storage would be a second 36 MB
-     * of the same APK sitting in the app's directory after every update. `-d` is there because a
-     * downgrade is a legitimate update on a phone that has moved back to a release.
+     * The APK goes to `pm install` over stdin (`-S` takes the byte count), which is the one way to hand it a file that
+     * leaves nothing behind: a copy in shared storage would be a second 36 MB of the same APK sitting in the app's
+     * directory after every update. `-d` is there because a downgrade is a legitimate update on a phone that has moved
+     * back to a release.
      *
-     * False on any failure - no server, no permission, a refused install - and the caller falls
-     * back to the session installer, which asks the user instead.
+     * False on any failure - no server, no permission, a refused install - and the caller falls back to the session
+     * installer, which asks the user instead.
      */
-    private suspend fun installWithShizuku(apk: File): Boolean = withContext(Dispatchers.IO) {
-        val process = newShellProcess("pm install -r -d -S ${apk.length()}")
-            ?: return@withContext false
+    private suspend fun installWithShizuku(apk: File): Boolean =
+        withContext(Dispatchers.IO) {
+            val process = newShellProcess("pm install -r -d -S ${apk.length()}") ?: return@withContext false
 
-        try {
-            process.outputStream.use { out -> apk.inputStream().use { it.copyTo(out) } }
-            val output = process.inputStream.bufferedReader().use { it.readText() }
-            process.waitFor()
+            try {
+                process.outputStream.use { out -> apk.inputStream().use { it.copyTo(out) } }
+                val output = process.inputStream.bufferedReader().use { it.readText() }
+                process.waitFor()
 
-            val installed = output.contains("Success")
-            if (!installed) {
-                Diag.warn(
-                    "UpdateHelper",
-                    "the server did not install the update: ${output.trim().takeLast(300)}"
-                )
+                val installed = output.contains("Success")
+                if (!installed) {
+                    Diag.warn(
+                        "UpdateHelper",
+                        "the server did not install the update: ${output.trim().takeLast(300)}",
+                    )
+                }
+                installed
+            } catch (e: Throwable) {
+                Diag.warn("UpdateHelper", "the server could not install the update", e)
+                false
+            } finally {
+                runCatching { process.destroy() }
             }
-            installed
-        } catch (e: Throwable) {
-            Diag.warn("UpdateHelper", "the server could not install the update", e)
-            false
-        } finally {
-            runCatching { process.destroy() }
         }
-    }
 
     /**
-     * How long a successful response is reused for. The home screen asks on every visit and
-     * GitHub allows 60 unauthenticated requests an hour per address, so without this a
-     * handful of tab switches is enough to earn a rate limit.
+     * How long a successful response is reused for. The home screen asks on every visit and GitHub allows 60
+     * unauthenticated requests an hour per address, so without this a handful of tab switches is enough to earn a rate
+     * limit.
      */
     private const val CACHE_TTL_MS = 5 * 60 * 1000L
 
     private suspend fun fetchLatestRelease(useCache: Boolean = true): Release =
         withContext(Dispatchers.IO) {
-            if (useCache && ::latestRelease.isInitialized &&
-                System.currentTimeMillis() - fetchedAt < CACHE_TTL_MS
-            ) {
+            if (useCache && ::latestRelease.isInitialized && System.currentTimeMillis() - fetchedAt < CACHE_TTL_MS) {
                 return@withContext latestRelease
             }
 
@@ -340,64 +336,60 @@ object UpdateHelper {
         val url = "https://api.github.com/repos/kasimeka/kirizuku/releases"
 
         SimpleHttp.get(
-            url = url,
-            headers = mapOf("Accept" to "application/vnd.github+json"),
-        ).use { response ->
-            val body = response.string()
+                url = url,
+                headers = mapOf("Accept" to "application/vnd.github+json"),
+            )
+            .use { response ->
+                val body = response.string()
 
-            if (!response.isSuccessful) {
-                // An exhausted rate limit comes back as 403 (or 429) with a JSON object
-                // describing the limit rather than the release list, so the body cannot be
-                // decoded as one. Say so instead of reporting a generic failure.
-                if (response.code == 403 || response.code == 429) {
-                    throw UpdateCheckException(rateLimitMessage(response))
+                if (!response.isSuccessful) {
+                    // An exhausted rate limit comes back as 403 (or 429) with a JSON object
+                    // describing the limit rather than the release list, so the body cannot be
+                    // decoded as one. Say so instead of reporting a generic failure.
+                    if (response.code == 403 || response.code == 429) {
+                        throw UpdateCheckException(rateLimitMessage(response))
+                    }
+                    throw UpdateCheckException(appContext.getString(R.string.update_check_http_error, response.code))
                 }
-                throw UpdateCheckException(
-                    appContext.getString(R.string.update_check_http_error, response.code)
-                )
+
+                val releases =
+                    try {
+                        json.decodeFromString<List<GitHubRelease>>(body)
+                    } catch (e: SerializationException) {
+                        throw UpdateCheckException(
+                            appContext.getString(R.string.update_check_failed),
+                            e,
+                        )
+                    }
+
+                val filtered =
+                    if (ShizukuSettings.getUpdateMode() == ShizukuSettings.UpdateMode.BETA) {
+                        releases
+                    } else {
+                        releases.filter { !it.prerelease }
+                    }
+
+                return filtered
+                    .mapNotNull { release ->
+                        val version = Version.parse(release.tag_name) ?: return@mapNotNull null
+                        // Each release carries the debug APK as well, and the API lists it
+                        // first, so prefer the one that is not debug: it is the only one
+                        // signed with the release key and able to install over this build.
+                        val asset =
+                            release.assets.firstOrNull {
+                                it.name.endsWith(".apk") && !it.name.endsWith("-debug.apk")
+                            } ?: release.assets.firstOrNull { it.name.endsWith(".apk") } ?: return@mapNotNull null
+
+                        Release(
+                            version = version,
+                            filename = asset.name,
+                            url = asset.browser_download_url,
+                            digest = asset.digest,
+                        )
+                    }
+                    .maxByOrNull { it.version }
+                    ?: throw UpdateCheckException(appContext.getString(R.string.update_check_no_release))
             }
-
-            val releases =
-                try {
-                    json.decodeFromString<List<GitHubRelease>>(body)
-                } catch (e: SerializationException) {
-                    throw UpdateCheckException(
-                        appContext.getString(R.string.update_check_failed), e
-                    )
-                }
-
-            val filtered =
-                if (ShizukuSettings.getUpdateMode() == ShizukuSettings.UpdateMode.BETA) {
-                    releases
-                } else {
-                    releases.filter { !it.prerelease }
-                }
-
-            return filtered
-                .mapNotNull { release ->
-                    val version =
-                        Version.parse(release.tag_name)
-                            ?: return@mapNotNull null
-                    // Each release carries the debug APK as well, and the API lists it
-                    // first, so prefer the one that is not debug: it is the only one
-                    // signed with the release key and able to install over this build.
-                    val asset =
-                        release.assets.firstOrNull {
-                            it.name.endsWith(".apk") && !it.name.endsWith("-debug.apk")
-                        } ?: release.assets.firstOrNull { it.name.endsWith(".apk") }
-                            ?: return@mapNotNull null
-
-                    Release(
-                        version = version,
-                        filename = asset.name,
-                        url = asset.browser_download_url,
-                        digest = asset.digest
-                    )
-                }.maxByOrNull { it.version }
-                ?: throw UpdateCheckException(
-                    appContext.getString(R.string.update_check_no_release)
-                )
-        }
     }
 
     private fun rateLimitMessage(response: SimpleHttp.Response): String {
@@ -432,5 +424,4 @@ object UpdateHelper {
         val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
         return digest.joinToString("") { "%02x".format(it) }
     }
-
 }

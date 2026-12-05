@@ -9,9 +9,9 @@ import org.junit.Test
 /**
  * What every switch outside the app is made of.
  *
- * The three states and the words for them are decided in one place, so the tile and the widget for
- * the same feature cannot say different things. Unknown keeps its own word: a feature whose state
- * could not be read must not be reported as off.
+ * The three states and the words for them are decided in one place, so the tile and the widget for the same feature
+ * cannot say different things. Unknown keeps its own word: a feature whose state could not be read must not be reported
+ * as off.
  */
 class LabSwitchTest {
 

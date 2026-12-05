@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -67,15 +66,18 @@ import moe.shizuku.manager.ui.component.televisionTextInput
 import moe.shizuku.manager.ui.theme.LocalWatch
 
 /** Which services the list is showing, the same two-chip filter its sibling lists use. */
-private enum class ServiceFilter { ALL, OFF, ON }
+private enum class ServiceFilter {
+    ALL,
+    OFF,
+    ON,
+}
 
 /**
  * Every accessibility service on the device, in the shape this app's other app lists have.
  *
- * The header switch is the keep-alive, not a service: the services themselves stay switches on
- * their rows, because they exist whether the keep-alive is armed or not. A lock on a row is what
- * makes the keep-alive act on that service, and turning a service off unlocks it so the watch
- * cannot put it back a second later.
+ * The header switch is the keep-alive, not a service: the services themselves stay switches on their rows, because they
+ * exist whether the keep-alive is armed or not. A lock on a row is what makes the keep-alive act on that service, and
+ * turning a service off unlocks it so the watch cannot put it back a second later.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -100,9 +102,10 @@ fun AccessibilityScreen(bottomPadding: Dp, onBack: () -> Unit) {
     LaunchedEffect(refresh) {
         keepAlive = AccessibilityKeepAlive.isEnabled(context)
         autoBoot = AccessibilityKeepAlive.isAutoBoot(context)
-        val loaded = withContext(Dispatchers.IO) {
-            AccessibilitySettings.installed(context) to AccessibilitySettings.enabled(context)
-        }
+        val loaded =
+            withContext(Dispatchers.IO) {
+                AccessibilitySettings.installed(context) to AccessibilitySettings.enabled(context)
+            }
         services = loaded.first
         enabled = loaded.second
         loading = false
@@ -112,16 +115,18 @@ fun AccessibilityScreen(bottomPadding: Dp, onBack: () -> Unit) {
         val before = enabled
         enabled = if (on) before + id else before - id
         scope.launch {
-            val ok = withContext(Dispatchers.IO) {
-                AccessibilitySettings.setEnabled(context, id, on)
-            }
+            val ok =
+                withContext(Dispatchers.IO) {
+                    AccessibilitySettings.setEnabled(context, id, on)
+                }
             if (!ok) {
                 enabled = before
                 Toast.makeText(
-                    context,
-                    R.string.accessibility_write_failed,
-                    Toast.LENGTH_LONG
-                ).show()
+                        context,
+                        R.string.accessibility_write_failed,
+                        Toast.LENGTH_LONG,
+                    )
+                    .show()
             } else if (on) {
                 // With the lock on, a service switched on here is one of the services it keeps.
                 if (keepAlive) AccessibilityKeepAlive.pin(context, id)
@@ -134,26 +139,29 @@ fun AccessibilityScreen(bottomPadding: Dp, onBack: () -> Unit) {
     }
 
     val onCount = services.count { it.id in enabled }
-    val shown = remember(services, enabled, query, filter) {
-        val byState = when (filter) {
-            ServiceFilter.ALL -> services
-            ServiceFilter.ON -> services.filter { it.id in enabled }
-            ServiceFilter.OFF -> services.filter { it.id !in enabled }
+    val shown =
+        remember(services, enabled, query, filter) {
+            val byState =
+                when (filter) {
+                    ServiceFilter.ALL -> services
+                    ServiceFilter.ON -> services.filter { it.id in enabled }
+                    ServiceFilter.OFF -> services.filter { it.id !in enabled }
+                }
+            val trimmed = query.trim()
+            val searched =
+                if (trimmed.isBlank()) {
+                    byState
+                } else {
+                    byState.filter {
+                        it.label.contains(trimmed, ignoreCase = true) ||
+                            it.appLabel.contains(trimmed, ignoreCase = true) ||
+                            it.packageName.contains(trimmed, ignoreCase = true)
+                    }
+                }
+            // On first, then by name, like the other lists: what somebody opens this screen for is
+            // what is already switched on.
+            searched.sortedWith(compareBy({ it.id !in enabled }, { it.label.lowercase() }))
         }
-        val trimmed = query.trim()
-        val searched = if (trimmed.isBlank()) {
-            byState
-        } else {
-            byState.filter {
-                it.label.contains(trimmed, ignoreCase = true) ||
-                    it.appLabel.contains(trimmed, ignoreCase = true) ||
-                    it.packageName.contains(trimmed, ignoreCase = true)
-            }
-        }
-        // On first, then by name, like the other lists: what somebody opens this screen for is
-        // what is already switched on.
-        searched.sortedWith(compareBy({ it.id !in enabled }, { it.label.lowercase() }))
-    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
@@ -161,22 +169,24 @@ fun AccessibilityScreen(bottomPadding: Dp, onBack: () -> Unit) {
                 Column {
                     Text(
                         stringResource(R.string.tab_accessibility),
-                        style = if (LocalWatch.current) {
-                            MaterialTheme.typography.titleSmall
-                        } else {
-                            MaterialTheme.typography.titleLarge
-                        },
+                        style =
+                            if (LocalWatch.current) {
+                                MaterialTheme.typography.titleSmall
+                            } else {
+                                MaterialTheme.typography.titleLarge
+                            },
                         maxLines = if (LocalWatch.current) 1 else Int.MAX_VALUE,
-                        overflow = if (LocalWatch.current) TextOverflow.Ellipsis else TextOverflow.Clip
+                        overflow = if (LocalWatch.current) TextOverflow.Ellipsis else TextOverflow.Clip,
                     )
                     Text(
-                        text = if (!keepAlive) {
-                            stringResource(R.string.accessibility_gate_off)
-                        } else {
-                            stringResource(R.string.accessibility_count, onCount)
-                        },
+                        text =
+                            if (!keepAlive) {
+                                stringResource(R.string.accessibility_gate_off)
+                            } else {
+                                stringResource(R.string.accessibility_count, onCount)
+                            },
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             },
@@ -205,9 +215,9 @@ fun AccessibilityScreen(bottomPadding: Dp, onBack: () -> Unit) {
                             AccessibilityKeepAliveService.stop(context)
                         }
                     },
-                    modifier = Modifier.padding(end = 16.dp)
+                    modifier = Modifier.padding(end = 16.dp),
                 )
-            }
+            },
         )
 
         // The one setting the keep-alive owns besides the lock, in the same place the force-dark
@@ -215,9 +225,10 @@ fun AccessibilityScreen(bottomPadding: Dp, onBack: () -> Unit) {
         SegmentedCard(modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
             ListItem(
                 headlineContent = { Text(stringResource(R.string.accessibility_boot)) },
-                supportingContent = if (!LocalWatch.current) {
-                    { Text(stringResource(R.string.accessibility_boot_summary)) }
-                } else null,
+                supportingContent =
+                    if (!LocalWatch.current) {
+                        { Text(stringResource(R.string.accessibility_boot_summary)) }
+                    } else null,
                 trailingContent = {
                     ExpressiveSwitch(
                         checked = autoBoot,
@@ -225,19 +236,17 @@ fun AccessibilityScreen(bottomPadding: Dp, onBack: () -> Unit) {
                         onCheckedChange = {
                             autoBoot = it
                             AccessibilityKeepAlive.setAutoBoot(context, it)
-                        }
+                        },
                     )
                 },
-                colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
             )
         }
 
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 4.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             AppFilterChip(
                 modifier = Modifier.weight(1f),
@@ -245,9 +254,8 @@ fun AccessibilityScreen(bottomPadding: Dp, onBack: () -> Unit) {
                 count = services.size - onCount,
                 selected = filter == ServiceFilter.OFF,
                 onClick = {
-                    filter = if (filter == ServiceFilter.OFF) ServiceFilter.ALL
-                    else ServiceFilter.OFF
-                }
+                    filter = if (filter == ServiceFilter.OFF) ServiceFilter.ALL else ServiceFilter.OFF
+                },
             )
             AppFilterChip(
                 modifier = Modifier.weight(1f),
@@ -255,18 +263,19 @@ fun AccessibilityScreen(bottomPadding: Dp, onBack: () -> Unit) {
                 count = onCount,
                 selected = filter == ServiceFilter.ON,
                 onClick = {
-                    filter = if (filter == ServiceFilter.ON) ServiceFilter.ALL
-                    else ServiceFilter.ON
-                }
+                    filter = if (filter == ServiceFilter.ON) ServiceFilter.ALL else ServiceFilter.ON
+                },
             )
             if (LocalWatch.current) {
-                IconButton(onClick = {
-                    searchOpen = !searchOpen
-                    if (!searchOpen) query = ""
-                }) {
+                IconButton(
+                    onClick = {
+                        searchOpen = !searchOpen
+                        if (!searchOpen) query = ""
+                    }
+                ) {
                     Icon(
                         if (searchOpen) Icons.Filled.Close else Icons.Filled.Search,
-                        contentDescription = stringResource(R.string.app_management_search_hint)
+                        contentDescription = stringResource(R.string.app_management_search_hint),
                     )
                 }
             }
@@ -277,48 +286,51 @@ fun AccessibilityScreen(bottomPadding: Dp, onBack: () -> Unit) {
                 WatchSearchField(
                     query = query,
                     hint = stringResource(R.string.app_management_search_hint),
-                    onQuery = { query = it }
+                    onQuery = { query = it },
                 )
             }
-        } else OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-                .televisionTextInput(MaterialTheme.shapes.extraLarge),
-            placeholder = { Text(stringResource(R.string.app_management_search_hint)) },
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-            trailingIcon = {
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = { query = "" }) {
-                        Icon(
-                            Icons.Filled.Close,
-                            contentDescription = stringResource(android.R.string.cancel)
-                        )
+        } else
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                        .televisionTextInput(MaterialTheme.shapes.extraLarge),
+                placeholder = { Text(stringResource(R.string.app_management_search_hint)) },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { query = "" }) {
+                            Icon(
+                                Icons.Filled.Close,
+                                contentDescription = stringResource(android.R.string.cancel),
+                            )
+                        }
                     }
-                }
-            },
-            singleLine = true,
-            shape = MaterialTheme.shapes.extraLarge,
-            colors = OutlinedTextFieldDefaults.colors(
-                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                focusedBorderColor = MaterialTheme.colorScheme.primary
+                },
+                singleLine = true,
+                shape = MaterialTheme.shapes.extraLarge,
+                colors =
+                    OutlinedTextFieldDefaults.colors(
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                    ),
             )
-        )
 
         Box(modifier = Modifier.fillMaxSize()) {
             val listState = rememberLazyListState()
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    top = 4.dp,
-                    end = 16.dp,
-                    bottom = bottomPadding
-                ),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                contentPadding =
+                    PaddingValues(
+                        start = 16.dp,
+                        top = 4.dp,
+                        end = 16.dp,
+                        bottom = bottomPadding,
+                    ),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(shown, key = { it.id }) { entry ->
                     SegmentedCard {
@@ -331,11 +343,11 @@ fun AccessibilityScreen(bottomPadding: Dp, onBack: () -> Unit) {
                                 AppRowLine(entry.packageName) {
                                     ExpressiveSwitch(
                                         checked = entry.id in enabled,
-                                        onCheckedChange = { setService(entry.id, it) }
+                                        onCheckedChange = { setService(entry.id, it) },
                                     )
                                 }
                             },
-                            colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                         )
                     }
                 }
@@ -346,12 +358,13 @@ fun AccessibilityScreen(bottomPadding: Dp, onBack: () -> Unit) {
             } else if (shown.isEmpty()) {
                 CenteredMessage {
                     Text(
-                        text = stringResource(
-                            if (query.isNotBlank()) R.string.accessibility_no_match
-                            else R.string.accessibility_empty
-                        ),
+                        text =
+                            stringResource(
+                                if (query.isNotBlank()) R.string.accessibility_no_match
+                                else R.string.accessibility_empty
+                            ),
                         style = MaterialTheme.typography.bodyMedium,
-                        textAlign = TextAlign.Center
+                        textAlign = TextAlign.Center,
                     )
                 }
             }
@@ -359,7 +372,7 @@ fun AccessibilityScreen(bottomPadding: Dp, onBack: () -> Unit) {
             ScrollToTopButton(
                 listState = listState,
                 bottomPadding = bottomPadding,
-                modifier = Modifier.align(Alignment.BottomEnd)
+                modifier = Modifier.align(Alignment.BottomEnd),
             )
         }
     }

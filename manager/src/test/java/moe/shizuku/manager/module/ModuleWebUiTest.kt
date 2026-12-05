@@ -1,5 +1,6 @@
 package moe.shizuku.manager.module
 
+import java.io.File
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -13,31 +14,27 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.io.File
 
 /**
  * What a module's WebUI may do, and what it is told.
  *
- * A module's page has a bridge back into an app that runs commands as shell, so the rules have to
- * hold on their own: the shell bridge only when the module asked for one, access is Full and the
- * module is on, and a service only under Full access with background actions allowed. The answers
- * are the format's, read back here as JSON rather than compared as strings, so a page parsing them
- * gets what the documentation says it will.
+ * A module's page has a bridge back into an app that runs commands as shell, so the rules have to hold on their own:
+ * the shell bridge only when the module asked for one, access is Full and the module is on, and a service only under
+ * Full access with background actions allowed. The answers are the format's, read back here as JSON rather than
+ * compared as strings, so a page parsing them gets what the documentation says it will.
  */
 class ModuleWebUiTest {
 
-    @get:Rule
-    val folder = TemporaryFolder()
+    @get:Rule val folder = TemporaryFolder()
 
     /** A module on disk, made afresh each call so a test can ask for more than one. */
     private fun module(
         id: String = "my-module",
         bridge: Boolean = true,
-        enabled: Boolean = true
+        enabled: Boolean = true,
     ): AdbModule {
         val dir = File(folder.root, id).apply { mkdirs() }
-        File(dir, ModuleProp.FILE_NAME)
-            .writeText("id=$id\nname=My Module\nusesShellBridge=$bridge\n")
+        File(dir, ModuleProp.FILE_NAME).writeText("id=$id\nname=My Module\nusesShellBridge=$bridge\n")
 
         val marker = File(dir, AdbModule.DISABLE_MARKER)
         if (enabled) marker.delete() else marker.writeText("")
@@ -50,8 +47,7 @@ class ModuleWebUiTest {
 
     /** A field of a nested object, which is where the format's pages read their permissions. */
     private fun nested(json: String, parent: String, name: String): String? =
-        ((Json.parseToJsonElement(json) as? JsonObject)?.get(parent) as? JsonObject)
-            ?.get(name)?.jsonPrimitive?.content
+        ((Json.parseToJsonElement(json) as? JsonObject)?.get(parent) as? JsonObject)?.get(name)?.jsonPrimitive?.content
 
     @Test
     fun `the shell bridge needs the module to ask, full access, and the module on`() {
@@ -72,7 +68,13 @@ class ModuleWebUiTest {
         assertTrue(ModuleWebUi.canUseShellBridge(module(bridge = false), ModuleAccessMode.FULL, trusted = true))
 
         // Trust is not a way round the other two: switched off is switched off, and Safe is Safe.
-        assertFalse(ModuleWebUi.canUseShellBridge(module(bridge = false, enabled = false), ModuleAccessMode.FULL, trusted = true))
+        assertFalse(
+            ModuleWebUi.canUseShellBridge(
+                module(bridge = false, enabled = false),
+                ModuleAccessMode.FULL,
+                trusted = true,
+            )
+        )
         assertFalse(ModuleWebUi.canUseShellBridge(module(bridge = false), ModuleAccessMode.SAFE, trusted = true))
 
         // A module that did not ask and is not trusted is still refused, which is the whole point.
@@ -106,12 +108,13 @@ class ModuleWebUiTest {
 
     @Test
     fun `the permissions object says what the format's pages ask about`() {
-        val declared = ModuleWebUi.moduleInfoJson(
-            module = module(),
-            mode = ModuleAccessMode.FULL,
-            trusted = false,
-            backgroundAllowed = true
-        )
+        val declared =
+            ModuleWebUi.moduleInfoJson(
+                module = module(),
+                mode = ModuleAccessMode.FULL,
+                trusted = false,
+                backgroundAllowed = true,
+            )
 
         assertEquals("true", field(declared, "ok"))
         assertEquals("true", nested(declared, "permissions", "action"))
@@ -125,11 +128,12 @@ class ModuleWebUiTest {
         assertEquals("false", nested(declared, "permissions", "webDownload"))
 
         // A module that never asked for the bridge, trusted: the answer their pages decide on.
-        val trusted = ModuleWebUi.moduleInfoJson(
-            module = module(bridge = false),
-            mode = ModuleAccessMode.FULL,
-            trusted = true
-        )
+        val trusted =
+            ModuleWebUi.moduleInfoJson(
+                module = module(bridge = false),
+                mode = ModuleAccessMode.FULL,
+                trusted = true,
+            )
         assertEquals("true", nested(trusted, "permissions", "webBridge"))
         assertEquals("false", nested(trusted, "permissions", "declaresShellBridge"))
     }
@@ -146,10 +150,11 @@ class ModuleWebUiTest {
         assertEquals("false", field(failed, "ok"))
 
         // Out of time is not success, whatever it exited with, and it says so separately.
-        val timedOut = ModuleWebUi.execResultJson(
-            ModuleActionResult(ModuleRunLimits.TIMEOUT_EXIT_CODE, "", ""),
-            timedOut = true
-        )
+        val timedOut =
+            ModuleWebUi.execResultJson(
+                ModuleActionResult(ModuleRunLimits.TIMEOUT_EXIT_CODE, "", ""),
+                timedOut = true,
+            )
         assertEquals("false", field(timedOut, "ok"))
         assertEquals("true", field(timedOut, "timedOut"))
     }
@@ -165,9 +170,9 @@ class ModuleWebUiTest {
 
     @Test
     fun `the result is JSON a page can parse, not a string it has to`() {
-        val element = Json.parseToJsonElement(
-            ModuleWebUi.execResultJson(ModuleActionResult(0, "out", "err"), timedOut = false)
-        ) as JsonObject
+        val element =
+            Json.parseToJsonElement(ModuleWebUi.execResultJson(ModuleActionResult(0, "out", "err"), timedOut = false))
+                as JsonObject
 
         assertTrue((element["ok"] as JsonPrimitive).boolean)
         assertEquals(0, (element["exitCode"] as JsonPrimitive).int)
@@ -191,21 +196,21 @@ class ModuleWebUiTest {
     fun `a timeout is the script's when none was asked for`() {
         assertEquals(
             ModuleRunLimits.SCRIPT_TIMEOUT_SECONDS,
-            timeoutOf(ModuleWebUi.optionsFrom(null))
+            timeoutOf(ModuleWebUi.optionsFrom(null)),
         )
         assertEquals(
             ModuleRunLimits.SCRIPT_TIMEOUT_SECONDS,
-            timeoutOf(ModuleWebUi.optionsFrom(""))
+            timeoutOf(ModuleWebUi.optionsFrom("")),
         )
         assertEquals(
             ModuleRunLimits.SCRIPT_TIMEOUT_SECONDS,
-            timeoutOf(ModuleWebUi.optionsFrom("{}"))
+            timeoutOf(ModuleWebUi.optionsFrom("{}")),
         )
         // A page that sent options without a timeout is asking for nothing in particular, and so
         // is one that sent a null where a number goes.
         assertEquals(
             ModuleRunLimits.SCRIPT_TIMEOUT_SECONDS,
-            timeoutOf(ModuleWebUi.optionsFrom("""{"timeoutSeconds":null}"""))
+            timeoutOf(ModuleWebUi.optionsFrom("""{"timeoutSeconds":null}""")),
         )
     }
 
@@ -223,13 +228,9 @@ class ModuleWebUiTest {
     fun `a timeout that is not a whole number is refused, not rounded`() {
         val fraction = ModuleWebUi.optionsFrom("""{"timeoutSeconds":12.5}""")
         assertTrue(fraction is ModuleWebUi.Options.Refused)
-        assertTrue(
-            (fraction as ModuleWebUi.Options.Refused).reason.contains("timeoutSeconds")
-        )
+        assertTrue((fraction as ModuleWebUi.Options.Refused).reason.contains("timeoutSeconds"))
 
-        assertTrue(
-            ModuleWebUi.optionsFrom("""{"timeoutSeconds":"300"}""") is ModuleWebUi.Options.Refused
-        )
+        assertTrue(ModuleWebUi.optionsFrom("""{"timeoutSeconds":"300"}""") is ModuleWebUi.Options.Refused)
         assertTrue(ModuleWebUi.optionsFrom("{not json") is ModuleWebUi.Options.Refused)
     }
 
@@ -240,7 +241,7 @@ class ModuleWebUiTest {
         assertTrue(refused is ModuleWebUi.Options.Refused)
         assertEquals(
             "This bridge does not support the stdin option.",
-            (refused as ModuleWebUi.Options.Refused).reason
+            (refused as ModuleWebUi.Options.Refused).reason,
         )
     }
 

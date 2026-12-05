@@ -8,11 +8,10 @@ import org.junit.Test
 /**
  * How a script's output is read off its stream.
  *
- * The one that matters is a character split across two reads. Every read is handed to the decoder
- * on its own, so a multi-byte character that straddles the boundary of a read used to come out as
- * two replacement characters - a script printing UTF-8 was shown as mojibake, and the app's own
- * fault rather than the script's. A pipe splits reads wherever it feels like, so the text has to
- * come back the way it was printed whatever the reads did.
+ * The one that matters is a character split across two reads. Every read is handed to the decoder on its own, so a
+ * multi-byte character that straddles the boundary of a read used to come out as two replacement characters - a script
+ * printing UTF-8 was shown as mojibake, and the app's own fault rather than the script's. A pipe splits reads wherever
+ * it feels like, so the text has to come back the way it was printed whatever the reads did.
  */
 class ModuleOutputTest {
 

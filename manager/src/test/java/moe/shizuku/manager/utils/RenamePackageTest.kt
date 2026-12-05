@@ -4,21 +4,19 @@ import com.reandroid.apk.ApkModule
 import com.reandroid.archive.ByteInputSource
 import com.reandroid.arsc.chunk.TableBlock
 import com.reandroid.arsc.chunk.xml.AndroidManifestBlock
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import java.io.File
 
 /**
- * What a hidden copy is called after it is built or updated, read back off the APK the platform
- * would install.
+ * What a hidden copy is called after it is built or updated, read back off the APK the platform would install.
  *
- * The name is the old one with a suffix on the end - the only shape a hidden name has - and a
- * rename that writes the new name into the manifest before rewriting what carries the old one puts
- * the suffix on twice. The copy then installs under a package of its own while its providers still
- * answer for the running one, which the platform refuses as INSTALL_FAILED_CONFLICTING_PROVIDER:
- * issue #94, where an update could be neither installed nor made. None of that shows up in a test of
- * the rewrite rule alone, because the rule is right and the order was wrong, which is why this one
- * goes through the artifact.
+ * The name is the old one with a suffix on the end - the only shape a hidden name has - and a rename that writes the
+ * new name into the manifest before rewriting what carries the old one puts the suffix on twice. The copy then installs
+ * under a package of its own while its providers still answer for the running one, which the platform refuses as
+ * INSTALL_FAILED_CONFLICTING_PROVIDER: issue #94, where an update could be neither installed nor made. None of that
+ * shows up in a test of the rewrite rule alone, because the rule is right and the order was wrong, which is why this
+ * one goes through the artifact.
  */
 class RenamePackageTest {
 
@@ -56,15 +54,14 @@ class RenamePackageTest {
         val application = manifest.getOrCreateApplicationElement()
 
         val provider = application.newElement("provider")
-        provider.getOrCreateAndroidAttribute("name", attrName)
-            .setValueAsString("androidx.core.content.FileProvider")
-        provider.getOrCreateAndroidAttribute("authorities", attrAuthorities)
-            .setValueAsString("$original.fileprovider")
+        provider.getOrCreateAndroidAttribute("name", attrName).setValueAsString("androidx.core.content.FileProvider")
+        provider.getOrCreateAndroidAttribute("authorities", attrAuthorities).setValueAsString("$original.fileprovider")
 
         val receiver = application.newElement("receiver")
-        receiver.getOrCreateAndroidAttribute("name", attrName)
-            .setValueAsString("com.example.Receiver")
-        receiver.newElement("intent-filter").newElement("action")
+        receiver.getOrCreateAndroidAttribute("name", attrName).setValueAsString("com.example.Receiver")
+        receiver
+            .newElement("intent-filter")
+            .newElement("action")
             .getOrCreateAndroidAttribute("name", attrName)
             .setValueAsString("$original.START")
 
@@ -88,7 +85,8 @@ class RenamePackageTest {
     }
 
     private fun authorities(manifest: AndroidManifestBlock): List<String> =
-        manifest.recursiveElements()
+        manifest
+            .recursiveElements()
             .asSequence()
             .flatMap { element ->
                 element.getAttributes().asSequence().filter { it.name == "authorities" }
@@ -97,7 +95,8 @@ class RenamePackageTest {
             .toList()
 
     private fun actions(manifest: AndroidManifestBlock): List<String> =
-        manifest.recursiveElements()
+        manifest
+            .recursiveElements()
             .asSequence()
             .flatMap { element ->
                 element.getAttributes().asSequence().filter { it.name == "name" }

@@ -1,13 +1,10 @@
 package moe.shizuku.manager.app
 
-import android.graphics.Color
-import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import androidx.annotation.LayoutRes
-import androidx.annotation.RequiresApi
 import androidx.appcompat.widget.Toolbar
 import androidx.fragment.app.Fragment
 import com.google.android.material.appbar.AppBarLayout
@@ -46,13 +43,15 @@ abstract class AppBarActivity : AppActivity() {
     }
 
     override fun setContentView(view: View?) {
-        setContentView(view, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
+        setContentView(
+            view,
+            FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT),
+        )
     }
 
     override fun setContentView(view: View?, params: ViewGroup.LayoutParams?) {
         rootView.addView(view, 0, params)
     }
-
 }
 
 abstract class AppBarFragmentActivity : AppBarActivity() {
@@ -67,10 +66,7 @@ abstract class AppBarFragmentActivity : AppBarActivity() {
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
 
         if (savedInstanceState == null) {
-            supportFragmentManager.beginTransaction()
-                .add(R.id.fragment_container, createFragment())
-                .commit()
+            supportFragmentManager.beginTransaction().add(R.id.fragment_container, createFragment()).commit()
         }
     }
-    
 }

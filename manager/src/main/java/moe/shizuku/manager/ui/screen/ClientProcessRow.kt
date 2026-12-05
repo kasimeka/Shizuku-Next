@@ -29,17 +29,18 @@ fun ClientProcessRow(process: ClientProcessInfo, onStop: () -> Unit) {
         trailingContent = {
             FilledIconButton(
                 onClick = onStop,
-                colors = IconButtonDefaults.filledIconButtonColors(
-                    containerColor = MaterialTheme.colorScheme.error,
-                    contentColor = MaterialTheme.colorScheme.onError
-                )
+                colors =
+                    IconButtonDefaults.filledIconButtonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
             ) {
                 Icon(
                     Icons.Rounded.Stop,
-                    contentDescription = stringResource(R.string.apps_process_stop)
+                    contentDescription = stringResource(R.string.apps_process_stop),
                 )
             }
         },
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
     )
 }

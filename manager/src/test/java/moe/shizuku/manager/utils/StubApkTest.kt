@@ -3,21 +3,20 @@ package moe.shizuku.manager.utils
 import com.reandroid.apk.ApkModule
 import com.reandroid.arsc.chunk.xml.AndroidManifestBlock
 import com.reandroid.arsc.chunk.xml.ResXmlElement
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 /**
- * The stub APK the stealth screen installs, assembled, written out and read back the way a device
- * reads it.
+ * The stub APK the stealth screen installs, assembled, written out and read back the way a device reads it.
  *
- * Two things can go wrong here and neither throws where it is written: a component the manifest
- * names but the dex does not contain is a `ClassNotFoundException` at the moment a client asks for
- * the binder, and a stub declaring something of the app's own - the permission clients look Shizuku
- * up by, a provider authority - makes a second app claim what the installed copy answers to. Both
- * are checked against the artifact itself rather than against the code that wrote it.
+ * Two things can go wrong here and neither throws where it is written: a component the manifest names but the dex does
+ * not contain is a `ClassNotFoundException` at the moment a client asks for the binder, and a stub declaring something
+ * of the app's own - the permission clients look Shizuku up by, a provider authority - makes a second app claim what
+ * the installed copy answers to. Both are checked against the artifact itself rather than against the code that wrote
+ * it.
  */
 class StubApkTest {
 
@@ -44,7 +43,7 @@ class StubApkTest {
             versionCode = Int.MAX_VALUE,
             versionName = "14.0.22-next",
             targetSdk = 36,
-            minSdk = 24
+            minSdk = 24,
         )
 
     /** The stub manifest as an installed one reads: written out and loaded again. */
@@ -68,11 +67,9 @@ class StubApkTest {
     private fun componentOf(manifest: AndroidManifestBlock, className: String): ResXmlElement? =
         components(manifest).singleOrNull { it.androidString(attrName) == className }
 
-    private fun ResXmlElement.androidString(id: Int): String? =
-        searchAttributeByResourceId(id)?.valueAsString
+    private fun ResXmlElement.androidString(id: Int): String? = searchAttributeByResourceId(id)?.valueAsString
 
-    private fun ResXmlElement.androidBoolean(id: Int): Boolean? =
-        searchAttributeByResourceId(id)?.valueAsBoolean
+    private fun ResXmlElement.androidBoolean(id: Int): Boolean? = searchAttributeByResourceId(id)?.valueAsBoolean
 
     private fun ResXmlElement.actions(): List<String?> =
         getElements("intent-filter")
@@ -86,7 +83,7 @@ class StubApkTest {
         assertEquals(
             "$what has to be exported: what asks it is another app, or a shell",
             true,
-            component.androidBoolean(attrExported)
+            component.androidBoolean(attrExported),
         )
     }
 
@@ -134,7 +131,7 @@ class StubApkTest {
         // the package the user's MacroDroid or Tasker task already says.
         assertEquals(
             STUB_AUTOMATION_ACTIONS.map { "$stubPackage.$it" },
-            component.actions()
+            component.actions(),
         )
     }
 
@@ -142,17 +139,18 @@ class StubApkTest {
     fun `the classes it declares are in the dex it ships`() {
         val dex = String(stubDex().readBytes(), Charsets.ISO_8859_1)
 
-        for (className in listOf(
-            STUB_RECEIVER_CLASS,
-            STUB_ACTIVITY_CLASS,
-            STUB_AUTOMATION_RECEIVER_CLASS
-        )) {
+        for (className in
+            listOf(
+                STUB_RECEIVER_CLASS,
+                STUB_ACTIVITY_CLASS,
+                STUB_AUTOMATION_RECEIVER_CLASS,
+            )) {
             val descriptor = "L" + className.replace('.', '/') + ";"
             assertTrue("$className is named by the manifest but not in the dex", dex.contains(descriptor))
         }
         assertTrue(
             "the stub cannot read $STUB_TARGET_META_DATA back out of its own manifest",
-            dex.contains(STUB_TARGET_META_DATA)
+            dex.contains(STUB_TARGET_META_DATA),
         )
     }
 
@@ -164,16 +162,21 @@ class StubApkTest {
         // binder request, and the one that carries automation.
         assertEquals(
             listOf("activity", "meta-data", "receiver", "receiver"),
-            components(manifest).map { it.getName() }.sorted()
+            components(manifest).map { it.getName() }.sorted(),
         )
 
         // Absent: everything a second app claiming the app's names would bring with it - the
         // permission clients look Shizuku up by, the authorities, the services, the launcher.
         val declarations = mutableListOf<String>()
-        val tagsOfConcern = setOf(
-            "permission", "uses-permission", "permission-group",
-            "provider", "service", "activity-alias"
-        )
+        val tagsOfConcern =
+            setOf(
+                "permission",
+                "uses-permission",
+                "permission-group",
+                "provider",
+                "service",
+                "activity-alias",
+            )
         manifest.recursiveElements().forEachRemaining { element ->
             if (element.getName() in tagsOfConcern) declarations.add(element.getName())
         }

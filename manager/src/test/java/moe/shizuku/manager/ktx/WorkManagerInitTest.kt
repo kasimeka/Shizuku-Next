@@ -8,10 +8,10 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 /**
- * The boot crash this guards against: WorkManager set up by hand right after the first unlock,
- * then the deferred androidx.startup provider installed and setting it up a second time, which
- * WorkManager answers by throwing on the main thread. Going through [AppInitializer] records the
- * component, and the provider's own pass skips a component that is already recorded.
+ * The boot crash this guards against: WorkManager set up by hand right after the first unlock, then the deferred
+ * androidx.startup provider installed and setting it up a second time, which WorkManager answers by throwing on the
+ * main thread. Going through [AppInitializer] records the component, and the provider's own pass skips a component that
+ * is already recorded.
  */
 class WorkManagerInitTest {
 
@@ -26,9 +26,10 @@ class WorkManagerInitTest {
     }
 
     // AppInitializer keeps the application context; the stub answers null for it.
-    private val context: Context = object : ContextWrapper(null) {
-        override fun getApplicationContext(): Context = this
-    }
+    private val context: Context =
+        object : ContextWrapper(null) {
+            override fun getApplicationContext(): Context = this
+        }
 
     @Test
     fun `a component set up here is not set up again by the startup pass`() {

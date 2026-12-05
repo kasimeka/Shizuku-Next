@@ -7,12 +7,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * When a forced start leaves the hotspot out and waits for Wi-Fi, and when a hotspot is seen to
- * take Wi-Fi down.
+ * When a forced start leaves the hotspot out and waits for Wi-Fi, and when a hotspot is seen to take Wi-Fi down.
  *
- * Both exist for a radio that cannot be a client and a hotspot at once (the FYT 7870 head unit),
- * and both must stay out of the way of a phone whose radio can: that is the phone the forced start
- * was written on, and the one where a hotspot is the whole answer.
+ * Both exist for a radio that cannot be a client and a hotspot at once (the FYT 7870 head unit), and both must stay out
+ * of the way of a phone whose radio can: that is the phone the forced start was written on, and the one where a hotspot
+ * is the whole answer.
  */
 class ClientWifiTest {
 

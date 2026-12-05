@@ -7,11 +7,10 @@ import moe.shizuku.manager.utils.Diag
 /**
  * What the port search says in the log, once.
  *
- * The same port is resolved again whenever mDNS repeats an announcement, probed by every step that
- * wants it and rejected by each of them in turn, and a line per event turns the one thing a report
- * needs - which port came from where, and why one was passed over - into a screen of repeats.
- * A line is written the first time its key is seen in an attempt; [reset] starts the next attempt
- * from a clean slate, so that each attempt's log is complete on its own.
+ * The same port is resolved again whenever mDNS repeats an announcement, probed by every step that wants it and
+ * rejected by each of them in turn, and a line per event turns the one thing a report needs - which port came from
+ * where, and why one was passed over - into a screen of repeats. A line is written the first time its key is seen in an
+ * attempt; [reset] starts the next attempt from a clean slate, so that each attempt's log is complete on its own.
  */
 object WirelessPortLog {
 

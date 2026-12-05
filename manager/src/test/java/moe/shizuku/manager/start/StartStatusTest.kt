@@ -7,9 +7,9 @@ import org.junit.Test
 /**
  * Whether an instruction is still worth showing.
  *
- * Each of these kinds is one thing to do on the phone - join a network, switch wireless debugging
- * on, open the port - and the question is whether it has since been done. Answering yes when it has
- * is what leaves somebody looking at a step they have already taken.
+ * Each of these kinds is one thing to do on the phone - join a network, switch wireless debugging on, open the port -
+ * and the question is whether it has since been done. Answering yes when it has is what leaves somebody looking at a
+ * step they have already taken.
  */
 class StartStatusTest {
 
@@ -19,21 +19,59 @@ class StartStatusTest {
 
     @Test
     fun `a failure about the network is over once there is a network`() {
-        assertTrue(StartFailureKind.WIFI.stillInTheWay(wifiConnected = false, wirelessDebuggingOn = wirelessOn, adbPort = port))
-        assertFalse(StartFailureKind.WIFI.stillInTheWay(wifiConnected = connected, wirelessDebuggingOn = wirelessOn, adbPort = port))
+        assertTrue(
+            StartFailureKind.WIFI.stillInTheWay(wifiConnected = false, wirelessDebuggingOn = wirelessOn, adbPort = port)
+        )
+        assertFalse(
+            StartFailureKind.WIFI.stillInTheWay(
+                wifiConnected = connected,
+                wirelessDebuggingOn = wirelessOn,
+                adbPort = port,
+            )
+        )
     }
 
     @Test
     fun `a failure about wireless debugging is over once it is on`() {
-        assertTrue(StartFailureKind.SETTINGS.stillInTheWay(wifiConnected = connected, wirelessDebuggingOn = false, adbPort = port))
-        assertFalse(StartFailureKind.SETTINGS.stillInTheWay(wifiConnected = connected, wirelessDebuggingOn = wirelessOn, adbPort = port))
+        assertTrue(
+            StartFailureKind.SETTINGS.stillInTheWay(
+                wifiConnected = connected,
+                wirelessDebuggingOn = false,
+                adbPort = port,
+            )
+        )
+        assertFalse(
+            StartFailureKind.SETTINGS.stillInTheWay(
+                wifiConnected = connected,
+                wirelessDebuggingOn = wirelessOn,
+                adbPort = port,
+            )
+        )
     }
 
     @Test
     fun `a failure about the port is over once there is a port`() {
-        assertTrue(StartFailureKind.PORT.stillInTheWay(wifiConnected = connected, wirelessDebuggingOn = wirelessOn, adbPort = -1))
-        assertTrue(StartFailureKind.PORT.stillInTheWay(wifiConnected = connected, wirelessDebuggingOn = wirelessOn, adbPort = 0))
-        assertFalse(StartFailureKind.PORT.stillInTheWay(wifiConnected = connected, wirelessDebuggingOn = wirelessOn, adbPort = port))
+        assertTrue(
+            StartFailureKind.PORT.stillInTheWay(
+                wifiConnected = connected,
+                wirelessDebuggingOn = wirelessOn,
+                adbPort = -1,
+            )
+        )
+        assertTrue(
+            StartFailureKind.PORT.stillInTheWay(
+                wifiConnected = connected,
+                wirelessDebuggingOn = wirelessOn,
+                adbPort = 0,
+            )
+        )
+        assertFalse(
+            StartFailureKind.PORT.stillInTheWay(
+                wifiConnected = connected,
+                wirelessDebuggingOn = wirelessOn,
+                adbPort = port,
+            )
+        )
     }
 
     @Test

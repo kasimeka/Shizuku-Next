@@ -1,8 +1,8 @@
 package moe.shizuku.manager.start
 
 import moe.shizuku.manager.start.StartConfigPolicy.Config
-import moe.shizuku.manager.start.StartConfigPolicy.ServerKind
 import moe.shizuku.manager.start.StartConfigPolicy.Rule
+import moe.shizuku.manager.start.StartConfigPolicy.ServerKind
 import moe.shizuku.manager.start.StartConfigPolicy.TransportMethod
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -13,9 +13,7 @@ class StartConfigPolicyTest {
 
     @Test
     fun `wireless without tcp allows usb after start but forbids wireless after start`() {
-        val c = StartConfigPolicy.evaluate(
-            Config(method = TransportMethod.WIRELESS, tcpMode = false)
-        )
+        val c = StartConfigPolicy.evaluate(Config(method = TransportMethod.WIRELESS, tcpMode = false))
         assertEquals(Rule.ALLOWED, c.tcpMode)
         assertEquals(Rule.ALLOWED, c.waitForWifi)
         assertEquals(Rule.ALLOWED, c.autoDisableUsbAfterStart)
@@ -24,9 +22,7 @@ class StartConfigPolicyTest {
 
     @Test
     fun `wireless with tcp forbids usb after start but allows wireless after start`() {
-        val c = StartConfigPolicy.evaluate(
-            Config(method = TransportMethod.WIRELESS, tcpMode = true)
-        )
+        val c = StartConfigPolicy.evaluate(Config(method = TransportMethod.WIRELESS, tcpMode = true))
         assertEquals(Rule.IMPOSSIBLE, c.autoDisableUsbAfterStart)
         assertEquals(Rule.ALLOWED, c.autoDisableWirelessAfterStart)
     }
@@ -44,21 +40,17 @@ class StartConfigPolicyTest {
 
     @Test
     fun `required transports match method and tcp mode`() {
-        val wirelessNoTcp = StartConfigPolicy.requiredActiveTransports(
-            Config(method = TransportMethod.WIRELESS, tcpMode = false)
-        )
+        val wirelessNoTcp =
+            StartConfigPolicy.requiredActiveTransports(Config(method = TransportMethod.WIRELESS, tcpMode = false))
         assertFalse(wirelessNoTcp.keepUsb)
         assertTrue(wirelessNoTcp.keepWireless)
 
-        val wirelessTcp = StartConfigPolicy.requiredActiveTransports(
-            Config(method = TransportMethod.WIRELESS, tcpMode = true)
-        )
+        val wirelessTcp =
+            StartConfigPolicy.requiredActiveTransports(Config(method = TransportMethod.WIRELESS, tcpMode = true))
         assertTrue(wirelessTcp.keepUsb)
         assertTrue(wirelessTcp.keepWireless)
 
-        val usb = StartConfigPolicy.requiredActiveTransports(
-            Config(method = TransportMethod.USB, tcpMode = false)
-        )
+        val usb = StartConfigPolicy.requiredActiveTransports(Config(method = TransportMethod.USB, tcpMode = false))
         assertTrue(usb.keepUsb)
         assertFalse(usb.keepWireless)
     }

@@ -28,17 +28,15 @@ import moe.shizuku.manager.ui.theme.LocalTelevision
 /**
  * A text field as a TV needs it: the keyboard waits to be asked for.
  *
- * A text field opens the keyboard the moment it is focused, which on a phone is the moment it
- * is tapped. On a TV focus arrives by walking the D-pad past things, so walking down the Apps
- * page put the whole keyboard over it on the way through the search field, and the next press
- * went to the keyboard instead of the list. Asking the keyboard not to show on focus was not
- * enough: the TV keyboard shows itself for any field that takes focus.
+ * A text field opens the keyboard the moment it is focused, which on a phone is the moment it is tapped. On a TV focus
+ * arrives by walking the D-pad past things, so walking down the Apps page put the whole keyboard over it on the way
+ * through the search field, and the next press went to the keyboard instead of the list. Asking the keyboard not to
+ * show on focus was not enough: the TV keyboard shows itself for any field that takes focus.
  *
- * So on a TV the field itself cannot take focus until it is chosen. The D-pad stops on it as
- * on any other item, OK on the remote is what puts the cursor in it - the same as tapping it
- * is on a phone - and up, down or back take the cursor out again, so a field can never be the
- * place the remote gets stuck. Apply it to the field's own modifier, with the field's shape so
- * the focus highlight follows its outline. Off a TV it is nothing.
+ * So on a TV the field itself cannot take focus until it is chosen. The D-pad stops on it as on any other item, OK on
+ * the remote is what puts the cursor in it - the same as tapping it is on a phone - and up, down or back take the
+ * cursor out again, so a field can never be the place the remote gets stuck. Apply it to the field's own modifier, with
+ * the field's shape so the focus highlight follows its outline. Off a TV it is nothing.
  */
 @Composable
 fun Modifier.televisionTextInput(shape: Shape = RectangleShape): Modifier {
@@ -61,8 +59,7 @@ fun Modifier.televisionTextInput(shape: Shape = RectangleShape): Modifier {
         editing = false
         item.requestFocus()
     }
-    return this
-        .clip(shape)
+    return this.clip(shape)
         .televisionFocusShape(shape, includeDescendants = true)
         .focusRequester(item)
         .clickable { editing = true }

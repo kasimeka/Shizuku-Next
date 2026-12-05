@@ -5,18 +5,17 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
- * The arithmetic behind the wifi control layer: what `cmd wifi` printed, turned into rows and a
- * name.
+ * The arithmetic behind the wifi control layer: what `cmd wifi` printed, turned into rows and a name.
  *
- * Every string below is the output a device really produced - `list-networks` and `status` from an
- * S938U1 on Android 16, and the `WifiInfo` form from the same phone's `dumpsys wifi`, which is the
- * shape `status` prints when something is joined. They are here rather than invented because the
- * columns are padded rather than separated and an SSID has spaces in it, which is the whole reason
- * the parsing has rules at all.
+ * Every string below is the output a device really produced - `list-networks` and `status` from an S938U1 on Android
+ * 16, and the `WifiInfo` form from the same phone's `dumpsys wifi`, which is the shape `status` prints when something
+ * is joined. They are here rather than invented because the columns are padded rather than separated and an SSID has
+ * spaces in it, which is the whole reason the parsing has rules at all.
  */
 class WifiControlTest {
 
-    private val listNetworks = """
+    private val listNetworks =
+        """
         Network Id      SSID                         Security type
         0            221 - IoT                        wpa2-psk
         0            221 - IoT                        wpa3-sae^
@@ -24,7 +23,8 @@ class WifiControlTest {
         2            3D-Zc-ycxRt                      open
         2            3D-Zc-ycxRt                      owe^
         3            ABFSS_Conc                       wpa2-psk
-    """.trimIndent()
+        """
+            .trimIndent()
 
     @Test
     fun `a list is one row per id, not one per printed line`() {
@@ -63,7 +63,7 @@ class WifiControlTest {
     fun `a header and blank lines are not networks`() {
         assertEquals(
             0,
-            WifiControl.entries("Network Id      SSID                         Security type\n\n").size
+            WifiControl.entries("Network Id      SSID                         Security type\n\n").size,
         )
     }
 
@@ -103,18 +103,20 @@ class WifiControlTest {
 
     @Test
     fun `the name a phone is joined to comes out of the status line`() {
-        val printed = "Wifi is enabled\n" +
-            "WifiInfo: SSID: \"221 - IoT\", BSSID: <none>, MAC: 02:00:00:00:00:00, " +
-            "Supplicant state: COMPLETED, RSSI: -50"
+        val printed =
+            "Wifi is enabled\n" +
+                "WifiInfo: SSID: \"221 - IoT\", BSSID: <none>, MAC: 02:00:00:00:00:00, " +
+                "Supplicant state: COMPLETED, RSSI: -50"
 
         assertEquals("221 - IoT", WifiControl.connected(printed))
     }
 
     @Test
     fun `an enabled radio with nothing joined has no name`() {
-        val printed = "Wifi is enabled\n" +
-            "WifiInfo: SSID: <unknown ssid>, BSSID: <none>, MAC: 02:00:00:00:00:00, " +
-            "Supplicant state: DISCONNECTED, RSSI: -127"
+        val printed =
+            "Wifi is enabled\n" +
+                "WifiInfo: SSID: <unknown ssid>, BSSID: <none>, MAC: 02:00:00:00:00:00, " +
+                "Supplicant state: DISCONNECTED, RSSI: -127"
 
         assertNull(WifiControl.connected(printed))
     }
@@ -141,8 +143,7 @@ class WifiControlTest {
     }
 
     /** The name `state()` would read, without a shell to run it through. */
-    private fun statusOf(printed: String): Boolean =
-        WifiControl.stateOf(printed)?.enabled == true
+    private fun statusOf(printed: String): Boolean = WifiControl.stateOf(printed)?.enabled == true
 
     @Test
     fun `a status that says neither thing is not a phone with wifi on`() {

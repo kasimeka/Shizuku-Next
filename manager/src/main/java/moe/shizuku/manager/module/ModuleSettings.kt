@@ -5,8 +5,8 @@ import moe.shizuku.manager.ShizukuSettings
 /**
  * What modules are allowed to do, as the user set it.
  *
- * Two switches and a per-module mark of trust, all kept where every other setting of this app is
- * kept. They default to the cautious end: safe access, no background actions, no module trusted.
+ * Two switches and a per-module mark of trust, all kept where every other setting of this app is kept. They default to
+ * the cautious end: safe access, no background actions, no module trusted.
  */
 object ModuleSettings {
 
@@ -22,8 +22,7 @@ object ModuleSettings {
         ShizukuSettings.getPreferences().edit().putString(KEY_ACCESS_MODE, mode.value).apply()
     }
 
-    fun allowsBackground(): Boolean =
-        ShizukuSettings.getPreferences().getBoolean(KEY_BACKGROUND, false)
+    fun allowsBackground(): Boolean = ShizukuSettings.getPreferences().getBoolean(KEY_BACKGROUND, false)
 
     fun setAllowsBackground(allowed: Boolean) {
         ShizukuSettings.getPreferences().edit().putBoolean(KEY_BACKGROUND, allowed).apply()
@@ -33,24 +32,20 @@ object ModuleSettings {
         ShizukuSettings.getPreferences().getBoolean(KEY_TRUSTED_PREFIX + moduleId, false)
 
     fun setTrusted(moduleId: String, trusted: Boolean) {
-        ShizukuSettings.getPreferences().edit()
-            .putBoolean(KEY_TRUSTED_PREFIX + moduleId, trusted)
-            .apply()
+        ShizukuSettings.getPreferences().edit().putBoolean(KEY_TRUSTED_PREFIX + moduleId, trusted).apply()
     }
 
     /**
      * Where a module came from, when this app installed it from the catalogue.
      *
-     * A module's directory name is its own id, which says nothing about the repository it was built
-     * from - so the catalogue, which shows repositories, had no way to tell that one of them was
-     * already installed: it compared the repository's name against the ids and the two could never
-     * match, since an id cannot contain a slash. Recording the source at install is what makes the
-     * question answerable, and it is the only answer that is a fact rather than a guess.
+     * A module's directory name is its own id, which says nothing about the repository it was built from - so the
+     * catalogue, which shows repositories, had no way to tell that one of them was already installed: it compared the
+     * repository's name against the ids and the two could never match, since an id cannot contain a slash. Recording
+     * the source at install is what makes the question answerable, and it is the only answer that is a fact rather than
+     * a guess.
      */
     fun setSource(moduleId: String, repoFullName: String) {
-        ShizukuSettings.getPreferences().edit()
-            .putString(KEY_SOURCE_PREFIX + moduleId, repoFullName)
-            .apply()
+        ShizukuSettings.getPreferences().edit().putString(KEY_SOURCE_PREFIX + moduleId, repoFullName).apply()
     }
 
     fun sourceOf(moduleId: String): String? =
@@ -67,17 +62,17 @@ object ModuleSettings {
     /**
      * Whether a repository's module is already installed, as far as [keys] can tell.
      *
-     * The full name matches when this app recorded where a module came from. A repository's own
-     * name matches a module's id, which is what a module installed by hand has to go on: a module
-     * built from a repository is usually named after it. That half is a guess, and it can only be
-     * wrong in the direction of a mark that is missing rather than one that is not earned.
+     * The full name matches when this app recorded where a module came from. A repository's own name matches a module's
+     * id, which is what a module installed by hand has to go on: a module built from a repository is usually named
+     * after it. That half is a guess, and it can only be wrong in the direction of a mark that is missing rather than
+     * one that is not earned.
      */
     fun installedMatch(keys: Set<String>, repo: ModuleRepo): Boolean =
         repo.fullName.lowercase() in keys || repo.name.lowercase() in keys
 
     /**
-     * The order the module list is shown in, under the same keys their screen keeps it in, so the
-     * names mean the same thing to anybody who has seen both.
+     * The order the module list is shown in, under the same keys their screen keeps it in, so the names mean the same
+     * thing to anybody who has seen both.
      */
     const val SORT_A_TO_Z = "module_sort_a_to_z"
     const val SORT_Z_TO_A = "module_sort_z_to_a"
@@ -90,9 +85,9 @@ object ModuleSettings {
     /**
      * The order the find-modules list is shown in.
      *
-     * Their screen keeps this order under its own keys, which are the same words as the module
-     * list's but a different list: the modules installed here and the repositories to install
-     * from are sorted independently, so they get keys of their own.
+     * Their screen keeps this order under its own keys, which are the same words as the module list's but a different
+     * list: the modules installed here and the repositories to install from are sorted independently, so they get keys
+     * of their own.
      */
     const val REPO_SORT_A_TO_Z = "module_repo_sort_a_to_z"
     const val REPO_SORT_Z_TO_A = "module_repo_sort_z_to_a"

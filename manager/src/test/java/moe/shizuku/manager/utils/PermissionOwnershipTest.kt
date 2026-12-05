@@ -6,10 +6,9 @@ import org.junit.Test
 /**
  * What the Home screen decides to say about Shizuku's permission.
  *
- * The states themselves are Android's: this only maps them. What it has to get right is which of
- * two wrong answers is reported, because they are answered by different things - another package
- * owning the name is uninstalled, a declaration that has not been read back is waited out - and
- * which answers mean there is nothing to say.
+ * The states themselves are Android's: this only maps them. What it has to get right is which of two wrong answers is
+ * reported, because they are answered by different things - another package owning the name is uninstalled, a
+ * declaration that has not been read back is waited out - and which answers mean there is nothing to say.
  */
 class PermissionOwnershipTest {
 
@@ -25,7 +24,7 @@ class PermissionOwnershipTest {
     fun `another package owning the name is named`() {
         assertEquals(
             PermissionOwnership.Other(copy),
-            permissionOwnership(ours, copy, true)
+            permissionOwnership(ours, copy, true),
         )
     }
 
@@ -34,7 +33,7 @@ class PermissionOwnershipTest {
         // The actionable one wins: the copy has to be uninstalled either way.
         assertEquals(
             PermissionOwnership.Other(copy),
-            permissionOwnership(ours, copy, false)
+            permissionOwnership(ours, copy, false),
         )
     }
 

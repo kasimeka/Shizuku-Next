@@ -8,13 +8,12 @@ import org.junit.Test
 /**
  * The key an app row is identified by, and the user that row belongs to.
  *
- * The key is not cosmetic. A list built from every user's packages holds the same package twice
- * as soon as a phone has a work profile, a Secure Folder, or an app like Island - which is the
- * crash reported as issue #42, on the Apps tab, naming `com.oasisfeng.island.fdroid`: two rows with
- * one key, and a LazyColumn throws before it draws either.
+ * The key is not cosmetic. A list built from every user's packages holds the same package twice as soon as a phone has
+ * a work profile, a Secure Folder, or an app like Island - which is the crash reported as issue #42, on the Apps tab,
+ * naming `com.oasisfeng.island.fdroid`: two rows with one key, and a LazyColumn throws before it draws either.
  *
- * The user is what keeps those two rows from being indistinguishable, since they are two grants:
- * one for the app inside the profile and one for the app outside it.
+ * The user is what keeps those two rows from being indistinguishable, since they are two grants: one for the app inside
+ * the profile and one for the app outside it.
  */
 class AppRowKeyTest {
 
@@ -25,7 +24,7 @@ class AppRowKeyTest {
     fun `one package for two users gets two keys`() {
         assertNotEquals(
             appRowKey("com.example.app", uid(0, 10123)),
-            appRowKey("com.example.app", uid(10, 10123))
+            appRowKey("com.example.app", uid(10, 10123)),
         )
     }
 
@@ -33,7 +32,7 @@ class AppRowKeyTest {
     fun `one package for one user gets the same key`() {
         assertEquals(
             appRowKey("com.example.app", uid(0, 10123)),
-            appRowKey("com.example.app", uid(0, 10123))
+            appRowKey("com.example.app", uid(0, 10123)),
         )
     }
 
@@ -41,7 +40,7 @@ class AppRowKeyTest {
     fun `two packages under one user do not collide`() {
         assertNotEquals(
             appRowKey("com.example.one", uid(0, 10123)),
-            appRowKey("com.example.two", uid(0, 10123))
+            appRowKey("com.example.two", uid(0, 10123)),
         )
     }
 

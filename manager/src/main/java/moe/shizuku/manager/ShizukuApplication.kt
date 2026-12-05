@@ -3,11 +3,11 @@ package moe.shizuku.manager
 import android.app.Application
 import android.content.Context
 import android.os.Build
-import android.util.Log
 import androidx.appcompat.app.AppCompatDelegate
 import com.topjohnwu.superuser.Shell
-import moe.shizuku.manager.ktx.logd
+import kotlin.concurrent.thread
 import moe.shizuku.manager.ktx.isUserUnlockedCompat
+import moe.shizuku.manager.ktx.logd
 import moe.shizuku.manager.manage.Activities
 import moe.shizuku.manager.receiver.UserUnlockedStarter
 import moe.shizuku.manager.receiver.WatchdogAlarmReceiver
@@ -16,12 +16,9 @@ import moe.shizuku.manager.service.RingerLockService
 import moe.shizuku.manager.service.WatchdogService
 import moe.shizuku.manager.utils.BootTimeline
 import moe.shizuku.manager.utils.Diag
-import moe.shizuku.manager.utils.ShizukuStateMachine
 import moe.shizuku.manager.worker.UpdateCheckWorker
 import org.lsposed.hiddenapibypass.HiddenApiBypass
 import rikka.core.util.BuildUtils.atLeast30
-import rikka.shizuku.Shizuku
-import kotlin.concurrent.thread
 
 class ShizukuApplication : Application() {
 
@@ -44,7 +41,6 @@ class ShizukuApplication : Application() {
 
         lateinit var appContext: Context
             private set
-
     }
 
     private fun init(context: Context) {
@@ -54,7 +50,7 @@ class ShizukuApplication : Application() {
         // everything after it is.
         Diag.info(
             "ShizukuApplication",
-            "Process started, ${BootTimeline.sinceBoot()}, user unlocked: ${context.isUserUnlockedCompat()}"
+            "Process started, ${BootTimeline.sinceBoot()}, user unlocked: ${context.isUserUnlockedCompat()}",
         )
         // A reboot starts the server's run over: with start on boot off it is down on purpose,
         // and the watchdog must not read that as a crash. The app is started at boot by
@@ -113,22 +109,22 @@ class ShizukuApplication : Application() {
     /**
      * Writes an uncaught exception into the app's own log before the process dies.
      *
-     * A crash otherwise reaches only logcat, which a TV without a computer attached cannot read -
-     * and a crash in this process is also what makes Android switch the pairing accessibility
-     * service back off the moment it is turned on, with nothing on screen to say why. The first
-     * frames go into the line, because the class and message alone rarely say where it was.
-     * The platform's own handler still runs afterwards, so the crash is reported as before.
+     * A crash otherwise reaches only logcat, which a TV without a computer attached cannot read - and a crash in this
+     * process is also what makes Android switch the pairing accessibility service back off the moment it is turned on,
+     * with nothing on screen to say why. The first frames go into the line, because the class and message alone rarely
+     * say where it was. The platform's own handler still runs afterwards, so the crash is reported as before.
      */
     private fun recordCrashes() {
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             runCatching {
-                val frames = generateSequence(error) { it.cause }
-                    .take(3)
-                    .joinToString(" | caused by ") { cause ->
-                        "${cause.javaClass.name}: ${cause.message} at " +
-                            cause.stackTrace.take(6).joinToString(" < ")
-                    }
+                val frames =
+                    generateSequence(error) { it.cause }
+                        .take(3)
+                        .joinToString(" | caused by ") { cause ->
+                            "${cause.javaClass.name}: ${cause.message} at " +
+                                cause.stackTrace.take(6).joinToString(" < ")
+                        }
                 Diag.error("Crash", "Uncaught on ${thread.name}: $frames")
             }
             previous?.uncaughtException(thread, error)
@@ -142,5 +138,4 @@ class ShizukuApplication : Application() {
         recordCrashes()
         init(this)
     }
-
 }

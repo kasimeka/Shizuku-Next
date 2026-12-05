@@ -9,9 +9,9 @@ import androidx.work.*
 import java.util.concurrent.TimeUnit
 import moe.shizuku.manager.AppConstants
 import moe.shizuku.manager.ShizukuSettings
+import moe.shizuku.manager.ktx.ensureWorkManager
 import moe.shizuku.manager.receiver.ShizukuReceiverStarter
 import moe.shizuku.manager.receiver.ShizukuReceiverStarter.WorkerState
-import moe.shizuku.manager.ktx.ensureWorkManager
 import moe.shizuku.manager.start.AdbStartRun
 import moe.shizuku.manager.start.StartRetryRule
 import moe.shizuku.manager.start.StartTransport
@@ -21,12 +21,11 @@ import moe.shizuku.manager.utils.EnvironmentUtils
 /**
  * Runs [AdbStartRun] as unique, retried work.
  *
- * All the starting is in [AdbStartRun]; what is left here is what only WorkManager provides: the
- * queue (one start at a time, the newest replacing the one before it), the Wi-Fi constraint, the
- * backoff between retries, and the foreground promotion the platform grants a worker.
+ * All the starting is in [AdbStartRun]; what is left here is what only WorkManager provides: the queue (one start at a
+ * time, the newest replacing the one before it), the Wi-Fi constraint, the backoff between retries, and the foreground
+ * promotion the platform grants a worker.
  */
-class AdbStartWorker(context: Context, params: WorkerParameters) :
-    CoroutineWorker(context, params), AdbStartRun.Host {
+class AdbStartWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params), AdbStartRun.Host {
 
     /** The method this start was asked for, so notifications retry the same way. */
     private var requestedMethod = ShizukuSettings.StartMethod.WIRELESS
@@ -44,17 +43,15 @@ class AdbStartWorker(context: Context, params: WorkerParameters) :
     /**
      * Retries a failed attempt, until a start that forced wireless debugging has had its few tries.
      *
-     * A forced start is the one with no network constraint (see [enqueue]), and its attempt is the
-     * expensive one: a hotspot, up to two minutes of writing the wireless debugging setting, and a
-     * search for a port the framework will not leave open without a network. Retrying that is what
-     * issue #302 was - a couple of minutes of heavy work, a backoff, and the same thing again for
-     * hours, because nothing counted the attempts. The count is WorkManager's own: a start somebody
-     * asks for, a boot start and a watchdog restart are each a new request with its own count, so
+     * A forced start is the one with no network constraint (see [enqueue]), and its attempt is the expensive one: a
+     * hotspot, up to two minutes of writing the wireless debugging setting, and a search for a port the framework will
+     * not leave open without a network. Retrying that is what issue #302 was - a couple of minutes of heavy work, a
+     * backoff, and the same thing again for hours, because nothing counted the attempts. The count is WorkManager's
+     * own: a start somebody asks for, a boot start and a watchdog restart are each a new request with its own count, so
      * the limit is per chain of unattended retries rather than per app install.
      *
-     * A start that can use the network is left retrying as before: its worker waits for Wi-Fi
-     * instead of spending the attempt, so a retry is the wait, and a phone that joins a network an
-     * hour later still starts.
+     * A start that can use the network is left retrying as before: its worker waits for Wi-Fi instead of spending the
+     * attempt, so a retry is the wait, and a phone that joins a network an hour later still starts.
      */
     private fun retryOrGiveUp(): Result {
         val forced = requestedMethod == ShizukuSettings.StartMethod.LOOPBACK
@@ -64,7 +61,7 @@ class AdbStartWorker(context: Context, params: WorkerParameters) :
                 Diag.info(
                     AppConstants.TAG,
                     "Loopback start failed (attempt $attemptsMade of " +
-                        "${StartRetryRule.LOOPBACK_ATTEMPTS}); retrying"
+                        "${StartRetryRule.LOOPBACK_ATTEMPTS}); retrying",
                 )
             }
             return Result.retry()
@@ -76,10 +73,11 @@ class AdbStartWorker(context: Context, params: WorkerParameters) :
         Diag.warn(
             AppConstants.TAG,
             "Forced wireless start gave up: ${StartRetryRule.LOOPBACK_ATTEMPTS} attempts could " +
-                "not turn wireless debugging on without a network"
+                "not turn wireless debugging on without a network",
         )
-        (applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
-            .cancel(ShizukuReceiverStarter.NOTIFICATION_ID)
+        (applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(
+            ShizukuReceiverStarter.NOTIFICATION_ID
+        )
         return Result.failure()
     }
 
@@ -92,8 +90,10 @@ class AdbStartWorker(context: Context, params: WorkerParameters) :
         setForegroundAsync(buildForegroundInfo())
     }
 
-    /** Required for expedited work on Android 11 and lower, where WorkManager runs it in a
-     * foreground service. Without it setExpedited crashes before doWork gets a chance. */
+    /**
+     * Required for expedited work on Android 11 and lower, where WorkManager runs it in a foreground service. Without
+     * it setExpedited crashes before doWork gets a chance.
+     */
     override suspend fun getForegroundInfo(): ForegroundInfo {
         requestedMethod = inputData.getInt(KEY_START_METHOD, requestedMethod)
         return buildForegroundInfo()
@@ -111,23 +111,23 @@ class AdbStartWorker(context: Context, params: WorkerParameters) :
         }
 
     /**
-     * The type has to be handed over here, not only declared in the manifest: WorkManager passes
-     * on what this carries, so the two argument form asks for a foreground service with no type at
-     * all, which Android 14 refuses outright and takes the process down with it. That combination is
-     * the locked-device start, and therefore every start a reboot makes, which is where the crashes
-     * came from: the manifest was right and the call was not.
+     * The type has to be handed over here, not only declared in the manifest: WorkManager passes on what this carries,
+     * so the two argument form asks for a foreground service with no type at all, which Android 14 refuses outright and
+     * takes the process down with it. That combination is the locked-device start, and therefore every start a reboot
+     * makes, which is where the crashes came from: the manifest was right and the call was not.
      */
     private fun buildForegroundInfo(): ForegroundInfo {
-        val notification: Notification = ShizukuReceiverStarter.buildNotification(
-            applicationContext,
-            null,
-            requestedMethod
-        )
+        val notification: Notification =
+            ShizukuReceiverStarter.buildNotification(
+                applicationContext,
+                null,
+                requestedMethod,
+            )
         return if (Build.VERSION.SDK_INT >= 34) {
             ForegroundInfo(
                 ShizukuReceiverStarter.NOTIFICATION_ID,
                 notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
             )
         } else {
             ForegroundInfo(ShizukuReceiverStarter.NOTIFICATION_ID, notification)
@@ -139,23 +139,23 @@ class AdbStartWorker(context: Context, params: WorkerParameters) :
         const val KEY_ADB_ROOT = "adb_root"
 
         /**
-         * The unique name the queued start goes under. Named once because three places cancel it:
-         * a stop, the notification's own Cancel, and a server that came up some other way.
+         * The unique name the queued start goes under. Named once because three places cancel it: a stop, the
+         * notification's own Cancel, and a server that came up some other way.
          */
         const val UNIQUE_WORK_NAME = "adb_start_worker"
 
         /**
          * Queues one start, and says whether it was queued.
          *
-         * False when this process has no WorkManager to queue it in, which is the case for a
-         * process that started before the first unlock and never had one set up. The caller has
-         * to say the start failed rather than let it look as if it is under way.
+         * False when this process has no WorkManager to queue it in, which is the case for a process that started
+         * before the first unlock and never had one set up. The caller has to say the start failed rather than let it
+         * look as if it is under way.
          */
         fun enqueue(
             context: Context,
             startMethod: Int = ShizukuSettings.StartMethod.WIRELESS,
             immediate: Boolean = false,
-            adbRoot: Boolean = false
+            adbRoot: Boolean = false,
         ): Boolean {
             val usbMethod = startMethod == ShizukuSettings.StartMethod.USB
             val cb = Constraints.Builder()
@@ -165,27 +165,29 @@ class AdbStartWorker(context: Context, params: WorkerParameters) :
             // that has one would sit on this constraint forever on a device with no Wi-Fi.
             // `immediate` (a start the user asked for) skips the wait either way: they get
             // an answer now instead of a job that sits there.
-            val needsNetwork = StartTransport.wifiRequired(
-                EnvironmentUtils.getAdbTcpPort(),
-                ShizukuSettings.getTcpMode(),
-                startMethod == ShizukuSettings.StartMethod.LOOPBACK
-            )
-            if (needsNetwork && !immediate)
-                cb.setRequiredNetworkType(NetworkType.UNMETERED)
+            val needsNetwork =
+                StartTransport.wifiRequired(
+                    EnvironmentUtils.getAdbTcpPort(),
+                    ShizukuSettings.getTcpMode(),
+                    startMethod == ShizukuSettings.StartMethod.LOOPBACK,
+                )
+            if (needsNetwork && !immediate) cb.setRequiredNetworkType(NetworkType.UNMETERED)
             val constraints = cb.build()
 
-            val inputData = workDataOf(
-                KEY_START_METHOD to startMethod,
-                KEY_ADB_ROOT to adbRoot
-            )
+            val inputData =
+                workDataOf(
+                    KEY_START_METHOD to startMethod,
+                    KEY_ADB_ROOT to adbRoot,
+                )
 
-            val requestBuilder = OneTimeWorkRequestBuilder<AdbStartWorker>()
-                .setConstraints(constraints)
-                .setInputData(inputData)
-                // Retry about once a minute, doubling as it keeps failing: a boot start
-                // usually just needs to wait for Wi-Fi to associate, and giving up after
-                // one attempt is what left Shizuku down until the next manual start.
-                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES)
+            val requestBuilder =
+                OneTimeWorkRequestBuilder<AdbStartWorker>()
+                    .setConstraints(constraints)
+                    .setInputData(inputData)
+                    // Retry about once a minute, doubling as it keeps failing: a boot start
+                    // usually just needs to wait for Wi-Fi to associate, and giving up after
+                    // one attempt is what left Shizuku down until the next manual start.
+                    .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 1, TimeUnit.MINUTES)
 
             // An immediate start is one somebody asked for, including the authenticated START
             // broadcast. Ordinary work queued from the background can sit until the app is next
@@ -205,17 +207,20 @@ class AdbStartWorker(context: Context, params: WorkerParameters) :
                 return false
             }
             return runCatching {
-                WorkManager.getInstance(context).enqueueUniqueWork(
-                    UNIQUE_WORK_NAME,
-                    ExistingWorkPolicy.REPLACE,
-                    request
-                )
-                true
-            }.getOrElse {
-                Diag.error("AdbStartWorker", "Could not queue the start", it)
-                false
-            }
+                    WorkManager.getInstance(context)
+                        .enqueueUniqueWork(
+                            UNIQUE_WORK_NAME,
+                            ExistingWorkPolicy.REPLACE,
+                            request,
+                        )
+                    true
+                }
+                .getOrElse {
+                    Diag.error("AdbStartWorker", "Could not queue the start", it)
+                    false
+                }
         }
+
         const val CHANNEL_ID = AdbStartRun.CHANNEL_ID
         const val NOTIFICATION_ID = AdbStartRun.NOTIFICATION_ID
     }

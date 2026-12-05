@@ -27,8 +27,8 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import moe.shizuku.manager.AppConstants
-import moe.shizuku.manager.start.WirelessDebuggingRequest
 import moe.shizuku.manager.start.StartTransport
+import moe.shizuku.manager.start.WirelessDebuggingRequest
 import moe.shizuku.manager.start.WirelessPortLog
 import moe.shizuku.manager.start.writeGlobalSetting
 import moe.shizuku.manager.utils.DebugSwitchState
@@ -36,30 +36,29 @@ import moe.shizuku.manager.utils.Diag
 import moe.shizuku.manager.utils.EnvironmentUtils
 
 /**
- * Everything that has to be going on for a wireless (TLS) port to be found, for as long as one is
- * needed, and the latest port it has found.
+ * Everything that has to be going on for a wireless (TLS) port to be found, for as long as one is needed, and the
+ * latest port it has found.
  *
- * This used to be one `callbackFlow` that ended at the first port: mDNS was stopped, the setting's
- * observer dropped and, for Loopback, the job asking for wireless debugging cancelled the
- * moment a port resolved. That is the wrong moment to stop. Without a network the framework keeps
- * switching `adb_wifi_enabled` back to 0, and every switch back on can give adbd a new random TLS
- * port, so a port found at that moment could be gone before the connection that needed it was made
- * - which is how a start tried port 36371 that no longer existed. Here nothing stops until [close],
- * which the start calls when it has connected (or, in TCP mode, when it has opened the classic
- * port), and discovery keeps running so that [fresh] answers with the most recent port rather than
- * the first.
+ * This used to be one `callbackFlow` that ended at the first port: mDNS was stopped, the setting's observer dropped
+ * and, for Loopback, the job asking for wireless debugging cancelled the moment a port resolved. That is the wrong
+ * moment to stop. Without a network the framework keeps switching `adb_wifi_enabled` back to 0, and every switch back
+ * on can give adbd a new random TLS port, so a port found at that moment could be gone before the connection that
+ * needed it was made
+ * - which is how a start tried port 36371 that no longer existed. Here nothing stops until [close], which the start
+ *   calls when it has connected (or, in TCP mode, when it has opened the classic port), and discovery keeps running so
+ *   that [fresh] answers with the most recent port rather than the first.
  *
- * Nothing starts until the first [fresh]: a start that already has a port to try has no use for a
- * search, and for Loopback the search is a hotspot and a lot of settings writes.
+ * Nothing starts until the first [fresh]: a start that already has a port to try has no use for a search, and for
+ * Loopback the search is a hotspot and a lot of settings writes.
  *
  * @param requesting Loopback: no network, so the hotspot and the writes stand in for the toggle.
- * @param promoteForHotspot called before the hotspot is asked for (requesting only); the platform
- *   gates the request on the app being in the foreground.
+ * @param promoteForHotspot called before the hotspot is asked for (requesting only); the platform gates the request on
+ *   the app being in the foreground.
  * @param onForcing called when the start begins asking for wireless debugging (requesting only).
  * @param onWaitingForUnlock called when the network has to be authorized behind a lock screen.
- * @param failFastOnHotspot give up at the first refusal of the hotspot (requesting only), with the
- *   reason as the failure [fresh] throws, instead of asking again and carrying on without one.
- *   For a start that began before the unlock, where a refusal is likely to be the lock's.
+ * @param failFastOnHotspot give up at the first refusal of the hotspot (requesting only), with the reason as the
+ *   failure [fresh] throws, instead of asking again and carrying on without one. For a start that began before the
+ *   unlock, where a refusal is likely to be the lock's.
  */
 class WirelessPortHunt(
     context: Context,
@@ -67,17 +66,17 @@ class WirelessPortHunt(
     private val promoteForHotspot: suspend () -> Unit = {},
     private val onForcing: () -> Unit = {},
     private val onWaitingForUnlock: () -> Unit = {},
-    private val failFastOnHotspot: Boolean = false
+    private val failFastOnHotspot: Boolean = false,
 ) {
 
     /**
-     * [port] is the latest one resolved (0 before any), [discovering] whether a search is running
-     * and so whether waiting for [port] can end, [failure] what ended the hunt for good.
+     * [port] is the latest one resolved (0 before any), [discovering] whether a search is running and so whether
+     * waiting for [port] can end, [failure] what ended the hunt for good.
      */
     private data class State(
         val port: Int = 0,
         val discovering: Boolean = false,
-        val failure: Throwable? = null
+        val failure: Throwable? = null,
     )
 
     private val appContext = context.applicationContext
@@ -87,31 +86,26 @@ class WirelessPortHunt(
     // Owned by the hunt, and cancelled by [close]: the nudge outlives any one call to [fresh]. What it
     // throws ends the hunt (see [fresh]) instead of reaching the thread's handler, which would take
     // the app down for a hotspot that misbehaved.
-    private val scope = CoroutineScope(
-        SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, e -> fail(e) }
-    )
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, e -> fail(e) })
     private val startMutex = Mutex()
     private val lock = Any()
 
     private var started = false
 
-    @Volatile
-    private var closed = false
+    @Volatile private var closed = false
     private var mdns: AdbMdns? = null
     private var nudgeJob: Job? = null
     private var observer: ContentObserver? = null
     private var unlockReceiver: BroadcastReceiver? = null
-    @Volatile
-    private var awaitingAuth = false
+    @Volatile private var awaitingAuth = false
 
     /**
-     * The most recent wireless port that is not in [exclude], waiting up to [timeoutMs] for one to
-     * be announced, or null when none was.
+     * The most recent wireless port that is not in [exclude], waiting up to [timeoutMs] for one to be announced, or
+     * null when none was.
      *
-     * The wait is for a search that is running: while discovery is paused (the network has to be
-     * authorized first, possibly on a screen nobody has unlocked), the clock is too, as the
-     * discovery deadline always was. Throws the failure that ended the hunt - [SecurityException]
-     * when the network was refused.
+     * The wait is for a search that is running: while discovery is paused (the network has to be authorized first,
+     * possibly on a screen nobody has unlocked), the clock is too, as the discovery deadline always was. Throws the
+     * failure that ended the hunt - [SecurityException] when the network was refused.
      */
     suspend fun fresh(exclude: Set<Int>, timeoutMs: Long): Int? {
         if (closed) return null
@@ -123,9 +117,10 @@ class WirelessPortHunt(
             // authorized: that wait can be as long as it takes somebody to unlock the phone. A
             // hotspot that goes wrong ends it through [failure], not through running out of time.
             state.first { it.discovering || it.failure != null || usable(it.port, exclude) }
-            val reached = withTimeoutOrNull(timeoutMs) {
-                state.first { it.failure != null || !it.discovering || usable(it.port, exclude) }
-            } ?: return null
+            val reached =
+                withTimeoutOrNull(timeoutMs) {
+                    state.first { it.failure != null || !it.discovering || usable(it.port, exclude) }
+                } ?: return null
             reached.failure?.let { throw it }
             if (usable(reached.port, exclude)) return reached.port
             // Paused for authorization; wait for the search to run again.
@@ -159,31 +154,34 @@ class WirelessPortHunt(
         // the state the request is gated on.
         if (requesting) promoteForHotspot()
 
-        val discovery = AdbMdns(appContext, AdbMdns.TLS_CONNECT) { p ->
-            if (p.second > 0) {
-                WirelessPortLog.resolved(p.second, StartTransport.PortSource.MDNS)
-                state.update { it.copy(port = p.second) }
-            }
-        }
-        val watcher = object : ContentObserver(null) {
-            override fun onChange(selfChange: Boolean) {
-                when (EnvironmentUtils.wirelessDebuggingState()) {
-                    // Reading 0 is the framework refusing the setting again, which is precisely the
-                    // state Loopback is requesting it out of, so it must not end the attempt:
-                    // closing here killed the whole thing about a second in, before the hotspot was
-                    // up or the writes had a chance, and the result was a start that only ever said
-                    // it was waiting.
-                    DebugSwitchState.OFF -> if (awaitingAuth && !requesting) {
-                        fail(SecurityException("Network is not authorized for wireless debugging"))
-                    } else handleAuth()
-                    DebugSwitchState.ON -> startDiscovery()
-                    // Android 17 QPR3 hides the setting, so 0 no longer says the framework
-                    // turned it off. Keep the search alive instead of treating a redacted read
-                    // as an authorization failure.
-                    DebugSwitchState.UNKNOWN -> if (!requesting) startDiscovery()
+        val discovery =
+            AdbMdns(appContext, AdbMdns.TLS_CONNECT) { p ->
+                if (p.second > 0) {
+                    WirelessPortLog.resolved(p.second, StartTransport.PortSource.MDNS)
+                    state.update { it.copy(port = p.second) }
                 }
             }
-        }
+        val watcher =
+            object : ContentObserver(null) {
+                override fun onChange(selfChange: Boolean) {
+                    when (EnvironmentUtils.wirelessDebuggingState()) {
+                        // Reading 0 is the framework refusing the setting again, which is precisely the
+                        // state Loopback is requesting it out of, so it must not end the attempt:
+                        // closing here killed the whole thing about a second in, before the hotspot was
+                        // up or the writes had a chance, and the result was a start that only ever said
+                        // it was waiting.
+                        DebugSwitchState.OFF ->
+                            if (awaitingAuth && !requesting) {
+                                fail(SecurityException("Network is not authorized for wireless debugging"))
+                            } else handleAuth()
+                        DebugSwitchState.ON -> startDiscovery()
+                        // Android 17 QPR3 hides the setting, so 0 no longer says the framework
+                        // turned it off. Keep the search alive instead of treating a redacted read
+                        // as an authorization failure.
+                        DebugSwitchState.UNKNOWN -> if (!requesting) startDiscovery()
+                    }
+                }
+            }
         synchronized(lock) {
             if (closed) return
             mdns = discovery
@@ -223,7 +221,7 @@ class WirelessPortHunt(
                         Diag.warn(AppConstants.TAG, "Forced wireless debugging gave up: $reason")
                         fail(IllegalStateException("the local-only hotspot was refused: $reason"))
                     },
-                    onNetworkChanged = { restartDiscovery() }
+                    onNetworkChanged = { restartDiscovery() },
                 ) {
                     startDiscovery()
                 }
@@ -267,9 +265,9 @@ class WirelessPortHunt(
     }
 
     /**
-     * Starts the search again over whatever interface there is now. The requesting start gives its
-     * hotspot up for Wi-Fi, and takes it again, on a device where the two cannot coexist; a search
-     * that began over the other one may never be sent a query on this one.
+     * Starts the search again over whatever interface there is now. The requesting start gives its hotspot up for
+     * Wi-Fi, and takes it again, on a device where the two cannot coexist; a search that began over the other one may
+     * never be sent a query on this one.
      */
     @RequiresApi(Build.VERSION_CODES.R)
     private fun restartDiscovery() {
@@ -296,18 +294,19 @@ class WirelessPortHunt(
             val km = appContext.getSystemService(Context.KEYGUARD_SERVICE) as KeyguardManager
             if (km.isKeyguardLocked) {
                 onWaitingForUnlock()
-                val receiver = object : BroadcastReceiver() {
-                    override fun onReceive(context: Context, intent: Intent) {
-                        if (intent.action != Intent.ACTION_USER_PRESENT) return
-                        synchronized(lock) {
-                            runCatching { appContext.unregisterReceiver(this) }
-                            unlockReceiver = null
+                val receiver =
+                    object : BroadcastReceiver() {
+                        override fun onReceive(context: Context, intent: Intent) {
+                            if (intent.action != Intent.ACTION_USER_PRESENT) return
+                            synchronized(lock) {
+                                runCatching { appContext.unregisterReceiver(this) }
+                                unlockReceiver = null
+                            }
+                            // Wireless debugging must be on for the TLS port to be advertised,
+                            // otherwise mDNS discovery can never find it.
+                            appContext.writeGlobalSetting("adb_wifi_enabled", 1)
                         }
-                        // Wireless debugging must be on for the TLS port to be advertised,
-                        // otherwise mDNS discovery can never find it.
-                        appContext.writeGlobalSetting("adb_wifi_enabled", 1)
                     }
-                }
                 unlockReceiver = receiver
                 appContext.registerReceiver(receiver, IntentFilter(Intent.ACTION_USER_PRESENT))
             } else {

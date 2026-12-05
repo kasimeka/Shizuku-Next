@@ -5,8 +5,8 @@ import android.app.Dialog
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.os.Build
 import android.graphics.drawable.ColorDrawable
+import android.os.Build
 import android.provider.Settings
 import android.text.Spannable
 import android.text.SpannableString
@@ -28,14 +28,13 @@ import moe.shizuku.manager.utils.EnvironmentUtils
 import moe.shizuku.manager.utils.SettingsPage
 
 /**
- * Starts the pairing flow. The ways want different things from the user: automated pairing
- * reads the code out of the system dialog and so needs the accessibility service running,
- * while manual pairing needs nothing but typing it. Switching the service on is the
- * automated branch's business, and it is only ever raised there: asking for it up front
+ * Starts the pairing flow. The ways want different things from the user: automated pairing reads the code out of the
+ * system dialog and so needs the accessibility service running, while manual pairing needs nothing but typing it.
+ * Switching the service on is the automated branch's business, and it is only ever raised there: asking for it up front
  * demanded something of a user who may be about to choose the way that doesn't need it.
  *
- * With legacy pairing on, the choice has already been made, so asking again would only
- * stand between the user and the dialog they asked for.
+ * With legacy pairing on, the choice has already been made, so asking again would only stand between the user and the
+ * dialog they asked for.
  */
 fun Context.showAccessibilityDialog() {
     if (ShizukuSettings.getLegacyPairing()) {
@@ -46,19 +45,18 @@ fun Context.showAccessibilityDialog() {
 }
 
 /**
- * Makes sure the accessibility service is on for automated pairing, and reports whether it
- * is. When it can't be switched on, the dialog that explains why is shown instead.
+ * Makes sure the accessibility service is on for automated pairing, and reports whether it is. When it can't be
+ * switched on, the dialog that explains why is shown instead.
  *
- * Shizuku can normally do this by itself: writing the enabled-services setting only needs
- * WRITE_SECURE_SETTINGS, which is why the prompt never appeared on installs that had it. A
- * fresh install doesn't have it yet, so there the user is asked or told the one command
- * that would save them the asking.
+ * Shizuku can normally do this by itself: writing the enabled-services setting only needs WRITE_SECURE_SETTINGS, which
+ * is why the prompt never appeared on installs that had it. A fresh install doesn't have it yet, so there the user is
+ * asked or told the one command that would save them the asking.
  */
 private fun Context.ensureAccessibilityService(): Boolean {
     if (isAccessibilityEnabled()) return true
 
-    if (checkSelfPermission(WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED &&
-        enableAccessibilityService()
+    if (
+        checkSelfPermission(WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED && enableAccessibilityService()
     ) {
         return true
     }
@@ -68,16 +66,15 @@ private fun Context.ensureAccessibilityService(): Boolean {
 }
 
 /**
- * The one dialog between the automated way and nothing happening, and it names both reasons the
- * switch can refuse to move.
+ * The one dialog between the automated way and nothing happening, and it names both reasons the switch can refuse to
+ * move.
  *
- * A fresh install has no WRITE_SECURE_SETTINGS, so it cannot turn the service on by itself; and
- * Android's restricted settings keep the accessibility switch of an app that did not come from
- * an app store greyed out and inert, which is what the list shows as "Controlled by Restricted
- * Setting". The second one cannot be read back from the platform - the app-op behind it reports
- * the same state before and after Android decides to grey the row - so it is described rather
- * than detected, and the same dialog has to serve both: sending somebody to a dead switch with
- * no explanation is exactly how they end up hunting through App info by themselves.
+ * A fresh install has no WRITE_SECURE_SETTINGS, so it cannot turn the service on by itself; and Android's restricted
+ * settings keep the accessibility switch of an app that did not come from an app store greyed out and inert, which is
+ * what the list shows as "Controlled by Restricted Setting". The second one cannot be read back from the platform - the
+ * app-op behind it reports the same state before and after Android decides to grey the row - so it is described rather
+ * than detected, and the same dialog has to serve both: sending somebody to a dead switch with no explanation is
+ * exactly how they end up hunting through App info by themselves.
  */
 private fun Context.showEnableDialog() {
     // The reason this dialog is here, then the whole of what the greyed-out row means and both
@@ -95,22 +92,24 @@ private fun Context.showEnableDialog() {
             title = getString(R.string.dialog_adb_pairing_title),
             message = getString(R.string.dialog_adb_pairing_accessibility_enable_watch),
             positive = WatchAction(R.string.enable) { SettingsPage.Accessibility.launch(this) },
-            neutral = WatchAction(R.string.dialog_adb_pairing_open_app_info) {
-                SettingsPage.ApplicationDetails.launch(this)
-            },
+            neutral =
+                WatchAction(R.string.dialog_adb_pairing_open_app_info) {
+                    SettingsPage.ApplicationDetails.launch(this)
+                },
             negative = WatchAction(R.string.auto_pair_manual) { startManualPairing() },
         )
         return
     }
 
-    val builder = MaterialAlertDialogBuilder(this)
-        .setTitle(R.string.dialog_adb_pairing_title)
-        .setMessage(pairingEnableMessage(television))
-        .setPositiveButton(R.string.enable) { _, _ ->
-            SettingsPage.Accessibility.launch(this)
-        }
-        // The way out that needs none of this: type the code yourself.
-        .setNegativeButton(R.string.auto_pair_manual) { _, _ -> startManualPairing() }
+    val builder =
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.dialog_adb_pairing_title)
+            .setMessage(pairingEnableMessage(television))
+            .setPositiveButton(R.string.enable) { _, _ ->
+                SettingsPage.Accessibility.launch(this)
+            }
+            // The way out that needs none of this: type the code yourself.
+            .setNegativeButton(R.string.auto_pair_manual) { _, _ -> startManualPairing() }
     if (!television) {
         builder.setNeutralButton(R.string.dialog_adb_pairing_open_app_info) { _, _ ->
             SettingsPage.ApplicationDetails.launch(this)
@@ -122,9 +121,9 @@ private fun Context.showEnableDialog() {
 /**
  * The two paragraphs of the dialog, with the one ADB command in them set in monospace.
  *
- * The placeholders are filled in here rather than with TextUtils.expandTemplate: that one parses
- * the whole message as one template and throws for a placeholder a translation carries over from
- * a string it no longer belongs to, and a dialog is a poor place to crash.
+ * The placeholders are filled in here rather than with TextUtils.expandTemplate: that one parses the whole message as
+ * one template and throws for a placeholder a translation carries over from a string it no longer belongs to, and a
+ * dialog is a poor place to crash.
  */
 private fun Context.pairingEnableMessage(television: Boolean): CharSequence {
     val command = "adb shell cmd appops set $packageName ACCESS_RESTRICTED_SETTINGS allow"
@@ -139,7 +138,7 @@ private fun Context.pairingEnableMessage(television: Boolean): CharSequence {
             append(
                 getString(R.string.dialog_adb_pairing_accessibility_permission)
                     .replace("^1", "ACCESS_RESTRICTED_SETTINGS")
-                    .replace("^2", command),
+                    .replace("^2", command)
             )
         }
     }
@@ -158,8 +157,8 @@ private fun Context.pairingEnableMessage(television: Boolean): CharSequence {
 }
 
 /**
- * Explains the automated flow and opens Developer options once the accessibility service is
- * ready. The manual path stays one tap away.
+ * Explains the automated flow and opens Developer options once the accessibility service is ready. The manual path
+ * stays one tap away.
  */
 private fun Context.showNavigateDialog() {
     val isTelevision = EnvironmentUtils.isTelevision() && EnvironmentUtils.isTlsSupported()
@@ -180,8 +179,7 @@ private fun Context.showNavigateDialog() {
     MaterialAlertDialogBuilder(this)
         .setTitle(R.string.dialog_adb_pairing_title)
         .setMessage(
-            if (isTelevision) R.string.dialog_adb_pairing_accessibility_navigate
-            else R.string.auto_pair_instructions
+            if (isTelevision) R.string.dialog_adb_pairing_accessibility_navigate else R.string.auto_pair_instructions
         )
         .setPositiveButton(R.string.development_settings) { _, _ -> startAutomaticPairing() }
         .setNegativeButton(R.string.auto_pair_manual) { _, _ -> startManualPairing() }
@@ -196,10 +194,11 @@ private fun Context.startAutomaticPairing() {
     // without Developer options" setting hides: launching then would open nothing.
     if (!isDeveloperOptionsEnabled()) {
         Toast.makeText(
-            this,
-            getString(R.string.toast_developer_options_required),
-            Toast.LENGTH_LONG
-        ).show()
+                this,
+                getString(R.string.toast_developer_options_required),
+                Toast.LENGTH_LONG,
+            )
+            .show()
         return
     }
 
@@ -241,11 +240,10 @@ private class WatchAction(val labelRes: Int, val onClick: () -> Unit)
 /**
  * The pairing dialogs as they should look on a watch.
  *
- * The Material dialog was laid out for a phone. On a 480x480 round watch it fills the screen,
- * spends most of it on the title, and stacks the buttons into the bottom of the circle; the
- * message ends up in a strip one line tall and "Manual" is half off the screen. This uses a
- * square smaller than the screen so text stays inside the round edge, and scrolls the whole
- * content, so every line and every button can be reached.
+ * The Material dialog was laid out for a phone. On a 480x480 round watch it fills the screen, spends most of it on the
+ * title, and stacks the buttons into the bottom of the circle; the message ends up in a strip one line tall and
+ * "Manual" is half off the screen. This uses a square smaller than the screen so text stays inside the round edge, and
+ * scrolls the whole content, so every line and every button can be reached.
  */
 private fun Context.showWatchPairingDialog(
     title: String,
@@ -293,8 +291,8 @@ private fun Context.showWatchPairingDialog(
 }
 
 /**
- * True when the pairing accessibility service is switched on, i.e. codes can be read
- * out of the pairing dialog without the user typing them.
+ * True when the pairing accessibility service is switched on, i.e. codes can be read out of the pairing dialog without
+ * the user typing them.
  */
 fun Context.isAccessibilityEnabled(): Boolean {
     val accessibilityServiceName = "$packageName/${AdbPairingAccessibilityService::class.java.canonicalName}"
@@ -313,8 +311,8 @@ private fun Context.getEnabledAccessibilityServices(): List<String>? {
 /**
  * Writes the pairing service into the enabled-services setting.
  *
- * The app marks the connection before the write, so the service leaves Developer options in
- * front, and clears the mark if the write did not take.
+ * The app marks the connection before the write, so the service leaves Developer options in front, and clears the mark
+ * if the write did not take.
  */
 private fun Context.enableAccessibilityService(): Boolean {
     if (isAccessibilityEnabled()) return true

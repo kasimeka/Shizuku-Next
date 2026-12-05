@@ -24,14 +24,13 @@ import moe.shizuku.manager.manage.SwitchIcon
 /**
  * One whole-feature switch as a tile in the shade.
  *
- * The subclasses at the bottom of this file are nothing but which switch they are: everything a
- * tile does - reading the state when the shade is drawn, flipping it off the main thread, telling
- * the matching widget, and opening the app when the switch cannot be moved at all - is here once.
+ * The subclasses at the bottom of this file are nothing but which switch they are: everything a tile does - reading the
+ * state when the shade is drawn, flipping it off the main thread, telling the matching widget, and opening the app when
+ * the switch cannot be moved at all - is here once.
  *
- * The state is asked of whatever owns it rather than remembered, so a change made in the app, by
- * the widget, by another app writing the same setting, or by the platform is what the tile says
- * the next time it is looked at. Unavailable is an answer of its own: a tile that guessed would
- * be wrong in one direction or the other.
+ * The state is asked of whatever owns it rather than remembered, so a change made in the app, by the widget, by another
+ * app writing the same setting, or by the platform is what the tile says the next time it is looked at. Unavailable is
+ * an answer of its own: a tile that guessed would be wrong in one direction or the other.
  */
 abstract class LabTileService(private val switch: LabSwitch) : TileService() {
 
@@ -90,14 +89,15 @@ abstract class LabTileService(private val switch: LabSwitch) : TileService() {
     /**
      * The state, waited for a moment when it cannot be read yet.
      *
-     * A process that has just been started - after an update, or after the system reclaimed it -
-     * has no binder in it for the first moment, and the server hands one over as soon as it sees
-     * the process. Saying Unavailable during that window would be true for a second and wrong for
-     * the rest of the day.
+     * A process that has just been started - after an update, or after the system reclaimed it - has no binder in it
+     * for the first moment, and the server hands one over as soon as it sees the process. Saying Unavailable during
+     * that window would be true for a second and wrong for the rest of the day.
      */
     private fun readState(): Boolean? {
         repeat(3) { attempt ->
-            switch.isOn()?.let { return it }
+            switch.isOn()?.let {
+                return it
+            }
             if (attempt < 2) Thread.sleep(500)
         }
         return null
@@ -109,11 +109,12 @@ abstract class LabTileService(private val switch: LabSwitch) : TileService() {
             val tile = qsTile ?: return@withContext
             val look = LabSwitch.Look.of(on)
 
-            tile.state = when (look) {
-                LabSwitch.Look.ON -> Tile.STATE_ACTIVE
-                LabSwitch.Look.OFF -> Tile.STATE_INACTIVE
-                LabSwitch.Look.UNKNOWN -> Tile.STATE_UNAVAILABLE
-            }
+            tile.state =
+                when (look) {
+                    LabSwitch.Look.ON -> Tile.STATE_ACTIVE
+                    LabSwitch.Look.OFF -> Tile.STATE_INACTIVE
+                    LabSwitch.Look.UNKNOWN -> Tile.STATE_UNAVAILABLE
+                }
             tile.label = getString(switch.label)
             // The very icon the Labs screen draws, rasterized at the size a tile wants.
             val size = (24 * resources.displayMetrics.density).toInt().coerceAtLeast(1)
@@ -127,8 +128,7 @@ abstract class LabTileService(private val switch: LabSwitch) : TileService() {
 
     /** Opens the manager, collapsing the shade the way a tile click is allowed to. */
     private fun openApp() {
-        val intent = Intent(this, MainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val intent = Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startActivityAndCollapse(
@@ -136,12 +136,11 @@ abstract class LabTileService(private val switch: LabSwitch) : TileService() {
                     this,
                     0,
                     intent,
-                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                 )
             )
         } else {
-            @Suppress("DEPRECATION")
-            startActivityAndCollapse(intent)
+            @Suppress("DEPRECATION") startActivityAndCollapse(intent)
         }
     }
 }
@@ -150,17 +149,31 @@ abstract class LabTileService(private val switch: LabSwitch) : TileService() {
 // user put in the shade, and there is no way to hand it a parameter instead.
 
 class ServiceTileService : LabTileService(LabSwitch.SERVICE)
+
 class FirewallTileService : LabTileService(LabSwitch.FIREWALL)
+
 class AutoStartTileService : LabTileService(LabSwitch.AUTOSTART)
+
 class HidingTileService : LabTileService(LabSwitch.HIDING)
+
 class DeveloperOptionsTileService : LabTileService(LabSwitch.DEVELOPER_OPTIONS)
+
 class UsbDebuggingTileService : LabTileService(LabSwitch.USB_DEBUGGING)
+
 class WirelessDebuggingTileService : LabTileService(LabSwitch.WIRELESS_DEBUGGING)
+
 class HideDeveloperOptionsTileService : LabTileService(LabSwitch.HIDE_DEVELOPER_OPTIONS)
+
 class HideUsbTileService : LabTileService(LabSwitch.HIDE_USB_DEBUGGING)
+
 class HideWirelessTileService : LabTileService(LabSwitch.HIDE_WIRELESS_DEBUGGING)
+
 class HideAccessibilityTileService : LabTileService(LabSwitch.HIDE_ACCESSIBILITY)
+
 class HidePrivateDnsTileService : LabTileService(LabSwitch.HIDE_PRIVATE_DNS)
+
 class HideVpnTileService : LabTileService(LabSwitch.HIDE_VPN)
+
 class ForceDarkTileService : LabTileService(LabSwitch.FORCE_DARK)
+
 class WatchdogTileService : LabTileService(LabSwitch.WATCHDOG)

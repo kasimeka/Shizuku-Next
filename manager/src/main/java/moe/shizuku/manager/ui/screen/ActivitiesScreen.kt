@@ -11,13 +11,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.Send
@@ -26,7 +25,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.outlined.StarBorder
-import moe.shizuku.manager.ui.component.AppAlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -61,39 +59,40 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import moe.shizuku.manager.ui.component.televisionTextInput
-import moe.shizuku.manager.ui.component.PillButton
-import moe.shizuku.manager.ui.component.ScrollToTopButton
-import moe.shizuku.manager.ui.component.PillButtonQuiet
 import moe.shizuku.manager.R
 import moe.shizuku.manager.manage.Activities
 import moe.shizuku.manager.manage.ActivityFavorites
-import moe.shizuku.manager.ui.component.AppIcon
-import moe.shizuku.manager.ui.component.rowKey
-import moe.shizuku.manager.ui.component.CenteredMessage
 import moe.shizuku.manager.manage.InstalledPackages
 import moe.shizuku.manager.ui.component.ActivityStatusLabels
+import moe.shizuku.manager.ui.component.AppAlertDialog
+import moe.shizuku.manager.ui.component.AppIcon
+import moe.shizuku.manager.ui.component.CenteredMessage
 import moe.shizuku.manager.ui.component.ChipEmphasis
-import moe.shizuku.manager.ui.component.statusChipMinWidth
 import moe.shizuku.manager.ui.component.IntentDraft
-import moe.shizuku.manager.ui.component.IntentOperation
 import moe.shizuku.manager.ui.component.IntentForm
-import moe.shizuku.manager.ui.component.WatchSearchField
-import moe.shizuku.manager.ui.theme.LocalWatch
+import moe.shizuku.manager.ui.component.IntentOperation
+import moe.shizuku.manager.ui.component.PillButton
+import moe.shizuku.manager.ui.component.PillButtonQuiet
+import moe.shizuku.manager.ui.component.ScrollToTopButton
 import moe.shizuku.manager.ui.component.SegmentedCard
 import moe.shizuku.manager.ui.component.StatusChip
+import moe.shizuku.manager.ui.component.WatchSearchField
 import moe.shizuku.manager.ui.component.appLabel
+import moe.shizuku.manager.ui.component.rowKey
+import moe.shizuku.manager.ui.component.statusChipMinWidth
+import moe.shizuku.manager.ui.component.televisionTextInput
+import moe.shizuku.manager.ui.theme.LocalWatch
 import rikka.core.util.ClipboardUtils
 
 /**
  * Two lists: the apps, then the activities one of them declares.
  *
- * A level rather than a screen of its own, because the second list means nothing without the app
- * it belongs to, and going back should land on the picker rather than on the grid.
+ * A level rather than a screen of its own, because the second list means nothing without the app it belongs to, and
+ * going back should land on the picker rather than on the grid.
  *
- * The chips are the whole point of the second list. "Not exported" is the interesting case and the
- * reason this screen exists: it is an activity the app never meant anybody else to open, and it is
- * the one that cannot be started the ordinary way.
+ * The chips are the whole point of the second list. "Not exported" is the interesting case and the reason this screen
+ * exists: it is an activity the app never meant anybody else to open, and it is the one that cannot be started the
+ * ordinary way.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -131,11 +130,12 @@ fun ActivitiesScreen(bottomPadding: Dp, onBack: () -> Unit) {
 
     LaunchedEffect(version) {
         loading = true
-        apps = withContext(Dispatchers.IO) {
-            InstalledPackages.all(context, android.content.pm.PackageManager.GET_ACTIVITIES)
-                // An app with no activities has nothing to show here, and there are a few.
-                .filter { !it.activities.isNullOrEmpty() }
-        }
+        apps =
+            withContext(Dispatchers.IO) {
+                InstalledPackages.all(context, android.content.pm.PackageManager.GET_ACTIVITIES)
+                    // An app with no activities has nothing to show here, and there are a few.
+                    .filter { !it.activities.isNullOrEmpty() }
+            }
         loading = false
     }
 
@@ -172,8 +172,8 @@ fun ActivitiesScreen(bottomPadding: Dp, onBack: () -> Unit) {
     /**
      * Fills the builder from an activity, and goes back to it.
      *
-     * Both halves of the component, because the class name on its own is ambiguous and the
-     * package on its own is not an activity.
+     * Both halves of the component, because the class name on its own is ambiguous and the package on its own is not an
+     * activity.
      */
     fun prefill(activity: Activities.Activity) {
         draft.prefill(activity.packageName, activity.name)
@@ -183,8 +183,7 @@ fun ActivitiesScreen(bottomPadding: Dp, onBack: () -> Unit) {
 
     fun copy(text: String) {
         if (ClipboardUtils.put(context, text)) {
-            Toast.makeText(context, context.getString(R.string.activities_copied), Toast.LENGTH_SHORT)
-                .show()
+            Toast.makeText(context, context.getString(R.string.activities_copied), Toast.LENGTH_SHORT).show()
         }
     }
 
@@ -197,27 +196,31 @@ fun ActivitiesScreen(bottomPadding: Dp, onBack: () -> Unit) {
         val intent = draft.build()
         val broadcast = draft.operation == IntentOperation.BROADCAST
         scope.launch {
-            val outcome = withContext(Dispatchers.IO) {
-                if (broadcast) Activities.broadcast(context, intent)
-                else Activities.launch(context, intent)
-            }
-            draft.message = when (outcome) {
-                Activities.Outcome.STARTED, Activities.Outcome.ELEVATED -> null
-                Activities.Outcome.NO_SHELL -> R.string.activities_needs_shizuku
-                Activities.Outcome.REFUSED ->
-                    if (broadcast) R.string.intent_broadcast_refused else R.string.intent_refused
-            }
+            val outcome =
+                withContext(Dispatchers.IO) {
+                    if (broadcast) Activities.broadcast(context, intent) else Activities.launch(context, intent)
+                }
+            draft.message =
+                when (outcome) {
+                    Activities.Outcome.STARTED,
+                    Activities.Outcome.ELEVATED -> null
+                    Activities.Outcome.NO_SHELL -> R.string.activities_needs_shizuku
+                    Activities.Outcome.REFUSED ->
+                        if (broadcast) R.string.intent_broadcast_refused else R.string.intent_refused
+                }
         }
     }
 
     fun start(activity: Activities.Activity) {
         scope.launch {
             val outcome = withContext(Dispatchers.IO) { Activities.launch(context, activity) }
-            message = when (outcome) {
-                Activities.Outcome.STARTED, Activities.Outcome.ELEVATED -> null
-                Activities.Outcome.NO_SHELL -> R.string.activities_needs_shizuku
-                Activities.Outcome.REFUSED -> R.string.activities_refused
-            }
+            message =
+                when (outcome) {
+                    Activities.Outcome.STARTED,
+                    Activities.Outcome.ELEVATED -> null
+                    Activities.Outcome.NO_SHELL -> R.string.activities_needs_shizuku
+                    Activities.Outcome.REFUSED -> R.string.activities_refused
+                }
         }
     }
 
@@ -230,24 +233,26 @@ fun ActivitiesScreen(bottomPadding: Dp, onBack: () -> Unit) {
 
     fun unsave(entry: ActivityFavorites.Saved) {
         scope.launch {
-            savedActivities = withContext(Dispatchers.IO) {
-                ActivityFavorites.remove(entry.packageName, entry.name)
-            }
+            savedActivities =
+                withContext(Dispatchers.IO) {
+                    ActivityFavorites.remove(entry.packageName, entry.name)
+                }
         }
     }
 
     /**
      * Opens a saved activity.
      *
-     * Read back first, because what a row needs to open one is not the name alone: an exported
-     * activity is started directly and one the app kept to itself goes by way of the assistant,
-     * and which of the two it is lives in the manifest rather than in the saved record.
+     * Read back first, because what a row needs to open one is not the name alone: an exported activity is started
+     * directly and one the app kept to itself goes by way of the assistant, and which of the two it is lives in the
+     * manifest rather than in the saved record.
      */
     fun startSaved(entry: ActivityFavorites.Saved) {
         scope.launch {
-            val activity = withContext(Dispatchers.IO) {
-                Activities.one(context, entry.packageName, entry.name)
-            }
+            val activity =
+                withContext(Dispatchers.IO) {
+                    Activities.one(context, entry.packageName, entry.name)
+                }
 
             // While the builder is waiting for a component this list is its picker here too.
             if (activity != null && picking) {
@@ -255,15 +260,17 @@ fun ActivitiesScreen(bottomPadding: Dp, onBack: () -> Unit) {
                 return@launch
             }
 
-            val text = if (activity == null) {
-                R.string.activities_gone
-            } else {
-                when (withContext(Dispatchers.IO) { Activities.launch(context, activity) }) {
-                    Activities.Outcome.STARTED, Activities.Outcome.ELEVATED -> null
-                    Activities.Outcome.NO_SHELL -> R.string.activities_needs_shizuku
-                    Activities.Outcome.REFUSED -> R.string.activities_refused
+            val text =
+                if (activity == null) {
+                    R.string.activities_gone
+                } else {
+                    when (withContext(Dispatchers.IO) { Activities.launch(context, activity) }) {
+                        Activities.Outcome.STARTED,
+                        Activities.Outcome.ELEVATED -> null
+                        Activities.Outcome.NO_SHELL -> R.string.activities_needs_shizuku
+                        Activities.Outcome.REFUSED -> R.string.activities_refused
+                    }
                 }
-            }
 
             // A toast rather than the note row inside the other list: this one is tapped from the
             // apps list, where there is no line reserved for an answer.
@@ -271,77 +278,85 @@ fun ActivitiesScreen(bottomPadding: Dp, onBack: () -> Unit) {
         }
     }
 
-    val shownApps = remember(apps, query) {
-        val trimmed = query.trim()
-        val filtered = if (trimmed.isBlank()) {
-            apps
-        } else {
-            apps.filter {
-                appLabel(pm, it).contains(trimmed, ignoreCase = true) ||
-                    it.packageName.contains(trimmed, ignoreCase = true)
+    val shownApps =
+        remember(apps, query) {
+            val trimmed = query.trim()
+            val filtered =
+                if (trimmed.isBlank()) {
+                    apps
+                } else {
+                    apps.filter {
+                        appLabel(pm, it).contains(trimmed, ignoreCase = true) ||
+                            it.packageName.contains(trimmed, ignoreCase = true)
+                    }
+                }
+            filtered.sortedBy { appLabel(pm, it).lowercase() }
+        }
+
+    val shownActivities =
+        remember(activities, query) {
+            val trimmed = query.trim()
+            if (trimmed.isBlank()) {
+                activities
+            } else {
+                activities.filter {
+                    it.title.contains(trimmed, ignoreCase = true) || it.name.contains(trimmed, ignoreCase = true)
+                }
             }
         }
-        filtered.sortedBy { appLabel(pm, it).lowercase() }
-    }
 
-    val shownActivities = remember(activities, query) {
-        val trimmed = query.trim()
-        if (trimmed.isBlank()) {
-            activities
-        } else {
-            activities.filter {
-                it.title.contains(trimmed, ignoreCase = true) ||
-                    it.name.contains(trimmed, ignoreCase = true)
+    val savedKeys =
+        remember(savedActivities) {
+            savedActivities.mapTo(HashSet()) { it.key }
+        }
+
+    val shownSaved =
+        remember(savedActivities, query) {
+            val trimmed = query.trim()
+            if (trimmed.isBlank()) {
+                savedActivities
+            } else {
+                savedActivities.filter {
+                    it.title.contains(trimmed, ignoreCase = true) ||
+                        it.name.contains(trimmed, ignoreCase = true) ||
+                        it.packageName.contains(trimmed, ignoreCase = true)
+                }
             }
         }
-    }
-
-    val savedKeys = remember(savedActivities) {
-        savedActivities.mapTo(HashSet()) { it.key }
-    }
-
-    val shownSaved = remember(savedActivities, query) {
-        val trimmed = query.trim()
-        if (trimmed.isBlank()) {
-            savedActivities
-        } else {
-            savedActivities.filter {
-                it.title.contains(trimmed, ignoreCase = true) ||
-                    it.name.contains(trimmed, ignoreCase = true) ||
-                    it.packageName.contains(trimmed, ignoreCase = true)
-            }
-        }
-    }
 
     // What the intent would reach, asked of the package manager rather than guessed. Keyed on the
     // fields, because the answer only changes when one of them does.
-    val draftKey = listOf(
-        draft.operation,
-        draft.action,
-        draft.data,
-        draft.type,
-        draft.component,
-        draft.packageName,
-        draft.categories,
-        draft.flags.sorted().toString(),
-        draft.extras.joinToString { extra -> extra.key + "=" + extra.type + ":" + extra.value }
-    ).joinToString("|")
+    val draftKey =
+        listOf(
+                draft.operation,
+                draft.action,
+                draft.data,
+                draft.type,
+                draft.component,
+                draft.packageName,
+                draft.categories,
+                draft.flags.sorted().toString(),
+                draft.extras.joinToString { extra -> extra.key + "=" + extra.type + ":" + extra.value },
+            )
+            .joinToString("|")
 
     LaunchedEffect(draftKey) {
         val intent = if (draft.sendable()) draft.build() else null
         val broadcast = draft.operation == IntentOperation.BROADCAST
-        draft.targets = if (intent == null) {
-            emptyList()
-        } else {
-            withContext(Dispatchers.IO) { Activities.targets(context, intent, broadcast) }
-        }
+        draft.targets =
+            if (intent == null) {
+                emptyList()
+            } else {
+                withContext(Dispatchers.IO) { Activities.targets(context, intent, broadcast) }
+            }
     }
 
     val packageName = chosen
-    val appLabelText = remember(packageName, apps) {
-        packageName?.let { name -> apps.firstOrNull { it.packageName == name } }
-            ?.let { appLabel(pm, it) } ?: packageName.orEmpty()
-    }
+    val appLabelText =
+        remember(packageName, apps) {
+            packageName?.let { name -> apps.firstOrNull { it.packageName == name } }?.let { appLabel(pm, it) }
+                ?: packageName.orEmpty()
+        }
 
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
@@ -354,24 +369,26 @@ fun ActivitiesScreen(bottomPadding: Dp, onBack: () -> Unit) {
                             packageName == null -> stringResource(R.string.tab_activities)
                             else -> appLabelText
                         },
-                        style = if (LocalWatch.current) {
-                            MaterialTheme.typography.titleSmall
-                        } else {
-                            MaterialTheme.typography.titleLarge
-                        },
+                        style =
+                            if (LocalWatch.current) {
+                                MaterialTheme.typography.titleSmall
+                            } else {
+                                MaterialTheme.typography.titleLarge
+                            },
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
                     )
                     // The count belongs to the list; the form has nothing to count.
                     if (tab == 0) {
                         Text(
-                            text = if (packageName == null) {
-                                stringResource(R.string.activities_apps_count, apps.size)
-                            } else {
-                                stringResource(R.string.activities_count, activities.size)
-                            },
+                            text =
+                                if (packageName == null) {
+                                    stringResource(R.string.activities_apps_count, apps.size)
+                                } else {
+                                    stringResource(R.string.activities_count, activities.size)
+                                },
                             style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                 }
@@ -397,13 +414,15 @@ fun ActivitiesScreen(bottomPadding: Dp, onBack: () -> Unit) {
             },
             actions = {
                 if (LocalWatch.current && tab == 0 && !picking) {
-                    IconButton(onClick = {
-                        searchOpen = !searchOpen
-                        if (!searchOpen) query = ""
-                    }) {
+                    IconButton(
+                        onClick = {
+                            searchOpen = !searchOpen
+                            if (!searchOpen) query = ""
+                        }
+                    ) {
                         Icon(
                             if (searchOpen) Icons.Filled.Close else Icons.Filled.Search,
-                            contentDescription = stringResource(R.string.app_management_search_hint)
+                            contentDescription = stringResource(R.string.app_management_search_hint),
                         )
                     }
                 }
@@ -412,17 +431,18 @@ fun ActivitiesScreen(bottomPadding: Dp, onBack: () -> Unit) {
                     IconButton(onClick = { send() }) {
                         Icon(
                             Icons.AutoMirrored.Filled.Send,
-                            contentDescription = stringResource(
-                                if (draft.operation == IntentOperation.BROADCAST) {
-                                    R.string.intent_send_broadcast
-                                } else {
-                                    R.string.intent_start
-                                }
-                            )
+                            contentDescription =
+                                stringResource(
+                                    if (draft.operation == IntentOperation.BROADCAST) {
+                                        R.string.intent_send_broadcast
+                                    } else {
+                                        R.string.intent_start
+                                    }
+                                ),
                         )
                     }
                 }
-            }
+            },
         )
 
         // Two halves of one question, so one screen with two tabs rather than two doors on the
@@ -431,7 +451,7 @@ fun ActivitiesScreen(bottomPadding: Dp, onBack: () -> Unit) {
             Tab(
                 selected = tab == 0,
                 onClick = { tab = 0 },
-                text = { Text(stringResource(R.string.tab_activities)) }
+                text = { Text(stringResource(R.string.tab_activities)) },
             )
             Tab(
                 selected = tab == 1,
@@ -441,7 +461,7 @@ fun ActivitiesScreen(bottomPadding: Dp, onBack: () -> Unit) {
                     picking = false
                     tab = 1
                 },
-                text = { Text(stringResource(R.string.tab_intent_builder)) }
+                text = { Text(stringResource(R.string.tab_intent_builder)) },
             )
         }
 
@@ -454,7 +474,7 @@ fun ActivitiesScreen(bottomPadding: Dp, onBack: () -> Unit) {
                 onPick = {
                     picking = true
                     tab = 0
-                }
+                },
             )
             return@Column
         }
@@ -464,35 +484,37 @@ fun ActivitiesScreen(bottomPadding: Dp, onBack: () -> Unit) {
                 WatchSearchField(
                     query = query,
                     hint = stringResource(R.string.app_management_search_hint),
-                    onQuery = { query = it }
+                    onQuery = { query = it },
                 )
             }
-        } else OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-                .televisionTextInput(MaterialTheme.shapes.extraLarge),
-            placeholder = { Text(stringResource(R.string.app_management_search_hint)) },
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-            trailingIcon = {
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = { query = "" }) {
-                        Icon(
-                            Icons.Filled.Close,
-                            contentDescription = stringResource(android.R.string.cancel)
-                        )
+        } else
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                        .televisionTextInput(MaterialTheme.shapes.extraLarge),
+                placeholder = { Text(stringResource(R.string.app_management_search_hint)) },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { query = "" }) {
+                            Icon(
+                                Icons.Filled.Close,
+                                contentDescription = stringResource(android.R.string.cancel),
+                            )
+                        }
                     }
-                }
-            },
-            singleLine = true,
-            shape = MaterialTheme.shapes.extraLarge,
-            colors = OutlinedTextFieldDefaults.colors(
-                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                focusedBorderColor = MaterialTheme.colorScheme.primary
+                },
+                singleLine = true,
+                shape = MaterialTheme.shapes.extraLarge,
+                colors =
+                    OutlinedTextFieldDefaults.colors(
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                    ),
             )
-        )
 
         Box(modifier = Modifier.fillMaxSize()) {
             val listState = rememberLazyListState()
@@ -500,13 +522,14 @@ fun ActivitiesScreen(bottomPadding: Dp, onBack: () -> Unit) {
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(
-                        start = 16.dp,
-                        top = 4.dp,
-                        end = 16.dp,
-                        bottom = bottomPadding
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    contentPadding =
+                        PaddingValues(
+                            start = 16.dp,
+                            top = 4.dp,
+                            end = 16.dp,
+                            bottom = bottomPadding,
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     if (shownSaved.isNotEmpty()) {
                         item(key = "saved_heading") {
@@ -530,23 +553,19 @@ fun ActivitiesScreen(bottomPadding: Dp, onBack: () -> Unit) {
                                         Text(
                                             entry.name,
                                             maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
+                                            overflow = TextOverflow.Ellipsis,
                                         )
                                     },
                                     trailingContent = {
                                         IconButton(onClick = { unsave(entry) }) {
                                             Icon(
                                                 Icons.Filled.Star,
-                                                contentDescription = stringResource(
-                                                    R.string.activities_unsave
-                                                ),
-                                                tint = MaterialTheme.colorScheme.primary
+                                                contentDescription = stringResource(R.string.activities_unsave),
+                                                tint = MaterialTheme.colorScheme.primary,
                                             )
                                         }
                                     },
-                                    colors = ListItemDefaults.colors(
-                                        containerColor = Color.Transparent
-                                    )
+                                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                                 )
                             }
                         }
@@ -561,34 +580,33 @@ fun ActivitiesScreen(bottomPadding: Dp, onBack: () -> Unit) {
                     items(shownApps, key = { it.rowKey() }) { pi ->
                         SegmentedCard {
                             ListItem(
-                                modifier = Modifier.clickable {
-                                    query = ""
-                                    message = null
-                                    chosen = pi.packageName
-                                },
+                                modifier =
+                                    Modifier.clickable {
+                                        query = ""
+                                        message = null
+                                        chosen = pi.packageName
+                                    },
                                 leadingContent = { AppIcon(pi) },
                                 headlineContent = { Text(appLabel(pm, pi)) },
                                 supportingContent = {
                                     Text(
                                         pi.packageName,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 },
                                 trailingContent = {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                                     ) {
                                         // A count, not a state: left to size to its own digits
                                         // rather than given the status chips' width.
-                                        StatusChip(
-                                            text = (pi.activities?.size ?: 0).toString()
-                                        )
+                                        StatusChip(text = (pi.activities?.size ?: 0).toString())
                                         Icon(Icons.Filled.ChevronRight, contentDescription = null)
                                     }
                                 },
-                                colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+                                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                             )
                         }
                     }
@@ -597,88 +615,89 @@ fun ActivitiesScreen(bottomPadding: Dp, onBack: () -> Unit) {
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(
-                        start = 16.dp,
-                        top = 4.dp,
-                        end = 16.dp,
-                        bottom = bottomPadding
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    contentPadding =
+                        PaddingValues(
+                            start = 16.dp,
+                            top = 4.dp,
+                            end = 16.dp,
+                            bottom = bottomPadding,
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     message?.let { text ->
                         item { Note(stringResource(text), error = true) }
                     }
 
                     item {
-                        Note(
-                            stringResource(
-                                if (picking) R.string.intent_picking
-                                else R.string.activities_long_press
-                            )
-                        )
+                        Note(stringResource(if (picking) R.string.intent_picking else R.string.activities_long_press))
                     }
 
                     items(shownActivities, key = { it.name }) { activity ->
                         SegmentedCard {
                             ListItem(
-                                modifier = Modifier.combinedClickable(
-                                    // While the builder is waiting for a component this list is
-                                    // its picker, so a tap fills the form instead of starting the
-                                    // activity: the same list answering the question that is open.
-                                    onClick = {
-                                        if (picking) prefill(activity) else start(activity)
-                                    },
-                                    onLongClick = { details = activity }
-                                ),
+                                modifier =
+                                    Modifier.combinedClickable(
+                                        // While the builder is waiting for a component this list is
+                                        // its picker, so a tap fills the form instead of starting the
+                                        // activity: the same list answering the question that is open.
+                                        onClick = {
+                                            if (picking) prefill(activity) else start(activity)
+                                        },
+                                        onLongClick = { details = activity },
+                                    ),
                                 headlineContent = { Text(activity.title) },
                                 supportingContent = {
                                     Text(
                                         activity.name,
                                         maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
+                                        overflow = TextOverflow.Ellipsis,
                                     )
                                 },
                                 trailingContent = {
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(2.dp),
                                     ) {
                                         StatusChip(
                                             // Launcher, Exported and Not exported are the labels
                                             // this list can show, and the chips are all as wide as
                                             // the longest of them so the column lines up.
                                             minWidth = statusChipMinWidth(ActivityStatusLabels),
-                                            text = stringResource(
-                                                when {
-                                                    activity.launcher -> R.string.activities_launcher
-                                                    activity.exported -> R.string.activities_exported
-                                                    else -> R.string.activities_not_exported
-                                                }
-                                            ),
-                                            emphasis = if (activity.launcher || !activity.exported) {
-                                                ChipEmphasis.SOFT
-                                            } else {
-                                                ChipEmphasis.NONE
-                                            }
+                                            text =
+                                                stringResource(
+                                                    when {
+                                                        activity.launcher -> R.string.activities_launcher
+                                                        activity.exported -> R.string.activities_exported
+                                                        else -> R.string.activities_not_exported
+                                                    }
+                                                ),
+                                            emphasis =
+                                                if (activity.launcher || !activity.exported) {
+                                                    ChipEmphasis.SOFT
+                                                } else {
+                                                    ChipEmphasis.NONE
+                                                },
                                         )
                                         val saved = activity.key in savedKeys
                                         IconButton(onClick = { toggleSaved(activity) }) {
                                             Icon(
                                                 if (saved) Icons.Filled.Star else Icons.Outlined.StarBorder,
-                                                contentDescription = stringResource(
-                                                    if (saved) R.string.activities_unsave
-                                                    else R.string.activities_save
-                                                ),
-                                                tint = if (saved) {
-                                                    MaterialTheme.colorScheme.primary
-                                                } else {
-                                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                                }
+                                                contentDescription =
+                                                    stringResource(
+                                                        if (saved) R.string.activities_unsave
+                                                        else R.string.activities_save
+                                                    ),
+                                                tint =
+                                                    if (saved) {
+                                                        MaterialTheme.colorScheme.primary
+                                                    } else {
+                                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                                    },
                                             )
                                         }
                                     }
                                 },
-                                colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+                                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                             )
                         }
                     }
@@ -688,34 +707,38 @@ fun ActivitiesScreen(bottomPadding: Dp, onBack: () -> Unit) {
             val busy = if (packageName == null) loading else activitiesLoading
             // The saved rows are part of the first list, so a query that only finds one of those
             // has found something, and the empty answer is only right when both are empty.
-            val nothing = if (packageName == null) {
-                shownApps.isEmpty() && shownSaved.isEmpty()
-            } else {
-                shownActivities.isEmpty()
-            }
+            val nothing =
+                if (packageName == null) {
+                    shownApps.isEmpty() && shownSaved.isEmpty()
+                } else {
+                    shownActivities.isEmpty()
+                }
             if (busy || nothing) {
                 if (busy) {
                     CenteredMessage { LoadingIndicator() }
                 } else {
                     CenteredMessage {
                         when {
-                            query.isNotBlank() -> Text(
-                                text = stringResource(R.string.apps_no_match),
-                                style = MaterialTheme.typography.bodyMedium,
-                                textAlign = TextAlign.Center
-                            )
+                            query.isNotBlank() ->
+                                Text(
+                                    text = stringResource(R.string.apps_no_match),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    textAlign = TextAlign.Center,
+                                )
 
-                            packageName == null -> Text(
-                                text = stringResource(R.string.apps_empty),
-                                style = MaterialTheme.typography.bodyMedium,
-                                textAlign = TextAlign.Center
-                            )
+                            packageName == null ->
+                                Text(
+                                    text = stringResource(R.string.apps_empty),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    textAlign = TextAlign.Center,
+                                )
 
-                            else -> Text(
-                                text = stringResource(R.string.activities_empty),
-                                style = MaterialTheme.typography.bodyMedium,
-                                textAlign = TextAlign.Center
-                            )
+                            else ->
+                                Text(
+                                    text = stringResource(R.string.activities_empty),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    textAlign = TextAlign.Center,
+                                )
                         }
                     }
                 }
@@ -724,7 +747,7 @@ fun ActivitiesScreen(bottomPadding: Dp, onBack: () -> Unit) {
             ScrollToTopButton(
                 listState = listState,
                 bottomPadding = bottomPadding,
-                modifier = Modifier.align(Alignment.BottomEnd)
+                modifier = Modifier.align(Alignment.BottomEnd),
             )
         }
     }
@@ -741,18 +764,17 @@ fun ActivitiesScreen(bottomPadding: Dp, onBack: () -> Unit) {
                 details = null
                 prefill(activity)
             },
-            onDismiss = { details = null }
+            onDismiss = { details = null },
         )
     }
 }
 
 /**
- * The whole of one activity: the names that do not fit on a row, and the two things worth doing
- * with them.
+ * The whole of one activity: the names that do not fit on a row, and the two things worth doing with them.
  *
- * The class name is the point of it. A row can only ever show the front of a package name, and the
- * full one is what identifies the activity - it is what goes in `am start -n`, what a manifest is
- * searched for, and what somebody pasting this into a bug report needs.
+ * The class name is the point of it. A row can only ever show the front of a package name, and the full one is what
+ * identifies the activity - it is what goes in `am start -n`, what a manifest is searched for, and what somebody
+ * pasting this into a bug report needs.
  */
 @Composable
 private fun ActivityDetailsDialog(
@@ -760,7 +782,7 @@ private fun ActivityDetailsDialog(
     onOpen: () -> Unit,
     onCopy: (String) -> Unit,
     onBuild: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
 ) {
     AppAlertDialog(
         onDismissRequest = onDismiss,
@@ -777,7 +799,7 @@ private fun ActivityDetailsDialog(
                             activity.exported -> R.string.activities_exported
                             else -> R.string.activities_not_exported
                         }
-                    )
+                    ),
                 )
             }
         },
@@ -796,7 +818,7 @@ private fun ActivityDetailsDialog(
                     Text(stringResource(R.string.activities_edit_as_intent))
                 }
             }
-        }
+        },
     )
 }
 
@@ -807,7 +829,7 @@ private fun DetailLine(label: String, value: String) {
         Text(
             label,
             style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Text(value, style = MaterialTheme.typography.bodyMedium)
     }
@@ -817,14 +839,13 @@ private fun DetailLine(label: String, value: String) {
 private fun Note(text: String, error: Boolean = false) {
     Text(
         text = text,
-        modifier = Modifier
-            .padding(horizontal = 4.dp)
-            .padding(bottom = 4.dp),
+        modifier = Modifier.padding(horizontal = 4.dp).padding(bottom = 4.dp),
         style = MaterialTheme.typography.bodySmall,
-        color = if (error) {
-            MaterialTheme.colorScheme.error
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        }
+        color =
+            if (error) {
+                MaterialTheme.colorScheme.error
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
     )
 }

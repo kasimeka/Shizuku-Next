@@ -5,13 +5,13 @@ import android.Manifest.permission.WRITE_SECURE_SETTINGS
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.foundation.background
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.BatterySaver
@@ -51,37 +50,34 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import moe.shizuku.manager.ui.component.PillButton
-import moe.shizuku.manager.ui.component.ScrollToTopButton
-import moe.shizuku.manager.ui.component.PillButtonQuiet
 import moe.shizuku.manager.R
 import moe.shizuku.manager.home.isAccessibilityEnabled
 import moe.shizuku.manager.manage.HidingGrants
+import moe.shizuku.manager.start.PhantomProcessKiller
 import moe.shizuku.manager.start.hasPermission
 import moe.shizuku.manager.start.isPermissionPermanentlyDenied
-import moe.shizuku.manager.start.PhantomProcessKiller
-import moe.shizuku.manager.start.StartMethodGuard
-import moe.shizuku.manager.start.openAppSettings
-import moe.shizuku.manager.ui.component.SegmentedCard
 import moe.shizuku.manager.start.localHotspotPermission
 import moe.shizuku.manager.start.localNetworkPermission
+import moe.shizuku.manager.start.openAppSettings
+import moe.shizuku.manager.ui.component.PillButton
+import moe.shizuku.manager.ui.component.PillButtonQuiet
+import moe.shizuku.manager.ui.component.ScrollToTopButton
+import moe.shizuku.manager.ui.component.SegmentedCard
 import moe.shizuku.manager.utils.SettingsHelper
 import moe.shizuku.manager.utils.SettingsPage
 import rikka.core.util.ClipboardUtils
 
 /**
- * Everything this app is not allowed to do until the user (or adb) says so, and whether each
- * one is currently allowed.
+ * Everything this app is not allowed to do until the user (or adb) says so, and whether each one is currently allowed.
  *
- * Kept in one place because the states are spread across three different mechanisms runtime
- * permissions, an adb-only permission, and the battery whitelist and the app used to ask
- * for them at the moment they were needed, from whatever screen happened to trigger it. The
- * battery row moved here from settings for the same reason: it is the same question.
+ * Kept in one place because the states are spread across three different mechanisms runtime permissions, an adb-only
+ * permission, and the battery whitelist and the app used to ask for them at the moment they were needed, from whatever
+ * screen happened to trigger it. The battery row moved here from settings for the same reason: it is the same question.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -98,8 +94,7 @@ fun PermissionsScreen(onBack: () -> Unit) {
     // Android 16 reports the hotspot through the nearby-devices row; Android 13 to 15 have no
     // local-network permission and Android 17 separates the two. The hotspot exists for the
     // no-network start, which stays available on every version.
-    val hotspotPermission = localHotspotPermission()
-        ?.takeIf { it != localNetworkPermission() }
+    val hotspotPermission = localHotspotPermission()?.takeIf { it != localNetworkPermission() }
     var hotspot by remember {
         mutableStateOf(hotspotPermission?.let { context.hasPermission(it) } ?: true)
     }
@@ -131,26 +126,26 @@ fun PermissionsScreen(onBack: () -> Unit) {
     // coroutine rather than through the permission launcher.
     val scope = rememberCoroutineScope()
 
-    val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        val asked = askedPermission
-        askedPermission = null
-        // A denial with no rationale left means the system will never show the dialog for
-        // this permission again: sending them to app settings is the only way forward, and
-        // the row below remembers it so the button stops offering a request that can't
-        // appear.
-        if (!granted && asked != null && context.isPermissionPermanentlyDenied(asked)) {
-            stuckPermissions = stuckPermissions + asked
-            Toast.makeText(
-                context,
-                context.getString(R.string.permissions_open_settings_hint),
-                Toast.LENGTH_LONG
-            ).show()
-            context.openAppSettings()
+    val permissionLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            val asked = askedPermission
+            askedPermission = null
+            // A denial with no rationale left means the system will never show the dialog for
+            // this permission again: sending them to app settings is the only way forward, and
+            // the row below remembers it so the button stops offering a request that can't
+            // appear.
+            if (!granted && asked != null && context.isPermissionPermanentlyDenied(asked)) {
+                stuckPermissions = stuckPermissions + asked
+                Toast.makeText(
+                        context,
+                        context.getString(R.string.permissions_open_settings_hint),
+                        Toast.LENGTH_LONG,
+                    )
+                    .show()
+                context.openAppSettings()
+            }
+            refresh()
         }
-        refresh()
-    }
 
     fun askFor(permission: String, action: () -> Unit) {
         if (permission in stuckPermissions) {
@@ -176,224 +171,229 @@ fun PermissionsScreen(onBack: () -> Unit) {
                 IconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
                 }
-            }
+            },
         )
 
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-        ) {
+        Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
             val listState = rememberLazyListState()
             LazyColumn(
                 state = listState,
                 contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(13.dp)
+                verticalArrangement = Arrangement.spacedBy(13.dp),
             ) {
-            item {
-                PermissionRow(
-                    icon = Icons.Rounded.Notifications,
-                    headline = stringResource(R.string.permissions_notifications),
-                    reason = stringResource(R.string.permissions_notifications_summary),
-                    granted = notifications,
-                    actionLabel = stringResource(
-                        if (POST_NOTIFICATIONS in stuckPermissions) R.string.permissions_action_settings
-                        else R.string.permissions_action_allow
-                    ),
-                    onAction = {
-                        askFor(POST_NOTIFICATIONS) { permissionLauncher.launch(POST_NOTIFICATIONS) }
-                    }
-                )
-            }
-
-            // Android 13 to 15 have no local-network permission; their nearby-devices grant
-            // is the hotspot row below instead.
-            val discoveryPermission = localNetworkPermission()
-            if (discoveryPermission != null) {
                 item {
                     PermissionRow(
-                        icon = Icons.Rounded.Wifi,
-                        headline = stringResource(R.string.permissions_nearby),
-                        reason = stringResource(R.string.permissions_nearby_summary),
-                        granted = localNetwork,
-                        actionLabel = stringResource(
-                            if (discoveryPermission in stuckPermissions) R.string.permissions_action_settings
-                            else R.string.permissions_action_allow
-                        ),
+                        icon = Icons.Rounded.Notifications,
+                        headline = stringResource(R.string.permissions_notifications),
+                        reason = stringResource(R.string.permissions_notifications_summary),
+                        granted = notifications,
+                        actionLabel =
+                            stringResource(
+                                if (POST_NOTIFICATIONS in stuckPermissions) R.string.permissions_action_settings
+                                else R.string.permissions_action_allow
+                            ),
                         onAction = {
-                            askFor(discoveryPermission) { permissionLauncher.launch(discoveryPermission) }
-                        }
+                            askFor(POST_NOTIFICATIONS) { permissionLauncher.launch(POST_NOTIFICATIONS) }
+                        },
                     )
                 }
-            }
 
-            val permission = hotspotPermission
-            if (permission != null) {
+                // Android 13 to 15 have no local-network permission; their nearby-devices grant
+                // is the hotspot row below instead.
+                val discoveryPermission = localNetworkPermission()
+                if (discoveryPermission != null) {
+                    item {
+                        PermissionRow(
+                            icon = Icons.Rounded.Wifi,
+                            headline = stringResource(R.string.permissions_nearby),
+                            reason = stringResource(R.string.permissions_nearby_summary),
+                            granted = localNetwork,
+                            actionLabel =
+                                stringResource(
+                                    if (discoveryPermission in stuckPermissions) R.string.permissions_action_settings
+                                    else R.string.permissions_action_allow
+                                ),
+                            onAction = {
+                                askFor(discoveryPermission) { permissionLauncher.launch(discoveryPermission) }
+                            },
+                        )
+                    }
+                }
+
+                val permission = hotspotPermission
+                if (permission != null) {
+                    item {
+                        PermissionRow(
+                            icon = Icons.Rounded.Wifi,
+                            headline = stringResource(R.string.permissions_hotspot),
+                            reason = stringResource(R.string.permissions_hotspot_summary),
+                            granted = hotspot,
+                            actionLabel =
+                                stringResource(
+                                    if (permission in stuckPermissions) R.string.permissions_action_settings
+                                    else R.string.permissions_action_allow
+                                ),
+                            onAction = {
+                                askFor(permission) { permissionLauncher.launch(permission) }
+                            },
+                        )
+                    }
+                }
+
                 item {
                     PermissionRow(
-                        icon = Icons.Rounded.Wifi,
-                        headline = stringResource(R.string.permissions_hotspot),
-                        reason = stringResource(R.string.permissions_hotspot_summary),
-                        granted = hotspot,
-                        actionLabel = stringResource(
-                            if (permission in stuckPermissions) R.string.permissions_action_settings
-                            else R.string.permissions_action_allow
-                        ),
+                        icon = Icons.Rounded.AdminPanelSettings,
+                        headline = stringResource(R.string.permissions_write_secure_settings),
+                        reason = stringResource(R.string.permissions_write_secure_settings_summary),
+                        granted = writeSecureSettings,
+                        // There is no dialog for this one: only adb can grant it, so the action
+                        // copies the command to run.
+                        actionLabel = stringResource(R.string.intents_copy),
                         onAction = {
-                            askFor(permission) { permissionLauncher.launch(permission) }
-                        }
-                    )
-                }
-            }
-
-            item {
-                PermissionRow(
-                    icon = Icons.Rounded.AdminPanelSettings,
-                    headline = stringResource(R.string.permissions_write_secure_settings),
-                    reason = stringResource(R.string.permissions_write_secure_settings_summary),
-                    granted = writeSecureSettings,
-                    // There is no dialog for this one: only adb can grant it, so the action
-                    // copies the command to run.
-                    actionLabel = stringResource(R.string.intents_copy),
-                    onAction = {
-                        if (ClipboardUtils.put(context, writeSecureSettingsCommand)) {
-                            Toast.makeText(
-                                context,
-                                context.getString(R.string.toast_copied_to_clipboard),
-                                Toast.LENGTH_SHORT
-                            ).show()
-                        }
-                    }
-                )
-            }
-
-            // The two the hiding lists need, which have no dialog between them: both are
-            // commands, and Shizuku is the one that can run them. The usage access row keeps
-            // Android's own page as the way round a device with no running server, because that
-            // page is what somebody without Shizuku would use anyway. Read app exit reasons has
-            // no such page, so its fallback is the command itself, copied.
-            item {
-                PermissionRow(
-                    icon = Icons.Rounded.Lock,
-                    headline = stringResource(R.string.permissions_usage_access),
-                    reason = stringResource(R.string.permissions_usage_access_summary),
-                    granted = usageAccess,
-                    actionLabel = stringResource(R.string.permissions_action_allow),
-                    onAction = {
-                        scope.launch {
-                            withContext(Dispatchers.IO) { HidingGrants.ensure() }
-                            refresh()
-                            if (!HidingGrants.usageAccess()) {
-                                SettingsPage.UsageAccess.launch(context)
-                            }
-                        }
-                    }
-                )
-            }
-
-            item {
-                PermissionRow(
-                    icon = Icons.Rounded.Info,
-                    headline = stringResource(R.string.permissions_dump),
-                    reason = stringResource(R.string.permissions_dump_summary),
-                    granted = dump,
-                    actionLabel = stringResource(R.string.permissions_action_allow),
-                    onAction = {
-                        scope.launch {
-                            withContext(Dispatchers.IO) { HidingGrants.ensure() }
-                            dump = HidingGrants.dump()
-                            if (!HidingGrants.dump()) {
-                                val command = "adb shell pm grant ${context.packageName} " +
-                                    "android.permission.DUMP"
-                                if (ClipboardUtils.put(context, command)) {
-                                    Toast.makeText(
+                            if (ClipboardUtils.put(context, writeSecureSettingsCommand)) {
+                                Toast.makeText(
                                         context,
                                         context.getString(R.string.toast_copied_to_clipboard),
-                                        Toast.LENGTH_SHORT
-                                    ).show()
+                                        Toast.LENGTH_SHORT,
+                                    )
+                                    .show()
+                            }
+                        },
+                    )
+                }
+
+                // The two the hiding lists need, which have no dialog between them: both are
+                // commands, and Shizuku is the one that can run them. The usage access row keeps
+                // Android's own page as the way round a device with no running server, because that
+                // page is what somebody without Shizuku would use anyway. Read app exit reasons has
+                // no such page, so its fallback is the command itself, copied.
+                item {
+                    PermissionRow(
+                        icon = Icons.Rounded.Lock,
+                        headline = stringResource(R.string.permissions_usage_access),
+                        reason = stringResource(R.string.permissions_usage_access_summary),
+                        granted = usageAccess,
+                        actionLabel = stringResource(R.string.permissions_action_allow),
+                        onAction = {
+                            scope.launch {
+                                withContext(Dispatchers.IO) { HidingGrants.ensure() }
+                                refresh()
+                                if (!HidingGrants.usageAccess()) {
+                                    SettingsPage.UsageAccess.launch(context)
                                 }
                             }
-                        }
-                    }
-                )
-            }
+                        },
+                    )
+                }
 
-            item {
-                PermissionRow(
-                    icon = Icons.Rounded.Visibility,
-                    headline = stringResource(R.string.permissions_accessibility),
-                    reason = stringResource(R.string.permissions_accessibility_summary),
-                    granted = accessibility,
-                    actionLabel = stringResource(R.string.enable),
-                    onAction = { SettingsPage.Accessibility.launch(context) }
-                )
-            }
+                item {
+                    PermissionRow(
+                        icon = Icons.Rounded.Info,
+                        headline = stringResource(R.string.permissions_dump),
+                        reason = stringResource(R.string.permissions_dump_summary),
+                        granted = dump,
+                        actionLabel = stringResource(R.string.permissions_action_allow),
+                        onAction = {
+                            scope.launch {
+                                withContext(Dispatchers.IO) { HidingGrants.ensure() }
+                                dump = HidingGrants.dump()
+                                if (!HidingGrants.dump()) {
+                                    val command =
+                                        "adb shell pm grant ${context.packageName} " + "android.permission.DUMP"
+                                    if (ClipboardUtils.put(context, command)) {
+                                        Toast.makeText(
+                                                context,
+                                                context.getString(R.string.toast_copied_to_clipboard),
+                                                Toast.LENGTH_SHORT,
+                                            )
+                                            .show()
+                                    }
+                                }
+                            }
+                        },
+                    )
+                }
 
-            item {
-                PermissionRow(
-                    icon = Icons.Rounded.BatterySaver,
-                    headline = stringResource(R.string.tools_battery),
-                    reason = stringResource(R.string.permissions_battery_summary),
-                    granted = batteryIgnored,
-                    actionLabel = stringResource(R.string.snackbar_action_fix),
-                    onAction = {
-                        SettingsHelper.requestIgnoreBatteryOptimizationsPrivileged(context) {
-                            refresh()
-                        }
-                    }
-                )
-            }
+                item {
+                    PermissionRow(
+                        icon = Icons.Rounded.Visibility,
+                        headline = stringResource(R.string.permissions_accessibility),
+                        reason = stringResource(R.string.permissions_accessibility_summary),
+                        granted = accessibility,
+                        actionLabel = stringResource(R.string.enable),
+                        onAction = { SettingsPage.Accessibility.launch(context) },
+                    )
+                }
 
-            // Last, and the only row here that changes the *device* rather than asking for
-            // something on this app - see [PhantomProcessKiller]. Both directions are offered:
-            // a global setting nobody can put back is one somebody will regret, and the way back
-            // is what makes saying yes a decision rather than a trap.
-            item {
-                PermissionRow(
-                    icon = Icons.Rounded.Memory,
-                    headline = stringResource(R.string.permissions_phantom),
-                    reason = stringResource(R.string.permissions_phantom_summary),
-                    granted = processesSurvive,
-                    actionLabel = stringResource(R.string.permissions_action_allow),
-                    onAction = {
-                        scope.launch {
-                            val changed = withContext(Dispatchers.IO) {
-                                PhantomProcessKiller.disable(context)
+                item {
+                    PermissionRow(
+                        icon = Icons.Rounded.BatterySaver,
+                        headline = stringResource(R.string.tools_battery),
+                        reason = stringResource(R.string.permissions_battery_summary),
+                        granted = batteryIgnored,
+                        actionLabel = stringResource(R.string.snackbar_action_fix),
+                        onAction = {
+                            SettingsHelper.requestIgnoreBatteryOptimizationsPrivileged(context) {
+                                refresh()
                             }
-                            refresh()
-                            if (!changed) {
-                                Toast.makeText(
-                                    context,
-                                    context.getString(R.string.permissions_phantom_failed),
-                                    Toast.LENGTH_LONG
-                                ).show()
+                        },
+                    )
+                }
+
+                // Last, and the only row here that changes the *device* rather than asking for
+                // something on this app - see [PhantomProcessKiller]. Both directions are offered:
+                // a global setting nobody can put back is one somebody will regret, and the way back
+                // is what makes saying yes a decision rather than a trap.
+                item {
+                    PermissionRow(
+                        icon = Icons.Rounded.Memory,
+                        headline = stringResource(R.string.permissions_phantom),
+                        reason = stringResource(R.string.permissions_phantom_summary),
+                        granted = processesSurvive,
+                        actionLabel = stringResource(R.string.permissions_action_allow),
+                        onAction = {
+                            scope.launch {
+                                val changed =
+                                    withContext(Dispatchers.IO) {
+                                        PhantomProcessKiller.disable(context)
+                                    }
+                                refresh()
+                                if (!changed) {
+                                    Toast.makeText(
+                                            context,
+                                            context.getString(R.string.permissions_phantom_failed),
+                                            Toast.LENGTH_LONG,
+                                        )
+                                        .show()
+                                }
                             }
-                        }
-                    },
-                    revertLabel = stringResource(R.string.permissions_action_deny),
-                    onRevert = {
-                        scope.launch {
-                            val changed = withContext(Dispatchers.IO) {
-                                PhantomProcessKiller.restore(context)
+                        },
+                        revertLabel = stringResource(R.string.permissions_action_deny),
+                        onRevert = {
+                            scope.launch {
+                                val changed =
+                                    withContext(Dispatchers.IO) {
+                                        PhantomProcessKiller.restore(context)
+                                    }
+                                refresh()
+                                if (!changed) {
+                                    Toast.makeText(
+                                            context,
+                                            context.getString(R.string.permissions_phantom_failed),
+                                            Toast.LENGTH_LONG,
+                                        )
+                                        .show()
+                                }
                             }
-                            refresh()
-                            if (!changed) {
-                                Toast.makeText(
-                                    context,
-                                    context.getString(R.string.permissions_phantom_failed),
-                                    Toast.LENGTH_LONG
-                                ).show()
-                            }
-                        }
-                    }
-                )
-            }
+                        },
+                    )
+                }
             }
 
             ScrollToTopButton(
                 listState = listState,
                 bottomPadding = 16.dp,
-                modifier = Modifier.align(Alignment.BottomEnd)
+                modifier = Modifier.align(Alignment.BottomEnd),
             )
         }
     }
@@ -402,10 +402,9 @@ fun PermissionsScreen(onBack: () -> Unit) {
 /**
  * One required permission: what it is for, whether it is allowed, and how to change that.
  *
- * Laid out by hand rather than with a list item, because these reasons run to several
- * lines and a list item puts its trailing content at the top of a tall row the state
- * ended up level with the headline while the text carried on below it, which read as a
- * label for the paragraph rather than the answer for the row.
+ * Laid out by hand rather than with a list item, because these reasons run to several lines and a list item puts its
+ * trailing content at the top of a tall row the state ended up level with the headline while the text carried on below
+ * it, which read as a label for the paragraph rather than the answer for the row.
  */
 @Composable
 internal fun PermissionRow(
@@ -419,29 +418,27 @@ internal fun PermissionRow(
     // permission the platform holds. Null everywhere else: a permission that has been given is
     // given, and a button offering to take it back would be an offer that cannot be kept.
     revertLabel: String? = null,
-    onRevert: (() -> Unit)? = null
+    onRevert: (() -> Unit)? = null,
 ) {
     SegmentedCard {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            verticalAlignment = Alignment.CenterVertically
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             // The icon-led badge the KernelSU-style cards use: the icon in a tinted rounded
             // square, so a page of these can be told apart before any of the text is read.
             Box(
-                modifier = Modifier
-                    .size(40.dp)
-                    .clip(MaterialTheme.shapes.medium)
-                    .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
-                contentAlignment = Alignment.Center
+                modifier =
+                    Modifier.size(40.dp)
+                        .clip(MaterialTheme.shapes.medium)
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     icon,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(22.dp),
                 )
             }
 
@@ -454,7 +451,7 @@ internal fun PermissionRow(
                     // A step down from the headline and no more: these are one-line
                     // reminders, and at body size they read as paragraphs to work through.
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
 
@@ -468,7 +465,7 @@ internal fun PermissionRow(
                         Icons.Rounded.CheckCircle,
                         contentDescription = stringResource(R.string.permissions_allowed),
                         tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(20.dp),
                     )
                     if (revertLabel != null && onRevert != null) {
                         Spacer(modifier = Modifier.width(8.dp))

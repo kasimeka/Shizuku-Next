@@ -35,10 +35,9 @@ import moe.shizuku.manager.ui.theme.LocalWatch
 /**
  * The app's alert dialog: Material's on a phone, a round-safe panel on a watch.
  *
- * A watch is 300dp wide at most, and Material's dialog is measured for a phone: the title at
- * headline size, a body that trusts the screen width, and buttons that can fall off the bottom.
- * The watch panel is inset far enough that its corners sit inside the circle, keeps the title
- * and the buttons on screen, and scrolls only the body.
+ * A watch is 300dp wide at most, and Material's dialog is measured for a phone: the title at headline size, a body that
+ * trusts the screen width, and buttons that can fall off the bottom. The watch panel is inset far enough that its
+ * corners sit inside the circle, keeps the title and the buttons on screen, and scrolls only the body.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -56,7 +55,7 @@ fun AppAlertDialog(
     titleContentColor: Color = AlertDialogDefaults.titleContentColor,
     textContentColor: Color = AlertDialogDefaults.textContentColor,
     tonalElevation: Dp = AlertDialogDefaults.TonalElevation,
-    properties: DialogProperties = DialogProperties()
+    properties: DialogProperties = DialogProperties(),
 ) {
     if (!LocalWatch.current) {
         AlertDialog(
@@ -73,14 +72,14 @@ fun AppAlertDialog(
             titleContentColor = titleContentColor,
             textContentColor = textContentColor,
             tonalElevation = tonalElevation,
-            properties = properties
+            properties = properties,
         )
         return
     }
 
     Dialog(
         onDismissRequest = onDismissRequest,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         // A Dialog window measures to its content, so the height is explicit. The panel is the
         // screen, with its content inset rather than squeezed by a small panel: a watch has no
@@ -89,13 +88,9 @@ fun AppAlertDialog(
         Surface(
             modifier = Modifier.fillMaxWidth().height(watchHeight),
             color = containerColor,
-            tonalElevation = tonalElevation
+            tonalElevation = tonalElevation,
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(horizontal = 24.dp, vertical = 16.dp)
-            ) {
+            Column(modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 16.dp)) {
                 if (icon != null) {
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                         CompositionLocalProvider(LocalContentColor provides iconContentColor) {
@@ -114,11 +109,7 @@ fun AppAlertDialog(
                     }
                     Spacer(Modifier.height(8.dp))
                 }
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .verticalScroll(rememberScrollState())
-                ) {
+                Column(modifier = Modifier.weight(1f).verticalScroll(rememberScrollState())) {
                     CompositionLocalProvider(LocalContentColor provides textContentColor) {
                         ProvideTextStyle(MaterialTheme.typography.bodyMedium) {
                             text?.invoke()
@@ -128,11 +119,12 @@ fun AppAlertDialog(
                 Spacer(Modifier.height(8.dp))
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(
-                        8.dp,
-                        Alignment.CenterHorizontally
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement =
+                        Arrangement.spacedBy(
+                            8.dp,
+                            Alignment.CenterHorizontally,
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     confirmButton()
                     dismissButton?.invoke()

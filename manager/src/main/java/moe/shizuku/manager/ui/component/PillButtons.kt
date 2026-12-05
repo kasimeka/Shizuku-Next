@@ -33,7 +33,7 @@ fun PillButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    content: @Composable RowScope.() -> Unit
+    content: @Composable RowScope.() -> Unit,
 ) {
     Button(
         onClick = onClick,
@@ -41,34 +41,35 @@ fun PillButton(
         enabled = enabled,
         shape = CircleShape,
         contentPadding = PillPadding,
-        colors = ButtonDefaults.buttonColors(
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary
-        ),
-        content = content
+        colors =
+            ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+            ),
+        content = content,
     )
 }
 
 /**
  * The dark pill: every other action, and the same shape with the surface under it.
  *
- * On the pure black theme there is no lighter surface to put under it, so the pill is drawn with a
- * hairline outline instead - the same answer [SegmentedColumn] gives a card, which would otherwise
- * vanish into the page. The outline is handed to the button rather than laid over it, so that it
- * traces the pill: a border on the outside of a button draws around the box the button reserves for
- * the finger, which is a 48dp square of empty space, and the quiet pill came out visibly taller than
- * the filled one it stands beside.
+ * On the pure black theme there is no lighter surface to put under it, so the pill is drawn with a hairline outline
+ * instead - the same answer [SegmentedColumn] gives a card, which would otherwise vanish into the page. The outline is
+ * handed to the button rather than laid over it, so that it traces the pill: a border on the outside of a button draws
+ * around the box the button reserves for the finger, which is a 48dp square of empty space, and the quiet pill came out
+ * visibly taller than the filled one it stands beside.
  */
 @Composable
 fun PillButtonQuiet(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    colors: ButtonColors = ButtonDefaults.buttonColors(
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-        contentColor = MaterialTheme.colorScheme.onSurfaceVariant
-    ),
-    content: @Composable RowScope.() -> Unit
+    colors: ButtonColors =
+        ButtonDefaults.buttonColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+        ),
+    content: @Composable RowScope.() -> Unit,
 ) {
     Button(
         onClick = onClick,
@@ -76,13 +77,14 @@ fun PillButtonQuiet(
         enabled = enabled,
         shape = CircleShape,
         colors = colors,
-        border = if (LocalAmoledTheme.current) {
-            BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
-        } else {
-            null
-        },
+        border =
+            if (LocalAmoledTheme.current) {
+                BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            } else {
+                null
+            },
         contentPadding = PillPadding,
-        content = content
+        content = content,
     )
 }
 

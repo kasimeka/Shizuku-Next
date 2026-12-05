@@ -14,49 +14,46 @@ enum class RotationMode(
     /** Portrait and Landscape take over the display; Auto only sets the compat override. */
     val forced: Boolean = false,
     /** Surface rotation used for the two forced modes. */
-    val rotation: Int = -1
+    val rotation: Int = -1,
 ) {
     OFF(
         R.string.rotation_mode_off,
-        R.string.rotation_mode_off_note
+        R.string.rotation_mode_off_note,
     ),
     AUTO(
         R.string.rotation_mode_auto,
-        R.string.rotation_mode_auto_note
+        R.string.rotation_mode_auto_note,
     ),
     PORTRAIT(
         R.string.rotation_mode_portrait,
         R.string.rotation_mode_portrait_note,
         forced = true,
-        rotation = 0
+        rotation = 0,
     ),
     LANDSCAPE(
         R.string.rotation_mode_landscape,
         R.string.rotation_mode_landscape_note,
         forced = true,
-        rotation = 1
+        rotation = 1,
     );
 
     companion object {
-        fun from(value: String?): RotationMode =
-            entries.firstOrNull { it.name == value } ?: OFF
+        fun from(value: String?): RotationMode = entries.firstOrNull { it.name == value } ?: OFF
     }
 }
 
 /**
- * Per-app rotation, with a compat change for Auto and a temporary display lock for the two
- * forced modes.
+ * Per-app rotation, with a compat change for Auto and a temporary display lock for the two forced modes.
  *
- * Auto is the change from issue #210: `OVERRIDE_ANY_ORIENTATION_TO_USER`. It only works where
- * the platform applies that override, and an app targeting Android 16 can keep requesting its
- * own orientation, which is exactly what the 1.1.1.1 app does. Portrait and Landscape therefore
- * do the thing AppRotate does: `wm fixed-to-user-rotation enabled` plus a locked
- * `user_rotation`, restored when the app leaves. The display is shared, so the lock only lasts
- * while the named app is in front; the watcher applies and restores it.
+ * Auto is the change from issue #210: `OVERRIDE_ANY_ORIENTATION_TO_USER`. It only works where the platform applies that
+ * override, and an app targeting Android 16 can keep requesting its own orientation, which is exactly what the 1.1.1.1
+ * app does. Portrait and Landscape therefore do the thing AppRotate does: `wm fixed-to-user-rotation enabled` plus a
+ * locked `user_rotation`, restored when the app leaves. The display is shared, so the lock only lasts while the named
+ * app is in front; the watcher applies and restores it.
  *
- * Everything written here is read back. The compat state comes from `dumpsys platform_compat`,
- * and the display mode comes from `wm` and `settings`, so a command that was accepted but not
- * applied does not leave a row claiming it worked.
+ * Everything written here is read back. The compat state comes from `dumpsys platform_compat`, and the display mode
+ * comes from `wm` and `settings`, so a command that was accepted but not applied does not leave a row claiming it
+ * worked.
  */
 object RotationOverride {
 
@@ -71,7 +68,7 @@ object RotationOverride {
         val autoRotate: String?,
         val userRotation: String?,
         val fixedToUser: String?,
-        val userRotationMode: String?
+        val userRotationMode: String?,
     )
 
     /** The forced mode currently holding the display, if any. */
@@ -83,14 +80,16 @@ object RotationOverride {
     fun isSupported(): Boolean = Build.VERSION.SDK_INT >= 36
 
     /**
-     * Whether the per-app rules are being applied. The modes stay saved while this is off, so
-     * switching it back on restores the list exactly as it was.
+     * Whether the per-app rules are being applied. The modes stay saved while this is off, so switching it back on
+     * restores the list exactly as it was.
      */
     fun isEnabled(): Boolean = prefs().getBoolean(PREF_ENABLED, true)
 
     /** Every app with a mode other than Off. */
     fun modes(): Map<String, RotationMode> =
-        prefs().getStringSet(PREF_MODES, emptySet()).orEmpty()
+        prefs()
+            .getStringSet(PREF_MODES, emptySet())
+            .orEmpty()
             .mapNotNull { entry ->
                 val packageName = entry.substringBefore('=')
                 val mode = RotationMode.from(entry.substringAfter('=', ""))
@@ -107,9 +106,9 @@ object RotationOverride {
     /**
      * Turns the whole feature on or off.
      *
-     * Off restores any display lock and removes the compat override from the Auto apps. On puts
-     * the override back; the watch applies the forced modes on its next pass. The saved modes are
-     * never touched, which is what lets the switch be flipped back without rebuilding the list.
+     * Off restores any display lock and removes the compat override from the Auto apps. On puts the override back; the
+     * watch applies the forced modes on its next pass. The saved modes are never touched, which is what lets the switch
+     * be flipped back without rebuilding the list.
      */
     fun setEnabled(enabled: Boolean): Boolean {
         if (!isSupported() || !ShizukuStateMachine.isRunning()) return false
@@ -135,10 +134,9 @@ object RotationOverride {
     /**
      * Saves one app's mode and applies the compat half.
      *
-     * Forced modes deliberately leave the compat change alone: it does not affect an app that
-     * targets Android 16, and the display lock is what makes those modes work. Auto is the one
-     * mode that depends on the compat change, so it is the one that fails if the change cannot
-     * be enabled.
+     * Forced modes deliberately leave the compat change alone: it does not affect an app that targets Android 16, and
+     * the display lock is what makes those modes work. Auto is the one mode that depends on the compat change, so it is
+     * the one that fails if the change cannot be enabled.
      */
     fun setMode(packageName: String, mode: RotationMode): Boolean {
         if (!isSupported() || !isEnabled()) return false
@@ -154,8 +152,8 @@ object RotationOverride {
     }
 
     /**
-     * Applies the lock for [foreground], or puts the display back when that app has no forced
-     * mode. Called from the watch every pass, so it has to be cheap when nothing changed.
+     * Applies the lock for [foreground], or puts the display back when that app has no forced mode. Called from the
+     * watch every pass, so it has to be cheap when nothing changed.
      */
     fun applyFor(foreground: String?) {
         if (!isEnabled()) {
@@ -163,14 +161,18 @@ object RotationOverride {
             return
         }
 
-        val packageName = foreground ?: run {
-            restore()
-            return
-        }
-        val wanted = modeFor(packageName).takeIf { it.forced } ?: run {
-            restore()
-            return
-        }
+        val packageName =
+            foreground
+                ?: run {
+                    restore()
+                    return
+                }
+        val wanted =
+            modeFor(packageName).takeIf { it.forced }
+                ?: run {
+                    restore()
+                    return
+                }
 
         val current = applied()
         if (current?.packageName == packageName && current.mode == wanted) return
@@ -201,9 +203,8 @@ object RotationOverride {
     /**
      * Puts the display back exactly as it was before the first lock.
      *
-     * Safe to call every pass: with no saved base there is nothing to restore. The order is the
-     * one measured on the device: fixed-to-user first, then the two settings, then the user
-     * rotation mode that was in force.
+     * Safe to call every pass: with no saved base there is nothing to restore. The order is the one measured on the
+     * device: fixed-to-user first, then the two settings, then the user rotation mode that was in force.
      */
     fun restore() {
         val base = readBase()
@@ -250,19 +251,14 @@ object RotationOverride {
     /**
      * The packages marked true in the change's `packageOverrides` map.
      *
-     * One line of the dump carries the whole map, for example
-     * `... packageOverrides={com.example=true}; rawOverrides=...`. A package explicitly set to
-     * false is present but not enabled, and an absent package is at the platform default.
+     * One line of the dump carries the whole map, for example `... packageOverrides={com.example=true};
+     * rawOverrides=...`. A package explicitly set to false is present but not enabled, and an absent package is at the
+     * platform default.
      */
     internal fun parse(dump: String?): Set<String> {
-        val line = dump
-            ?.lineSequence()
-            ?.firstOrNull { it.contains("name=$CHANGE") }
-            ?: return emptySet()
+        val line = dump?.lineSequence()?.firstOrNull { it.contains("name=$CHANGE") } ?: return emptySet()
 
-        val overrides = line
-            .substringAfter("packageOverrides={", "")
-            .substringBefore("}", "")
+        val overrides = line.substringAfter("packageOverrides={", "").substringBefore("}", "")
 
         if (overrides.isBlank()) return emptySet()
 
@@ -279,12 +275,13 @@ object RotationOverride {
     // ---- display lock ------------------------------------------------------------
 
     private fun readDisplayState(): DisplayState? {
-        val output = runShellCommand(
-            "settings get system accelerometer_rotation; " +
-                "settings get system user_rotation; " +
-                "wm fixed-to-user-rotation; " +
-                "wm user-rotation"
-        ) ?: return null
+        val output =
+            runShellCommand(
+                "settings get system accelerometer_rotation; " +
+                    "settings get system user_rotation; " +
+                    "wm fixed-to-user-rotation; " +
+                    "wm user-rotation"
+            ) ?: return null
 
         val lines = output.lineSequence().map { it.trim() }.toList()
         if (lines.size < 4) return null
@@ -293,7 +290,7 @@ object RotationOverride {
             autoRotate = lines[0].usable(),
             userRotation = lines[1].usable(),
             fixedToUser = lines[2].usable(),
-            userRotationMode = lines[3].usable()
+            userRotationMode = lines[3].usable(),
         )
     }
 
@@ -314,15 +311,19 @@ object RotationOverride {
     }
 
     private fun saveBase(state: DisplayState) {
-        prefs().edit().putString(
-            PREF_BASE,
-            listOf(
-                state.autoRotate,
-                state.userRotation,
-                state.fixedToUser,
-                state.userRotationMode
-            ).joinToString(FIELD) { it ?: "" }
-        ).apply()
+        prefs()
+            .edit()
+            .putString(
+                PREF_BASE,
+                listOf(
+                        state.autoRotate,
+                        state.userRotation,
+                        state.fixedToUser,
+                        state.userRotationMode,
+                    )
+                    .joinToString(FIELD) { it ?: "" },
+            )
+            .apply()
     }
 
     private fun readBase(): DisplayState? {
@@ -333,7 +334,7 @@ object RotationOverride {
             fields[0].usable(),
             fields[1].usable(),
             fields[2].usable(),
-            fields[3].usable()
+            fields[3].usable(),
         )
     }
 
@@ -350,6 +351,5 @@ object RotationOverride {
     }
 
     /** `settings get` prints "null" for an unset key; that is not a value to write back. */
-    private fun String?.usable(): String? =
-        this?.takeIf { it.isNotBlank() && it != "null" }
+    private fun String?.usable(): String? = this?.takeIf { it.isNotBlank() && it != "null" }
 }

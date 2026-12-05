@@ -10,19 +10,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The export file: the text, the two wrappings, and the parts of the format that are a contract
- * with another app.
+ * The export file: the text, the two wrappings, and the parts of the format that are a contract with another app.
  *
- * The encryption is exercised for real rather than mocked - it is `javax.crypto` and the test runs
- * on a JVM, where the same `PBKDF2WithHmacSHA256` the phone has from Android 8 exists. The one
- * thing a test here cannot see is the version guard around it, which is that API's own 26.
+ * The encryption is exercised for real rather than mocked - it is `javax.crypto` and the test runs on a JVM, where the
+ * same `PBKDF2WithHmacSHA256` the phone has from Android 8 exists. The one thing a test here cannot see is the version
+ * guard around it, which is that API's own 26.
  */
 class WifiBackupTest {
 
-    private val networks = listOf(
-        WifiBackup.Network(ssid = "221 - IoT", password = "hunter2", security = "WPA2"),
-        WifiBackup.Network(ssid = "Cafe", password = "", security = "Open")
-    )
+    private val networks =
+        listOf(
+            WifiBackup.Network(ssid = "221 - IoT", password = "hunter2", security = "WPA2"),
+            WifiBackup.Network(ssid = "Cafe", password = "", security = "Open"),
+        )
 
     // -- the text ------------------------------------------------------------------------------
 
@@ -40,10 +40,12 @@ class WifiBackupTest {
     @Test
     fun `a file written by the other app reads back whole`() {
         // Their writer, including the fields this screen has no use for.
-        val theirs = """
+        val theirs =
+            """
             [{"ssid":"Home_5G","security":["WPA2","WPA3"],"password":"secret",
               "hidden":true,"autojoin":false,"private":false,"note":"the one by the kitchen"}]
-        """.trimIndent()
+            """
+                .trimIndent()
 
         val parsed = WifiBackup.parse(theirs)
 
@@ -109,11 +111,12 @@ class WifiBackupTest {
 
     @Test
     fun `an encrypted file with no password asks for one rather than failing`() {
-        val container = WifiBackup.encrypt(
-            WifiBackup.text(networks).toByteArray(),
-            "pw",
-            WifiBackup.Format.PLAIN
-        )
+        val container =
+            WifiBackup.encrypt(
+                WifiBackup.text(networks).toByteArray(),
+                "pw",
+                WifiBackup.Format.PLAIN,
+            )
 
         assertEquals(WifiBackup.Decoded.NeedsPassword, WifiBackup.decode(container, password = null))
         assertEquals(WifiBackup.Decoded.NeedsPassword, WifiBackup.decode(container, ""))
@@ -121,11 +124,12 @@ class WifiBackupTest {
 
     @Test
     fun `the wrong password is a failure, not an empty list`() {
-        val container = WifiBackup.encrypt(
-            WifiBackup.text(networks).toByteArray(),
-            "pw",
-            WifiBackup.Format.PLAIN
-        )
+        val container =
+            WifiBackup.encrypt(
+                WifiBackup.text(networks).toByteArray(),
+                "pw",
+                WifiBackup.Format.PLAIN,
+            )
 
         // The tag decides it, not a comparison of text: a wrong password comes back as nothing at
         // all rather than as noise for a parser to choke on.
@@ -144,15 +148,15 @@ class WifiBackupTest {
     fun `the name says how the file was written`() {
         assertEquals(
             "shizuku-wifi-20260101-1200.json",
-            WifiBackup.fileName(WifiBackup.Format.PLAIN, encrypted = false, stamp = "20260101-1200")
+            WifiBackup.fileName(WifiBackup.Format.PLAIN, encrypted = false, stamp = "20260101-1200"),
         )
         assertEquals(
             "shizuku-wifi-20260101-1200.json.gz",
-            WifiBackup.fileName(WifiBackup.Format.COMPRESSED, encrypted = false, stamp = "20260101-1200")
+            WifiBackup.fileName(WifiBackup.Format.COMPRESSED, encrypted = false, stamp = "20260101-1200"),
         )
         assertEquals(
             "shizuku-wifi-20260101-1200.json.gz.bin",
-            WifiBackup.fileName(WifiBackup.Format.COMPRESSED, encrypted = true, stamp = "20260101-1200")
+            WifiBackup.fileName(WifiBackup.Format.COMPRESSED, encrypted = true, stamp = "20260101-1200"),
         )
     }
 

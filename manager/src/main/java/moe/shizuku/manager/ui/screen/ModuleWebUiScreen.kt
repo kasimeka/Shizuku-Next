@@ -5,7 +5,6 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material.icons.Icons
@@ -21,7 +20,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import java.io.File
 import kotlinx.coroutines.CompletableDeferred
@@ -35,12 +33,11 @@ import moe.shizuku.manager.module.ModuleSettings
 /**
  * A module's own page, running inside this app.
  *
- * Two things about this WebView are the point of it. It has no internet - a page with a bridge back
- * into Shizuku does not also get a network this app cannot see - and its bridge is the whole of what
- * the page can reach: the information the format says it gets, commands that a person approves
- * unless they have marked that module trusted, and a way to ask for the module settings to be
- * opened - the page a person lands on to be told the access is wrong is the one place a shortcut
- * to the fix belongs.
+ * Two things about this WebView are the point of it. It has no internet - a page with a bridge back into Shizuku does
+ * not also get a network this app cannot see - and its bridge is the whole of what the page can reach: the information
+ * the format says it gets, commands that a person approves unless they have marked that module trusted, and a way to
+ * ask for the module settings to be opened - the page a person lands on to be told the access is wrong is the one place
+ * a shortcut to the fix belongs.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -81,13 +78,11 @@ fun ModuleWebUiScreen(
                 IconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
                 }
-            }
+            },
         )
 
         AndroidView(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f),
+            modifier = Modifier.fillMaxWidth().weight(1f),
             factory = { context ->
                 WebView(context).apply {
                     webView = this
@@ -115,26 +110,27 @@ fun ModuleWebUiScreen(
 
                     // Where the page is in its own history, read as it goes: it is what decides
                     // whether back steps inside the page or leaves it.
-                    webViewClient = object : WebViewClient() {
-                        override fun doUpdateVisitedHistory(
-                            view: WebView,
-                            url: String?,
-                            isReload: Boolean,
-                        ) {
-                            canGoBack = view.canGoBack()
+                    webViewClient =
+                        object : WebViewClient() {
+                            override fun doUpdateVisitedHistory(
+                                view: WebView,
+                                url: String?,
+                                isReload: Boolean,
+                            ) {
+                                canGoBack = view.canGoBack()
+                            }
                         }
-                    }
 
                     addJavascriptInterface(
                         ModuleJsBridge(module, onOpenSettings) { command, timeoutSeconds ->
                             AdbModuleManager.runWebUiCommand(module, command, approve, timeoutSeconds)
                         },
-                        "Shizuku"
+                        "Shizuku",
                     )
 
                     loadUrl("file://${File(webRoot, ModuleProp.WEB_UI_ENTRY).absolutePath}")
                 }
-            }
+            },
         )
     }
 
@@ -151,7 +147,7 @@ fun ModuleWebUiScreen(
                 pendingCommand = null
                 approval?.complete(false)
                 approval = null
-            }
+            },
         )
     }
 }

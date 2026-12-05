@@ -15,33 +15,29 @@ import java.util.concurrent.ConcurrentLinkedQueue
 
 @RequiresApi(Build.VERSION_CODES.R)
 class AdbMdns(
-    context: Context, private val serviceType: String,
-    private val observer: Observer<Pair<String, Int>>
+    context: Context,
+    private val serviceType: String,
+    private val observer: Observer<Pair<String, Int>>,
 ) {
 
-    @Volatile
-    private var running = false
+    @Volatile private var running = false
 
-    @Volatile
-    private var serviceName: String? = null
+    @Volatile private var serviceName: String? = null
 
     // A fresh one for every search: NsdManager refuses a listener it has not finished with, and a
     // search that is stopped and started again straight away has not finished with the last one.
-    @Volatile
-    private var listener = DiscoveryListener(this)
+    @Volatile private var listener = DiscoveryListener(this)
     private val nsdManager: NsdManager = context.getSystemService(NsdManager::class.java)
 
     /**
      * The service being resolved, and the ones found while it was.
      *
-     * NsdManager resolves one service at a time on Android 11 to 13: a second resolve asked
-     * for while the first is out is refused, and the service is simply never looked at. A
-     * device that advertises more than one adb port - the phone's own, a stale announcement, a
-     * second adb instance - therefore lost every port after the first to a race that looked like
-     * discovery finding nothing. Queued and resolved one after another instead.
+     * NsdManager resolves one service at a time on Android 11 to 13: a second resolve asked for while the first is out
+     * is refused, and the service is simply never looked at. A device that advertises more than one adb port - the
+     * phone's own, a stale announcement, a second adb instance - therefore lost every port after the first to a race
+     * that looked like discovery finding nothing. Queued and resolved one after another instead.
      */
-    @Volatile
-    private var pendingResolve: NsdServiceInfo? = null
+    @Volatile private var pendingResolve: NsdServiceInfo? = null
     private val resolveQueue = ConcurrentLinkedQueue<NsdServiceInfo>()
     private val resolveLock = Any()
 
@@ -91,8 +87,8 @@ class AdbMdns(
     }
 
     /**
-     * Resolves [info], and forgets it if the platform refuses so the queue is not stuck behind
-     * a service that will never answer.
+     * Resolves [info], and forgets it if the platform refuses so the queue is not stuck behind a service that will
+     * never answer.
      */
     private fun resolve(info: NsdServiceInfo) {
         pendingResolve = info
@@ -126,14 +122,12 @@ class AdbMdns(
 
     private fun onServiceResolved(resolvedService: NsdServiceInfo) {
         val host = resolvedService.host?.hostAddress ?: return
-        if (running && NetworkInterface.getNetworkInterfaces()
-                .asSequence()
-                .any { networkInterface ->
-                    networkInterface.inetAddresses
-                        .asSequence()
-                        .any { host == it.hostAddress }
-                }
-            && isPortAvailable(host, resolvedService.port)
+        if (
+            running &&
+                NetworkInterface.getNetworkInterfaces().asSequence().any { networkInterface ->
+                    networkInterface.inetAddresses.asSequence().any { host == it.hostAddress }
+                } &&
+                isPortAvailable(host, resolvedService.port)
         ) {
             serviceName = resolvedService.serviceName
             observer.onChanged(host to resolvedService.port)
@@ -141,14 +135,15 @@ class AdbMdns(
         drainResolveQueue()
     }
 
-    private fun isPortAvailable(host: String, port: Int) = try {
-        ServerSocket().use {
-            it.bind(InetSocketAddress(host, port), 1)
-            false
+    private fun isPortAvailable(host: String, port: Int) =
+        try {
+            ServerSocket().use {
+                it.bind(InetSocketAddress(host, port), 1)
+                false
+            }
+        } catch (e: IOException) {
+            true
         }
-    } catch (e: IOException) {
-        true
-    }
 
     internal class DiscoveryListener(private val adbMdns: AdbMdns) : NsdManager.DiscoveryListener {
         override fun onDiscoveryStarted(serviceType: String) {
@@ -189,7 +184,6 @@ class AdbMdns(
         override fun onServiceResolved(nsdServiceInfo: NsdServiceInfo) {
             adbMdns.onServiceResolved(nsdServiceInfo)
         }
-
     }
 
     companion object {

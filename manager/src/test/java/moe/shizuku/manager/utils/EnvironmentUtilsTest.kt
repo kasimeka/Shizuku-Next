@@ -9,8 +9,8 @@ import org.junit.Test
 /**
  * The read side of the three debugging switches.
  *
- * Android 17 redacts all three settings to 0, so a raw 0 there is not off. Wireless debugging
- * stayed readable through the first Android 17 release but QPR3 hides it too.
+ * Android 17 redacts all three settings to 0, so a raw 0 there is not off. Wireless debugging stayed readable through
+ * the first Android 17 release but QPR3 hides it too.
  */
 class EnvironmentUtilsTest {
 
@@ -22,7 +22,7 @@ class EnvironmentUtilsTest {
             EnvironmentUtils.platformDebugSwitchOn(
                 "development_settings_enabled",
                 false,
-                37
+                37,
             )
         )
         assertTrue(EnvironmentUtils.platformDebugSwitchOn("adb_wifi_enabled", false, 37))
@@ -35,7 +35,7 @@ class EnvironmentUtilsTest {
             EnvironmentUtils.platformDebugSwitchOn(
                 "development_settings_enabled",
                 false,
-                36
+                36,
             )
         )
         assertFalse(EnvironmentUtils.platformDebugSwitchOn("adb_wifi_enabled", false, 36))
@@ -46,27 +46,27 @@ class EnvironmentUtilsTest {
     fun `android 17 redacted switches are unknown rather than off`() {
         assertEquals(
             DebugSwitchState.UNKNOWN,
-            EnvironmentUtils.platformDebugSwitchState(Settings.Global.ADB_ENABLED, false, 37)
+            EnvironmentUtils.platformDebugSwitchState(Settings.Global.ADB_ENABLED, false, 37),
         )
         assertEquals(
             DebugSwitchState.UNKNOWN,
             EnvironmentUtils.platformDebugSwitchState(
                 "development_settings_enabled",
                 false,
-                37
-            )
+                37,
+            ),
         )
         assertEquals(
             DebugSwitchState.UNKNOWN,
-            EnvironmentUtils.platformDebugSwitchState("adb_wifi_enabled", false, 37)
+            EnvironmentUtils.platformDebugSwitchState("adb_wifi_enabled", false, 37),
         )
         assertEquals(
             DebugSwitchState.OFF,
-            EnvironmentUtils.platformDebugSwitchState("adb_wifi_enabled", false, 36)
+            EnvironmentUtils.platformDebugSwitchState("adb_wifi_enabled", false, 36),
         )
         assertEquals(
             DebugSwitchState.ON,
-            EnvironmentUtils.platformDebugSwitchState("adb_wifi_enabled", true, 37)
+            EnvironmentUtils.platformDebugSwitchState("adb_wifi_enabled", true, 37),
         )
     }
 
@@ -75,25 +75,25 @@ class EnvironmentUtilsTest {
         assertTrue(
             EnvironmentUtils.isDebugSwitchReadRedacted(
                 Settings.Global.ADB_ENABLED,
-                37
+                37,
             )
         )
         assertTrue(
             EnvironmentUtils.isDebugSwitchReadRedacted(
                 "development_settings_enabled",
-                37
+                37,
             )
         )
         assertTrue(
             EnvironmentUtils.isDebugSwitchReadRedacted(
                 "adb_wifi_enabled",
-                37
+                37,
             )
         )
         assertFalse(
             EnvironmentUtils.isDebugSwitchReadRedacted(
                 Settings.Global.ADB_ENABLED,
-                36
+                36,
             )
         )
     }

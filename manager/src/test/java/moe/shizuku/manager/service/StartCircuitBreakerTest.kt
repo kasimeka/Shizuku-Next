@@ -7,17 +7,15 @@ import org.junit.Test
 /**
  * The arithmetic behind the watchdog giving up.
  *
- * This is the one part of the recovery loop that can be checked without a device, and it is worth
- * checking precisely because the cost of getting it wrong is invisible: too eager and a phone that
- * has not got its Wi-Fi back yet is cut off, too patient and the loop the breaker exists to stop
- * simply runs a little longer.
+ * This is the one part of the recovery loop that can be checked without a device, and it is worth checking precisely
+ * because the cost of getting it wrong is invisible: too eager and a phone that has not got its Wi-Fi back yet is cut
+ * off, too patient and the loop the breaker exists to stop simply runs a little longer.
  *
- * The intervals below are the real ones the service passes in - five attempts inside the window it
- * uses - and the poll that feeds them is thirty seconds, so the timing used here is the timing that
- * happens rather than a convenient round number. The window is twenty minutes because the slowest
- * real attempt, a forced no-network start, is about three minutes with the poll after it; at the
- * two minutes the service used before, five of those could never fit and the breaker never opened
- * (issue #302).
+ * The intervals below are the real ones the service passes in - five attempts inside the window it uses - and the poll
+ * that feeds them is thirty seconds, so the timing used here is the timing that happens rather than a convenient round
+ * number. The window is twenty minutes because the slowest real attempt, a forced no-network start, is about three
+ * minutes with the poll after it; at the two minutes the service used before, five of those could never fit and the
+ * breaker never opened (issue #302).
  */
 class StartCircuitBreakerTest {
 
@@ -52,9 +50,9 @@ class StartCircuitBreakerTest {
     }
 
     /**
-     * The case the window exists for: a server that keeps dying and coming back is working, and
-     * must not be mistaken for a start that cannot succeed. Its attempts are real, they are just
-     * spread out, and every one of them falls outside the window by the time the next arrives.
+     * The case the window exists for: a server that keeps dying and coming back is working, and must not be mistaken
+     * for a start that cannot succeed. Its attempts are real, they are just spread out, and every one of them falls
+     * outside the window by the time the next arrives.
      */
     @Test
     fun `attempts spread wider than the window never open it`() {

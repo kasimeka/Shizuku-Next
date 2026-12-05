@@ -11,12 +11,12 @@ class LockedRunAtUnlockTest {
     fun `with no start under way there is nothing to decide`() {
         assertEquals(
             LockedRunAtUnlock.NONE,
-            decideLockedRunAtUnlock(runInFlight = false, reachedStarting = false, msSinceUnlock = 0)
+            decideLockedRunAtUnlock(runInFlight = false, reachedStarting = false, msSinceUnlock = 0),
         )
         // A run that has finished has also reached STARTING on the way; it is still not in flight.
         assertEquals(
             LockedRunAtUnlock.NONE,
-            decideLockedRunAtUnlock(runInFlight = false, reachedStarting = true, msSinceUnlock = 60_000)
+            decideLockedRunAtUnlock(runInFlight = false, reachedStarting = true, msSinceUnlock = 60_000),
         )
     }
 
@@ -24,11 +24,11 @@ class LockedRunAtUnlockTest {
     fun `a start that has reached STARTING is kept however long ago the unlock was`() {
         assertEquals(
             LockedRunAtUnlock.KEEP,
-            decideLockedRunAtUnlock(runInFlight = true, reachedStarting = true, msSinceUnlock = 1_000)
+            decideLockedRunAtUnlock(runInFlight = true, reachedStarting = true, msSinceUnlock = 1_000),
         )
         assertEquals(
             LockedRunAtUnlock.KEEP,
-            decideLockedRunAtUnlock(runInFlight = true, reachedStarting = true, msSinceUnlock = 120_000)
+            decideLockedRunAtUnlock(runInFlight = true, reachedStarting = true, msSinceUnlock = 120_000),
         )
     }
 
@@ -36,13 +36,15 @@ class LockedRunAtUnlockTest {
     fun `a start that has not got there is given its time`() {
         assertEquals(
             LockedRunAtUnlock.WAIT,
-            decideLockedRunAtUnlock(runInFlight = true, reachedStarting = false, msSinceUnlock = 0)
+            decideLockedRunAtUnlock(runInFlight = true, reachedStarting = false, msSinceUnlock = 0),
         )
         assertEquals(
             LockedRunAtUnlock.WAIT,
             decideLockedRunAtUnlock(
-                runInFlight = true, reachedStarting = false, msSinceUnlock = LOCKED_RUN_GRACE_MS - 1
-            )
+                runInFlight = true,
+                reachedStarting = false,
+                msSinceUnlock = LOCKED_RUN_GRACE_MS - 1,
+            ),
         )
     }
 
@@ -51,12 +53,14 @@ class LockedRunAtUnlockTest {
         assertEquals(
             LockedRunAtUnlock.REPLACE,
             decideLockedRunAtUnlock(
-                runInFlight = true, reachedStarting = false, msSinceUnlock = LOCKED_RUN_GRACE_MS
-            )
+                runInFlight = true,
+                reachedStarting = false,
+                msSinceUnlock = LOCKED_RUN_GRACE_MS,
+            ),
         )
         assertEquals(
             LockedRunAtUnlock.REPLACE,
-            decideLockedRunAtUnlock(runInFlight = true, reachedStarting = false, msSinceUnlock = 45_000)
+            decideLockedRunAtUnlock(runInFlight = true, reachedStarting = false, msSinceUnlock = 45_000),
         )
     }
 

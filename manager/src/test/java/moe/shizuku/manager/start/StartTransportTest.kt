@@ -7,8 +7,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * Whether a start has to wait for a network, which is the difference between a start that
- * happens on a device with no Wi-Fi and one that sits there until a network appears.
+ * Whether a start has to wait for a network, which is the difference between a start that happens on a device with no
+ * Wi-Fi and one that sits there until a network appears.
  */
 class StartTransportTest {
 
@@ -59,7 +59,7 @@ class StartTransportTest {
                 tlsSupported = true,
                 tcpPort = 5555,
                 tcpMode = true,
-                portListening = true
+                portListening = true,
             )
         )
     }
@@ -74,7 +74,7 @@ class StartTransportTest {
                 tlsSupported = true,
                 tcpPort = -1,
                 tcpMode = true,
-                portListening = false
+                portListening = false,
             )
         )
         assertFalse(
@@ -83,7 +83,7 @@ class StartTransportTest {
                 tlsSupported = true,
                 tcpPort = 0,
                 tcpMode = true,
-                portListening = false
+                portListening = false,
             )
         )
     }
@@ -100,7 +100,7 @@ class StartTransportTest {
                 tlsSupported = true,
                 tcpPort = 5555,
                 tcpMode = true,
-                portListening = false
+                portListening = false,
             )
         )
     }
@@ -113,7 +113,7 @@ class StartTransportTest {
         // (a wireless port is random per boot), and the app's own port is where it would open one.
         assertEquals(
             listOf(5555, 43279, 5556),
-            StartTransport.portCandidates(configured = 5555, lastStart = 43279, appTcpPort = 5556)
+            StartTransport.portCandidates(configured = 5555, lastStart = 43279, appTcpPort = 5556),
         )
     }
 
@@ -121,7 +121,7 @@ class StartTransportTest {
     fun `the same port named twice is asked once`() {
         assertEquals(
             listOf(5555, 43279),
-            StartTransport.portCandidates(configured = 5555, lastStart = 43279, appTcpPort = 5555)
+            StartTransport.portCandidates(configured = 5555, lastStart = 43279, appTcpPort = 5555),
         )
     }
 
@@ -129,7 +129,7 @@ class StartTransportTest {
     fun `a start that has recorded nothing has only the platform's port to try`() {
         assertEquals(
             listOf(5555),
-            StartTransport.portCandidates(configured = 5555, lastStart = -1, appTcpPort = 0)
+            StartTransport.portCandidates(configured = 5555, lastStart = -1, appTcpPort = 0),
         )
     }
 
@@ -149,7 +149,7 @@ class StartTransportTest {
                 tlsSupported = true,
                 tcpPort = 5555,
                 tcpMode = false,
-                portListening = true
+                portListening = true,
             )
         )
     }
@@ -162,7 +162,7 @@ class StartTransportTest {
                 tlsSupported = true,
                 tcpPort = -1,
                 tcpMode = false,
-                portListening = false
+                portListening = false,
             )
         )
         assertTrue(
@@ -171,7 +171,7 @@ class StartTransportTest {
                 tlsSupported = false,
                 tcpPort = -1,
                 tcpMode = false,
-                portListening = false
+                portListening = false,
             )
         )
     }
@@ -186,7 +186,7 @@ class StartTransportTest {
                 tlsSupported = true,
                 tcpPort = 5555,
                 tcpMode = false,
-                portListening = false
+                portListening = false,
             )
         )
     }
@@ -203,7 +203,7 @@ class StartTransportTest {
                 tlsSupported = true,
                 tcpPort = tcpPort,
                 tcpMode = tcpMode,
-                portListening = true
+                portListening = true,
             )
         )
     }
@@ -215,11 +215,14 @@ class StartTransportTest {
                 StartTransport.PortCandidate(5555, StartTransport.PortSource.TCP_PORT_PROPERTY),
                 StartTransport.PortCandidate(40001, StartTransport.PortSource.TLS_PROPERTY),
                 StartTransport.PortCandidate(43279, StartTransport.PortSource.REMEMBERED),
-                StartTransport.PortCandidate(5556, StartTransport.PortSource.APP_SETTING)
+                StartTransport.PortCandidate(5556, StartTransport.PortSource.APP_SETTING),
             ),
             StartTransport.candidatePorts(
-                configured = 5555, tlsProperty = 40001, remembered = 43279, appTcpPort = 5556
-            )
+                configured = 5555,
+                tlsProperty = 40001,
+                remembered = 43279,
+                appTcpPort = 5556,
+            ),
         )
     }
 
@@ -228,8 +231,11 @@ class StartTransportTest {
         assertEquals(
             listOf(StartTransport.PortCandidate(5555, StartTransport.PortSource.TCP_PORT_PROPERTY)),
             StartTransport.candidatePorts(
-                configured = 5555, tlsProperty = -1, remembered = 5555, appTcpPort = 5555
-            )
+                configured = 5555,
+                tlsProperty = -1,
+                remembered = 5555,
+                appTcpPort = 5555,
+            ),
         )
     }
 
@@ -237,8 +243,12 @@ class StartTransportTest {
     fun `candidates without a port are dropped`() {
         assertTrue(
             StartTransport.candidatePorts(
-                configured = -1, tlsProperty = 0, remembered = null, appTcpPort = 0
-            ).isEmpty()
+                    configured = -1,
+                    tlsProperty = 0,
+                    remembered = null,
+                    appTcpPort = 0,
+                )
+                .isEmpty()
         )
     }
 
@@ -247,8 +257,12 @@ class StartTransportTest {
         assertEquals(
             StartTransport.RememberedPort.OTHER_BOOT,
             StartTransport.rememberedPortVerdict(
-                lastPort = 36371, lastWasClassic = false, lastBoot = 41, currentBoot = 42, appTcpPort = 5555
-            )
+                lastPort = 36371,
+                lastWasClassic = false,
+                lastBoot = 41,
+                currentBoot = 42,
+                appTcpPort = 5555,
+            ),
         )
     }
 
@@ -257,8 +271,12 @@ class StartTransportTest {
         assertEquals(
             StartTransport.RememberedPort.USABLE,
             StartTransport.rememberedPortVerdict(
-                lastPort = 36371, lastWasClassic = false, lastBoot = 42, currentBoot = 42, appTcpPort = 5555
-            )
+                lastPort = 36371,
+                lastWasClassic = false,
+                lastBoot = 42,
+                currentBoot = 42,
+                appTcpPort = 5555,
+            ),
         )
     }
 
@@ -267,14 +285,22 @@ class StartTransportTest {
         assertEquals(
             StartTransport.RememberedPort.UNKNOWN_BOOT,
             StartTransport.rememberedPortVerdict(
-                lastPort = 36371, lastWasClassic = false, lastBoot = -1, currentBoot = 42, appTcpPort = 5555
-            )
+                lastPort = 36371,
+                lastWasClassic = false,
+                lastBoot = -1,
+                currentBoot = 42,
+                appTcpPort = 5555,
+            ),
         )
         assertEquals(
             StartTransport.RememberedPort.UNKNOWN_BOOT,
             StartTransport.rememberedPortVerdict(
-                lastPort = 36371, lastWasClassic = false, lastBoot = 42, currentBoot = -1, appTcpPort = 5555
-            )
+                lastPort = 36371,
+                lastWasClassic = false,
+                lastBoot = 42,
+                currentBoot = -1,
+                appTcpPort = 5555,
+            ),
         )
     }
 
@@ -283,15 +309,23 @@ class StartTransportTest {
         assertEquals(
             StartTransport.RememberedPort.USABLE,
             StartTransport.rememberedPortVerdict(
-                lastPort = 5555, lastWasClassic = true, lastBoot = 41, currentBoot = 42, appTcpPort = 5555
-            )
+                lastPort = 5555,
+                lastWasClassic = true,
+                lastBoot = 41,
+                currentBoot = 42,
+                appTcpPort = 5555,
+            ),
         )
         // Saved by a version that did not record the transport's boot, but it is the app's own port.
         assertEquals(
             StartTransport.RememberedPort.USABLE,
             StartTransport.rememberedPortVerdict(
-                lastPort = 5555, lastWasClassic = false, lastBoot = -1, currentBoot = 42, appTcpPort = 5555
-            )
+                lastPort = 5555,
+                lastWasClassic = false,
+                lastBoot = -1,
+                currentBoot = 42,
+                appTcpPort = 5555,
+            ),
         )
     }
 
@@ -300,8 +334,12 @@ class StartTransportTest {
         assertEquals(
             StartTransport.RememberedPort.NONE,
             StartTransport.rememberedPortVerdict(
-                lastPort = -1, lastWasClassic = false, lastBoot = -1, currentBoot = 42, appTcpPort = 5555
-            )
+                lastPort = -1,
+                lastWasClassic = false,
+                lastBoot = -1,
+                currentBoot = 42,
+                appTcpPort = 5555,
+            ),
         )
     }
 }

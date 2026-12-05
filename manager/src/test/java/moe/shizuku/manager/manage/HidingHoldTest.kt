@@ -9,8 +9,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The rules that decide how long a hide is held around a restart. Each of these going wrong ends
- * the same way: the settings come back while the app is on screen, or the app is killed again.
+ * The rules that decide how long a hide is held around a restart. Each of these going wrong ends the same way: the
+ * settings come back while the app is on screen, or the app is killed again.
  */
 class HidingHoldTest {
 

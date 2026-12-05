@@ -3,6 +3,7 @@ package moe.shizuku.manager.start
 import android.content.Context
 import android.os.Build
 import android.util.Log
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.Mutex
@@ -15,38 +16,31 @@ import moe.shizuku.manager.shell.ShellSession
 import moe.shizuku.manager.utils.Diag
 import moe.shizuku.manager.utils.EnvironmentUtils
 import moe.shizuku.manager.utils.ShizukuStateMachine
-import java.io.File
 
 /**
  * Keeping the TCP port open across reboots.
  *
- * adbd listens on the port in `persist.adb.tcp.port` every time it starts, which is the
- * only way to have a port waiting after a reboot: `service.adb.tcp.port`, the one `adb
- * tcpip` sets, is cleared on every boot, and wireless debugging needs a network, a hotspot
- * and a race against the framework to exist at all. With the persistent port there, a start
+ * adbd listens on the port in `persist.adb.tcp.port` every time it starts, which is the only way to have a port waiting
+ * after a reboot: `service.adb.tcp.port`, the one `adb tcpip` sets, is cleared on every boot, and wireless debugging
+ * needs a network, a hotspot and a race against the framework to exist at all. With the persistent port there, a start
  * after a reboot is a plain connection to 127.0.0.1 and needs none of that.
  *
- * The catch is ownership. `persist.adb.tcp.port` is in adbd's own SELinux property context,
- * so the shell uid is refused the write - verified on a stock Samsung: `setprop
- * persist.adb.tcp.port 5555` exits 1 with "Failed to set property", where a property the
- * shell does own exits 0. Root and the system uid are allowed, which on a device that can
- * start the server as either is enough, and so is a policy that is not enforced at all: the
- * FYT 7870 head unit runs SELinux permissive, and there the shell's write goes through. So
- * this reports what actually happened rather than assuming.
+ * The catch is ownership. `persist.adb.tcp.port` is in adbd's own SELinux property context, so the shell uid is refused
+ * the write - verified on a stock Samsung: `setprop persist.adb.tcp.port 5555` exits 1 with "Failed to set property",
+ * where a property the shell does own exits 0. Root and the system uid are allowed, which on a device that can start
+ * the server as either is enough, and so is a policy that is not enforced at all: the FYT 7870 head unit runs SELinux
+ * permissive, and there the shell's write goes through. So this reports what actually happened rather than assuming.
  *
- * The setting is off until someone turns it on, with one exception, [reconcile]: on a device
- * where a hotspot cannot start the server, because raising one takes down the Wi-Fi the
- * framework insists on, the TCP port is the only way "Start without Wi-Fi" can mean what it
- * says - and so on a device whose SELinux is not enforced, where the write is known to go
- * through and the boot start then needs no hotspot at all (on Android 13 the hotspot never gets
- * adbd's wireless server started without a Wi-Fi network anyway). There the first start that
- * gets through writes it, so every cold boot after it starts over 127.0.0.1 without any
- * network. TCP mode keeps the same port open after every start anyway; what this adds is the
- * stretch between the boot and the start.
+ * The setting is off until someone turns it on, with one exception, [reconcile]: on a device where a hotspot cannot
+ * start the server, because raising one takes down the Wi-Fi the framework insists on, the TCP port is the only way
+ * "Start without Wi-Fi" can mean what it says - and so on a device whose SELinux is not enforced, where the write is
+ * known to go through and the boot start then needs no hotspot at all (on Android 13 the hotspot never gets adbd's
+ * wireless server started without a Wi-Fi network anyway). There the first start that gets through writes it, so every
+ * cold boot after it starts over 127.0.0.1 without any network. TCP mode keeps the same port open after every start
+ * anyway; what this adds is the stretch between the boot and the start.
  *
- * The port is also reachable from any network the device joins while it is open, which is
- * worth saying out loud in the setting's own words: that is the trade for never needing a
- * network to start.
+ * The port is also reachable from any network the device joins while it is open, which is worth saying out loud in the
+ * setting's own words: that is the trade for never needing a network to start.
  */
 object AdbPortPersistence {
 
@@ -57,20 +51,19 @@ object AdbPortPersistence {
 
     enum class Outcome {
         /** Written and read back: the port will be there after a reboot. */
-
         APPLIED,
 
         /** The platform refused, which on a shell-only server is the expected answer. */
         REFUSED,
 
         /**
-         * The command did not run or its result could not be read back, so whether the platform
-         * refused is unknown. Nothing is remembered about the build: a later start may succeed.
+         * The command did not run or its result could not be read back, so whether the platform refused is unknown.
+         * Nothing is remembered about the build: a later start may succeed.
          */
         UNKNOWN,
 
         /** Nothing to write through: Shizuku is not running and there is no root shell. */
-        UNAVAILABLE
+        UNAVAILABLE,
     }
 
     /** The port the setting asks for, or 0 to leave adbd not listening. */
@@ -78,44 +71,44 @@ object AdbPortPersistence {
 
     suspend fun apply(enable: Boolean): Outcome = operations.withLock { applyLocked(enable) }
 
-    private suspend fun applyLocked(enable: Boolean): Outcome = withContext(Dispatchers.IO) {
-        val port = wantedPort(enable)
-        val rooted = runCatching { EnvironmentUtils.isRooted() }.getOrDefault(false)
-        if (!rooted && !ShizukuStateMachine.isRunning()) return@withContext Outcome.UNAVAILABLE
+    private suspend fun applyLocked(enable: Boolean): Outcome =
+        withContext(Dispatchers.IO) {
+            val port = wantedPort(enable)
+            val rooted = runCatching { EnvironmentUtils.isRooted() }.getOrDefault(false)
+            if (!rooted && !ShizukuStateMachine.isRunning()) return@withContext Outcome.UNAVAILABLE
 
-        val backend = if (rooted) ShellBackend.ROOT else ShellBackend.SHIZUKU
-        val output = StringBuilder()
-        val session = ShellSession()
-        val code = runCatching {
-            session.run(backend, "setprop $KEY $port") { line -> output.append(line.text) }
-        }.getOrElse { throwable ->
-            Log.w(AppConstants.TAG, "Could not run the write to $KEY", throwable)
-            return@withContext Outcome.UNKNOWN
+            val backend = if (rooted) ShellBackend.ROOT else ShellBackend.SHIZUKU
+            val output = StringBuilder()
+            val session = ShellSession()
+            val code =
+                runCatching {
+                        session.run(backend, "setprop $KEY $port") { line -> output.append(line.text) }
+                    }
+                    .getOrElse { throwable ->
+                        Log.w(AppConstants.TAG, "Could not run the write to $KEY", throwable)
+                        return@withContext Outcome.UNKNOWN
+                    }
+
+            val readBack = read()
+            val outcome = writeOutcome(code, readBack, port)
+            when (outcome) {
+                Outcome.APPLIED -> Log.i(AppConstants.TAG, "$KEY is $port; the port will outlive a reboot")
+
+                Outcome.REFUSED ->
+                    Log.w(
+                        AppConstants.TAG,
+                        "$KEY was refused (exit $code, reads back ${readBack ?: "nothing"}): " +
+                            output.toString().trim(),
+                    )
+
+                else -> Log.w(AppConstants.TAG, "Could not confirm $KEY (exit $code): the property is unreadable")
+            }
+            outcome
         }
-
-        val readBack = read()
-        val outcome = writeOutcome(code, readBack, port)
-        when (outcome) {
-            Outcome.APPLIED ->
-                Log.i(AppConstants.TAG, "$KEY is $port; the port will outlive a reboot")
-
-            Outcome.REFUSED ->
-                Log.w(
-                    AppConstants.TAG,
-                    "$KEY was refused (exit $code, reads back ${readBack ?: "nothing"}): " +
-                        output.toString().trim()
-                )
-
-            else ->
-                Log.w(AppConstants.TAG, "Could not confirm $KEY (exit $code): the property is unreadable")
-        }
-        outcome
-    }
 
     /**
-     * The user's toggle as one transaction: the write, then the preferences that describe whose
-     * port it is. Holding the same mutex as [reconcile] keeps it from reading the old choice
-     * between the write and the preference updates.
+     * The user's toggle as one transaction: the write, then the preferences that describe whose port it is. Holding the
+     * same mutex as [reconcile] keeps it from reading the old choice between the write and the preference updates.
      */
     suspend fun setByUser(enable: Boolean): Outcome = operations.withLock {
         // Waiting for the lock stays cancellable; once it is held, the write and the preferences
@@ -136,24 +129,26 @@ object AdbPortPersistence {
     }
 
     /** What the property currently says, or null when nothing can read it. */
-    suspend fun read(): Int? = withContext(Dispatchers.IO) {
-        val rooted = runCatching { EnvironmentUtils.isRooted() }.getOrDefault(false)
-        if (!rooted && !ShizukuStateMachine.isRunning()) return@withContext null
+    suspend fun read(): Int? =
+        withContext(Dispatchers.IO) {
+            val rooted = runCatching { EnvironmentUtils.isRooted() }.getOrDefault(false)
+            if (!rooted && !ShizukuStateMachine.isRunning()) return@withContext null
 
-        val backend = if (rooted) ShellBackend.ROOT else ShellBackend.SHIZUKU
-        val printed = StringBuilder()
-        runCatching {
-            ShellSession().run(backend, "getprop $KEY") { line ->
-                if (line.text.isNotBlank()) printed.append(line.text.trim())
-            }
-        }.getOrNull()
+            val backend = if (rooted) ShellBackend.ROOT else ShellBackend.SHIZUKU
+            val printed = StringBuilder()
+            runCatching {
+                    ShellSession().run(backend, "getprop $KEY") { line ->
+                        if (line.text.isNotBlank()) printed.append(line.text.trim())
+                    }
+                }
+                .getOrNull()
 
-        printed.toString().trim().toIntOrNull()
-    }
+            printed.toString().trim().toIntOrNull()
+        }
 
     /**
-     * Whether the setting and the property agree, for the switch's own state: a switch that
-     * says on while the platform refused the write would be a lie.
+     * Whether the setting and the property agree, for the switch's own state: a switch that says on while the platform
+     * refused the write would be a lie.
      */
     suspend fun isApplied(): Boolean {
         if (!ShizukuSettings.getPersistAdbPort()) return false
@@ -161,34 +156,36 @@ object AdbPortPersistence {
     }
 
     /** Read once per process: the policy does not change while the system runs. */
-    @Volatile
-    private var selinuxNotEnforcedCache: Boolean? = null
+    @Volatile private var selinuxNotEnforcedCache: Boolean? = null
 
     /**
-     * Whether SELinux is not enforced here, from selinuxfs alone: an app domain may read it only
-     * where the policy is not enforced (the FYT 7870 head unit runs permissive), so an enforcing
-     * phone answers false from the refused read itself - no shell, no `getenforce` process.
+     * Whether SELinux is not enforced here, from selinuxfs alone: an app domain may read it only where the policy is
+     * not enforced (the FYT 7870 head unit runs permissive), so an enforcing phone answers false from the refused read
+     * itself - no shell, no `getenforce` process.
      */
-    fun selinuxNotEnforced(): Boolean = selinuxNotEnforcedCache ?: runCatching {
-        File("/sys/fs/selinux/enforce").readText().trim() == "0"
-    }.getOrDefault(false).also { selinuxNotEnforcedCache = it }
+    fun selinuxNotEnforced(): Boolean =
+        selinuxNotEnforcedCache
+            ?: runCatching {
+                    File("/sys/fs/selinux/enforce").readText().trim() == "0"
+                }
+                .getOrDefault(false)
+                .also { selinuxNotEnforcedCache = it }
 
     /**
-     * Whether the start without Wi-Fi rests on the TCP port on this device rather than on a
-     * hotspot: one that takes Wi-Fi down, where the hotspot cannot get adbd's wireless server
-     * started, or one whose policy lets the shell keep the port across reboots, where the port
-     * makes the boot start need no network at all. Known without raising a hotspot first on the
-     * latter, which is what makes the head unit start from its first boot after a start that got
+     * Whether the start without Wi-Fi rests on the TCP port on this device rather than on a hotspot: one that takes
+     * Wi-Fi down, where the hotspot cannot get adbd's wireless server started, or one whose policy lets the shell keep
+     * the port across reboots, where the port makes the boot start need no network at all. Known without raising a
+     * hotspot first on the latter, which is what makes the head unit start from its first boot after a start that got
      * through. False on a phone whose radio does both and whose SELinux is enforced.
      */
     fun needsTcpPortFallback(context: Context): Boolean =
         tcpPortFallback(ClientWifi.hotspotDisplacesClient(context), selinuxNotEnforced())
 
     /**
-     * After a start that got through: brings the persistent port in line with what the no-network
-     * fallback needs (see the class comment), and takes it back once the start no longer needs it.
-     * Only ever touches a port the fallback wrote itself; one the user switched on or off stays as
-     * they left it. Runs through the server, so it is for after a start, never on the main thread.
+     * After a start that got through: brings the persistent port in line with what the no-network fallback needs (see
+     * the class comment), and takes it back once the start no longer needs it. Only ever touches a port the fallback
+     * wrote itself; one the user switched on or off stays as they left it. Runs through the server, so it is for after
+     * a start, never on the main thread.
      */
     suspend fun reconcile(context: Context, @ShizukuSettings.StartMethod method: Int) {
         // As with the user's toggle: the wait is cancellable, the transaction is not. A write
@@ -209,7 +206,7 @@ object AdbPortPersistence {
                     ShizukuSettings.setPersistAdbPortAuto(false)
                     Diag.info(
                         AppConstants.TAG,
-                        "The start no longer needs the ADB port after a reboot; $KEY is cleared"
+                        "The start no longer needs the ADB port after a reboot; $KEY is cleared",
                     )
                 }
 
@@ -222,8 +219,7 @@ object AdbPortPersistence {
         val fallbackDevice = needsTcpPortFallback(context)
         // A port the user switched on is theirs even when this write brings it to a new port:
         // only the fallback's own port may be taken back when the start no longer needs it.
-        val userOwned =
-            ShizukuSettings.getPersistAdbPort() && !ShizukuSettings.getPersistAdbPortAuto()
+        val userOwned = ShizukuSettings.getPersistAdbPort() && !ShizukuSettings.getPersistAdbPortAuto()
         val declined = ShizukuSettings.getPersistAdbPortDeclined()
         val refusedHere = ShizukuSettings.getPersistAdbPortRefusedBuild() == Build.FINGERPRINT
         // Everything that needs no shell first: on a device the fallback is not for, this is
@@ -252,7 +248,7 @@ object AdbPortPersistence {
                 Diag.info(
                     AppConstants.TAG,
                     "Start without Wi-Fi: the TCP port $wanted stays open after a reboot, " +
-                        "so this device starts without a network"
+                        "so this device starts without a network",
                 )
             }
 
@@ -261,16 +257,17 @@ object AdbPortPersistence {
                 Diag.info(
                     AppConstants.TAG,
                     "Start without Wi-Fi: the platform refused $KEY; this build will not be asked " +
-                        "again, and a start here needs Wi-Fi"
+                        "again, and a start here needs Wi-Fi",
                 )
             }
 
             // A command that did not run, or a read-back that failed, says nothing about the
             // platform: not remembering it here lets a later start try again.
-            Outcome.UNKNOWN -> Diag.warn(
-                AppConstants.TAG,
-                "Start without Wi-Fi: could not confirm $KEY; a later start will try again"
-            )
+            Outcome.UNKNOWN ->
+                Diag.warn(
+                    AppConstants.TAG,
+                    "Start without Wi-Fi: could not confirm $KEY; a later start will try again",
+                )
 
             Outcome.UNAVAILABLE -> Unit
         }
@@ -280,12 +277,11 @@ object AdbPortPersistence {
 /**
  * What one write to the persistent port says: written, refused, or still unknown.
  *
- * The read-back alone cannot tell a refusal from a property that cannot be read. A refused
- * `setprop` leaves the property unset, and the `getprop` after it then prints nothing, which is
- * also what an unreadable property gives - so a read-back-only check calls every refusal on a phone
- * whose shell may not write adbd's property "unknown", asks again on every start and warns each
- * time (issue #285). The exit code is what separates the two: it is the one `setprop` returned, or
- * -1 when the command did not run at all.
+ * The read-back alone cannot tell a refusal from a property that cannot be read. A refused `setprop` leaves the
+ * property unset, and the `getprop` after it then prints nothing, which is also what an unreadable property gives - so
+ * a read-back-only check calls every refusal on a phone whose shell may not write adbd's property "unknown", asks again
+ * on every start and warns each time (issue #285). The exit code is what separates the two: it is the one `setprop`
+ * returned, or -1 when the command did not run at all.
  */
 internal fun writeOutcome(exitCode: Int, readBack: Int?, port: Int): AdbPortPersistence.Outcome =
     when {
@@ -297,20 +293,18 @@ internal fun writeOutcome(exitCode: Int, readBack: Int?, port: Int): AdbPortPers
     }
 
 /**
- * Whether a device needs the TCP port for its start without Wi-Fi (see
- * [AdbPortPersistence.needsTcpPortFallback]): a hotspot takes Wi-Fi down, or SELinux is not
- * enforced. An unknown answer about the hotspot counts as "no".
+ * Whether a device needs the TCP port for its start without Wi-Fi (see [AdbPortPersistence.needsTcpPortFallback]): a
+ * hotspot takes Wi-Fi down, or SELinux is not enforced. An unknown answer about the hotspot counts as "no".
  */
 internal fun tcpPortFallback(hotspotDisplacesClient: Boolean?, selinuxNotEnforced: Boolean): Boolean =
     hotspotDisplacesClient == true || selinuxNotEnforced
 
 /**
- * Whether the no-network fallback should write the persistent ADB port: the start is the one
- * without a network, TCP mode keeps the TCP port (without it every start closes the port
- * again), the device needs the TCP port ([tcpPortFallback]), the user has not switched the port off,
- * this build has not refused it, and the property does not already say [wanted]. [current] is
- * null when it is not known yet, which is the cheap first pass before anything asks the shell.
- * On a phone whose radio holds a hotspot next to Wi-Fi and whose SELinux is enforced this is always false.
+ * Whether the no-network fallback should write the persistent ADB port: the start is the one without a network, TCP
+ * mode keeps the TCP port (without it every start closes the port again), the device needs the TCP port
+ * ([tcpPortFallback]), the user has not switched the port off, this build has not refused it, and the property does not
+ * already say [wanted]. [current] is null when it is not known yet, which is the cheap first pass before anything asks
+ * the shell. On a phone whose radio holds a hotspot next to Wi-Fi and whose SELinux is enforced this is always false.
  */
 internal fun shouldAutoPersistPort(
     overLoopback: Boolean,
@@ -319,13 +313,13 @@ internal fun shouldAutoPersistPort(
     declined: Boolean,
     refusedOnThisBuild: Boolean,
     current: Int?,
-    wanted: Int
-): Boolean = overLoopback && tcpMode && fallbackDevice && !declined &&
-    !refusedOnThisBuild && wanted > 0 && current != wanted
+    wanted: Int,
+): Boolean =
+    overLoopback && tcpMode && fallbackDevice && !declined && !refusedOnThisBuild && wanted > 0 && current != wanted
 
 /**
- * Whether a persistent port the fallback wrote should go: the start is no longer the one without
- * a network, or TCP mode is off. A port the user switched on is never the fallback's to take.
+ * Whether a persistent port the fallback wrote should go: the start is no longer the one without a network, or TCP mode
+ * is off. A port the user switched on is never the fallback's to take.
  */
 internal fun shouldClearAutoPort(autoApplied: Boolean, overLoopback: Boolean, tcpMode: Boolean): Boolean =
     autoApplied && (!overLoopback || !tcpMode)

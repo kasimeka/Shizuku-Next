@@ -1,6 +1,5 @@
 package moe.shizuku.manager.receiver
 
-import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 
@@ -24,7 +23,7 @@ class ManualStartReceiver : AuthenticatedReceiver() {
         ShizukuReceiverStarter.start(
             context,
             reason = "manual-start",
-            replaceInFlight = true
+            replaceInFlight = true,
         )
     }
 }

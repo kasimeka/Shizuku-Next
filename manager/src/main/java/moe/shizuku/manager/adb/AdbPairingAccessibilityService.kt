@@ -8,12 +8,13 @@ import android.os.Looper
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Toast
+import java.net.ConnectException
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import moe.shizuku.manager.AppConstants
 import moe.shizuku.manager.MainActivity
@@ -24,36 +25,31 @@ import moe.shizuku.manager.start.StartFailureKind
 import moe.shizuku.manager.start.StartStatusReporter
 import moe.shizuku.manager.utils.Diag
 import moe.shizuku.manager.utils.EnvironmentUtils
-import java.net.ConnectException
-import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Pairs wireless debugging without any taps or typing, by reading the code straight out of
- * the system's "Pair with device" dialog.
+ * Pairs wireless debugging without any taps or typing, by reading the code straight out of the system's "Pair with
+ * device" dialog.
  *
- * On phones the app opens Developer options with the Wireless debugging row highlighted;
- * this service takes the two taps from there (the service, then "Pair device with pairing
- * code"), reads the code and port out of the dialog, pairs, and starts Shizuku. That removes
- * the taps, the typing, and the race against the pairing dialog's short lifetime, which is
- * what makes the notification flow fail when the code is entered too late.
+ * On phones the app opens Developer options with the Wireless debugging row highlighted; this service takes the two
+ * taps from there (the service, then "Pair device with pairing code"), reads the code and port out of the dialog,
+ * pairs, and starts Shizuku. That removes the taps, the typing, and the race against the pairing dialog's short
+ * lifetime, which is what makes the notification flow fail when the code is entered too late.
  *
- * On TV the user walks to the dialog with the remote and the service only reads it. When the
- * service was switched on from the accessibility list, it brings the app back up so the user
- * can carry on from the pairing dialog; when the app switched it on and opened Developer options
- * itself, it stays out of the way, because bringing the app up then covered the very screen the
- * user was about to use (which is what made it look broken on the Google TV Streamer).
+ * On TV the user walks to the dialog with the remote and the service only reads it. When the service was switched on
+ * from the accessibility list, it brings the app back up so the user can carry on from the pairing dialog; when the app
+ * switched it on and opened Developer options itself, it stays out of the way, because bringing the app up then covered
+ * the very screen the user was about to use (which is what made it look broken on the Google TV Streamer).
  *
- * What it may look at is the settings app that hosts that dialog and nothing else: declared in
- * the service configuration, and applied again to the windows this walks, because an
- * accessibility service that reads whatever is on screen is the shape of the thing scanners are
- * right to warn about.
+ * What it may look at is the settings app that hosts that dialog and nothing else: declared in the service
+ * configuration, and applied again to the windows this walks, because an accessibility service that reads whatever is
+ * on screen is the shape of the thing scanners are right to warn about.
  */
 class AdbPairingAccessibilityService : AccessibilityService() {
 
     /**
-     * What the pairing dialog says. The address is optional because Android 17's dialog does
-     * not print one: it shows the device's mDNS hostname, with the addresses folded away behind
-     * "Additional device addresses", so the code is all that can be read out of it.
+     * What the pairing dialog says. The address is optional because Android 17's dialog does not print one: it shows
+     * the device's mDNS hostname, with the addresses folded away behind "Additional device addresses", so the code is
+     * all that can be read out of it.
      */
     private data class PairingDialog(val code: String, val host: String?, val port: Int?)
 
@@ -93,9 +89,9 @@ class AdbPairingAccessibilityService : AccessibilityService() {
     /**
      * Called when Android binds the service.
      *
-     * On TV the app may have just enabled the service and opened Developer options. The
-     * one-shot mark keeps this connection from covering that screen; otherwise the pairing
-     * dialog is brought up and the longer remote timeout starts.
+     * On TV the app may have just enabled the service and opened Developer options. The one-shot mark keeps this
+     * connection from covering that screen; otherwise the pairing dialog is brought up and the longer remote timeout
+     * starts.
      */
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -115,23 +111,26 @@ class AdbPairingAccessibilityService : AccessibilityService() {
             // consumed, a later manual re-enable gets the usual MainActivity launch.
             val appEnabledIt = serviceEnabledByApp.getAndSet(false)
             if (!appEnabledIt) {
-                val intent = Intent(this, MainActivity::class.java).apply {
-                    addFlags(
-                        Intent.FLAG_ACTIVITY_NEW_TASK or
-                            Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                            Intent.FLAG_ACTIVITY_SINGLE_TOP
-                    )
-                    putExtra(AppConstants.EXTRA_SHOW_PAIRING_DIALOG, true)
-                }
-                runCatching { startActivity(intent) }
-                    .onFailure { Diag.warn(TAG, "Could not bring Shizuku up", it) }
+                val intent =
+                    Intent(this, MainActivity::class.java).apply {
+                        addFlags(
+                            Intent.FLAG_ACTIVITY_NEW_TASK or
+                                Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                                Intent.FLAG_ACTIVITY_SINGLE_TOP
+                        )
+                        putExtra(AppConstants.EXTRA_SHOW_PAIRING_DIALOG, true)
+                    }
+                runCatching { startActivity(intent) }.onFailure { Diag.warn(TAG, "Could not bring Shizuku up", it) }
             }
 
             // Getting to the dialog with a remote takes longer than a tap or two on a phone.
-            handler.postDelayed({
-                toast(getString(R.string.toast_pairing_timeout))
-                disableSelf()
-            }, TV_TIMEOUT_MS)
+            handler.postDelayed(
+                {
+                    toast(getString(R.string.toast_pairing_timeout))
+                    disableSelf()
+                },
+                TV_TIMEOUT_MS,
+            )
             return
         }
 
@@ -163,88 +162,91 @@ class AdbPairingAccessibilityService : AccessibilityService() {
         readAgain.run()
     }
 
-    private val readAgain = object : Runnable {
-        override fun run() {
-            if (pairing || paired) return
+    private val readAgain =
+        object : Runnable {
+            override fun run() {
+                if (pairing || paired) return
 
-            val dialog = readPairingDialog()
-            if (dialog != null) {
-                val signature = listOfNotNull(dialog.code, dialog.host, dialog.port?.toString())
-                    .joinToString(":")
-                if (signature != lastAttempt) {
-                    lastAttempt = signature
-                    pair(dialog)
+                val dialog = readPairingDialog()
+                if (dialog != null) {
+                    val signature = listOfNotNull(dialog.code, dialog.host, dialog.port?.toString()).joinToString(":")
+                    if (signature != lastAttempt) {
+                        lastAttempt = signature
+                        pair(dialog)
+                    }
+                    return
                 }
-                return
-            }
 
-            if (readsLeft-- > 0) handler.postDelayed(this, READ_INTERVAL_MS)
+                if (readsLeft-- > 0) handler.postDelayed(this, READ_INTERVAL_MS)
+            }
         }
-    }
 
     /**
      * Walks the two taps between Developer options and the pairing dialog.
      *
-     * The user has already chosen automatic pairing; these are the taps that flow used to
-     * ask for. It only clicks a row whose text is one of the two it knows, and stops after
-     * the pairing row: from there the dialog reader above takes over.
+     * The user has already chosen automatic pairing; these are the taps that flow used to ask for. It only clicks a row
+     * whose text is one of the two it knows, and stops after the pairing row: from there the dialog reader above takes
+     * over.
      */
-    private val driveAgain = object : Runnable {
-        override fun run() {
-            if (isTelevision || pairing || paired || driveDone) return
+    private val driveAgain =
+        object : Runnable {
+            override fun run() {
+                if (isTelevision || pairing || paired || driveDone) return
 
-            // If the dialog is already up, there is nothing to open.
-            if (readPairingDialog() != null) {
-                driveDone = true
-                return
-            }
-
-            val root = settingsRoot()
-            if (root != null) {
-                val pairRow = if (isWatch) {
-                    findText(root, PAIR_CODE_TEXTS)
-                } else {
-                    findText(root, PAIR_CODE_TEXT)
+                // If the dialog is already up, there is nothing to open.
+                if (readPairingDialog() != null) {
+                    driveDone = true
+                    return
                 }
-                if (pairRow != null) {
-                    if (clickRow(pairRow, PAIR_CODE_TARGET)) {
-                        driveDone = true
-                        return
-                    }
-                } else if (isWatch &&
-                    (wirelessOpened ||
-                        findTextAnywhere(root, PAIR_CODE_TEXTS) != null ||
-                        findTextAnywhere(root, PAIRED_DEVICES_TEXT) != null)
-                ) {
-                    // The Wireless debugging page, where the pair row sits below the fold on a
-                    // watch. Its own title says "Wireless debugging" too, so it must not be
-                    // clicked again: that is the switch row, not a way into the page.
-                    scrollForward(root)
-                } else {
-                    // Developer options. The title's clickable parent is the left side of
-                    // the row; the switch beside it is a sibling, so this opens the screen
-                    // rather than toggling wireless debugging.
-                    val wirelessRow = findText(root, WIRELESS_TEXT)
-                    if (wirelessRow != null) {
-                        if (clickRow(wirelessRow, WIRELESS_TARGET)) wirelessOpened = true
-                    } else if (isWatch) {
-                        // Wear OS puts Wireless debugging under the fold of a short watch list.
+
+                val root = settingsRoot()
+                if (root != null) {
+                    val pairRow =
+                        if (isWatch) {
+                            findText(root, PAIR_CODE_TEXTS)
+                        } else {
+                            findText(root, PAIR_CODE_TEXT)
+                        }
+                    if (pairRow != null) {
+                        if (clickRow(pairRow, PAIR_CODE_TARGET)) {
+                            driveDone = true
+                            return
+                        }
+                    } else if (
+                        isWatch &&
+                            (wirelessOpened ||
+                                findTextAnywhere(root, PAIR_CODE_TEXTS) != null ||
+                                findTextAnywhere(root, PAIRED_DEVICES_TEXT) != null)
+                    ) {
+                        // The Wireless debugging page, where the pair row sits below the fold on a
+                        // watch. Its own title says "Wireless debugging" too, so it must not be
+                        // clicked again: that is the switch row, not a way into the page.
                         scrollForward(root)
+                    } else {
+                        // Developer options. The title's clickable parent is the left side of
+                        // the row; the switch beside it is a sibling, so this opens the screen
+                        // rather than toggling wireless debugging.
+                        val wirelessRow = findText(root, WIRELESS_TEXT)
+                        if (wirelessRow != null) {
+                            if (clickRow(wirelessRow, WIRELESS_TARGET)) wirelessOpened = true
+                        } else if (isWatch) {
+                            // Wear OS puts Wireless debugging under the fold of a short watch list.
+                            scrollForward(root)
+                        }
                     }
                 }
-            }
 
-            if (++driveAttempts < DRIVE_ATTEMPTS) {
-                handler.postDelayed(this, DRIVE_INTERVAL_MS)
-            } else {
-                // Said once, at the end: the pairing screen was open for long enough to be
-                // walked, yet neither row was there. Without this line a report of "nothing
-                // happened" cannot tell a phone whose Settings calls the rows something else
-                // from one where the service never saw Settings at all.
-                Diag.warn(TAG, "No pairing row found in Settings after $DRIVE_ATTEMPTS attempts")
+                if (++driveAttempts < DRIVE_ATTEMPTS) {
+                    handler.postDelayed(this, DRIVE_INTERVAL_MS)
+                } else {
+                    // Said once, at the end: the pairing screen was open for long enough to be
+                    // walked, yet neither row was there. Without this line a report of "nothing
+                    // happened" cannot tell a phone whose Settings calls the rows something else
+                    // from one where the service never saw Settings at all.
+                    Diag.warn(TAG, "No pairing row found in Settings after $DRIVE_ATTEMPTS attempts")
+                }
             }
         }
-    }
 
     private fun settingsRoot(): AccessibilityNodeInfo? {
         val openWindows = runCatching { windows }.getOrNull().orEmpty()
@@ -260,12 +262,14 @@ class AdbPairingAccessibilityService : AccessibilityService() {
 
     private fun findText(
         node: AccessibilityNodeInfo,
-        texts: Set<String>
+        texts: Set<String>,
     ): AccessibilityNodeInfo? {
         if (node.text?.toString() in texts && node.isVisibleToUser) return node
         for (index in 0 until node.childCount) {
             val child = node.getChild(index) ?: continue
-            findText(child, texts)?.let { return it }
+            findText(child, texts)?.let {
+                return it
+            }
         }
         return null
     }
@@ -276,12 +280,14 @@ class AdbPairingAccessibilityService : AccessibilityService() {
 
     private fun findTextAnywhere(
         node: AccessibilityNodeInfo,
-        texts: Set<String>
+        texts: Set<String>,
     ): AccessibilityNodeInfo? {
         if (node.text?.toString() in texts) return node
         for (index in 0 until node.childCount) {
             val child = node.getChild(index) ?: continue
-            findTextAnywhere(child, texts)?.let { return it }
+            findTextAnywhere(child, texts)?.let {
+                return it
+            }
         }
         return null
     }
@@ -289,21 +295,24 @@ class AdbPairingAccessibilityService : AccessibilityService() {
     /**
      * Scrolls the Settings list once, for the rows a watch puts below the fold.
      *
-     * Only a list is scrolled, and only forward: the drive already knows which row it is
-     * looking for, and scrolling back would undo the reveal.
+     * Only a list is scrolled, and only forward: the drive already knows which row it is looking for, and scrolling
+     * back would undo the reveal.
      */
     private fun scrollForward(root: AccessibilityNodeInfo): Boolean {
         val scrollable = findScrollable(root) ?: return false
         return runCatching {
-            scrollable.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
-        }.getOrDefault(false)
+                scrollable.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)
+            }
+            .getOrDefault(false)
     }
 
     private fun findScrollable(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
         if (node.isScrollable) return node
         for (index in 0 until node.childCount) {
             val child = node.getChild(index) ?: continue
-            findScrollable(child)?.let { return it }
+            findScrollable(child)?.let {
+                return it
+            }
         }
         return null
     }
@@ -316,9 +325,11 @@ class AdbPairingAccessibilityService : AccessibilityService() {
         while (clickable != null && !clickable.isClickable) {
             clickable = clickable.parent
         }
-        val clicked = runCatching {
-            clickable?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
-        }.getOrDefault(false)
+        val clicked =
+            runCatching {
+                    clickable?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+                }
+                .getOrDefault(false)
         if (clicked) {
             lastDriveTarget = target
             lastDriveAt = now
@@ -328,10 +339,9 @@ class AdbPairingAccessibilityService : AccessibilityService() {
     }
 
     /**
-     * Looks for the pairing dialog in the visible windows and pulls the code and the
-     * `host:port` out of it. Reading the whole window (rather than the changed node's
-     * own text) is what makes this work on phones, where the code and the port sit in
-     * sibling text views.
+     * Looks for the pairing dialog in the visible windows and pulls the code and the `host:port` out of it. Reading the
+     * whole window (rather than the changed node's own text) is what makes this work on phones, where the code and the
+     * port sit in sibling text views.
      */
     private fun readPairingDialog(): PairingDialog? {
         val windows = runCatching { windows }.getOrNull().orEmpty()
@@ -348,7 +358,9 @@ class AdbPairingAccessibilityService : AccessibilityService() {
         for (root in roots) {
             val texts = mutableListOf<String>()
             collectText(root, texts)
-            parsePairingDialog(texts)?.let { return it }
+            parsePairingDialog(texts)?.let {
+                return it
+            }
         }
 
         // A skin that draws the code in its own popup: neither window has the marker and the
@@ -358,7 +370,9 @@ class AdbPairingAccessibilityService : AccessibilityService() {
         if (roots.size > 1) {
             val texts = mutableListOf<String>()
             roots.forEach { collectText(it, texts) }
-            parsePairingDialog(texts)?.let { return it }
+            parsePairingDialog(texts)?.let {
+                return it
+            }
         }
 
         return null
@@ -367,36 +381,32 @@ class AdbPairingAccessibilityService : AccessibilityService() {
     private fun parsePairingDialog(texts: List<String>): PairingDialog? {
         // Match the dialog itself, not the wireless-debugging page behind it,
         // which also mentions pairing but shows a different (connect) port.
-        if (texts.none {
-                it.contains("pairing code", ignoreCase = true) ||
-                    it.contains("pair with device", ignoreCase = true)
+        if (
+            texts.none {
+                it.contains("pairing code", ignoreCase = true) || it.contains("pair with device", ignoreCase = true)
             }
-        ) return null
+        )
+            return null
 
         val code = texts.firstNotNullOfOrNull { pairingCode(it) } ?: return null
 
         // Optional, and not a reason to walk away: see [PairingDialog].
-        val hostPort = texts.asSequence()
-            .mapNotNull { HOST_PORT_REGEX.find(it) }
-            .firstOrNull()
+        val hostPort = texts.asSequence().mapNotNull { HOST_PORT_REGEX.find(it) }.firstOrNull()
 
         return PairingDialog(
             code = code,
             host = hostPort?.groupValues?.get(1),
-            port = hostPort?.groupValues?.get(2)?.toIntOrNull()
+            port = hostPort?.groupValues?.get(2)?.toIntOrNull(),
         )
     }
 
     /**
      * The pairing port as the device advertises it, for a dialog that does not print one.
      *
-     * Returns null if nothing answers within the timeout, which is the same situation as a
-     * dialog whose address cannot be read: the attempt is reported as a failed connection
-     * rather than left hanging.
+     * Returns null if nothing answers within the timeout, which is the same situation as a dialog whose address cannot
+     * be read: the attempt is reported as a failed connection rather than left hanging.
      */
-    private suspend fun discoverPairingEndpoint(
-        timeoutMs: Long = PAIRING_DISCOVERY_TIMEOUT_MS
-    ): Pair<String, Int>? {
+    private suspend fun discoverPairingEndpoint(timeoutMs: Long = PAIRING_DISCOVERY_TIMEOUT_MS): Pair<String, Int>? {
         // Wireless pairing arrived with Android 11 (API 30), and so did the mDNS class that
         // locates the pairing port below: on anything older the class does not exist at all,
         // and there is no pairing service to discover either, so "no endpoint" is the honest
@@ -405,12 +415,13 @@ class AdbPairingAccessibilityService : AccessibilityService() {
         return withTimeoutOrNull(timeoutMs) {
             suspendCancellableCoroutine { continuation ->
                 lateinit var mdns: AdbMdns
-                mdns = AdbMdns(this@AdbPairingAccessibilityService, AdbMdns.TLS_PAIRING) { (host, port) ->
-                    if (port > 0 && continuation.isActive) {
-                        mdns.stop()
-                        continuation.resume(host to port)
+                mdns =
+                    AdbMdns(this@AdbPairingAccessibilityService, AdbMdns.TLS_PAIRING) { (host, port) ->
+                        if (port > 0 && continuation.isActive) {
+                            mdns.stop()
+                            continuation.resume(host to port)
+                        }
                     }
-                }
                 continuation.invokeOnCancellation { mdns.stop() }
                 mdns.start()
             }
@@ -430,13 +441,16 @@ class AdbPairingAccessibilityService : AccessibilityService() {
     /**
      * The six digits the dialog shows, however the dialog spaced them.
      *
-     * The stock dialog prints `123456`; skins that group it as `123 456` or `123-456` to make it
-     * easier to read out were walked past by a bare six-digit match, and the reader then waited
-     * on a dialog that was right in front of it.
+     * The stock dialog prints `123456`; skins that group it as `123 456` or `123-456` to make it easier to read out
+     * were walked past by a bare six-digit match, and the reader then waited on a dialog that was right in front of it.
      */
     private fun pairingCode(text: String): String? {
-        CODE_REGEX.find(text)?.let { return it.value }
-        SPACED_CODE_REGEX.find(text)?.let { return it.groupValues[1] + it.groupValues[2] }
+        CODE_REGEX.find(text)?.let {
+            return it.value
+        }
+        SPACED_CODE_REGEX.find(text)?.let {
+            return it.groupValues[1] + it.groupValues[2]
+        }
         return null
     }
 
@@ -458,14 +472,15 @@ class AdbPairingAccessibilityService : AccessibilityService() {
             // pair without the user unfolding the dialog's address list first.
             Diag.info(
                 TAG,
-                "Pairing dialog read: host=${dialog.host}, port=${dialog.port}"
+                "Pairing dialog read: host=${dialog.host}, port=${dialog.port}",
             )
-            val endpoint = if (dialog.host != null && dialog.port != null) {
-                dialog.host to dialog.port
-            } else {
-                Diag.info(TAG, "Dialog had no address, asking the device where pairing is listening")
-                discoverPairingEndpoint()
-            }
+            val endpoint =
+                if (dialog.host != null && dialog.port != null) {
+                    dialog.host to dialog.port
+                } else {
+                    Diag.info(TAG, "Dialog had no address, asking the device where pairing is listening")
+                    discoverPairingEndpoint()
+                }
             if (endpoint == null) {
                 Diag.warn(TAG, "No pairing endpoint found")
                 finish(getString(R.string.cannot_connect_port))
@@ -473,13 +488,14 @@ class AdbPairingAccessibilityService : AccessibilityService() {
             }
             val (host, port) = endpoint
 
-            val key = try {
-                AdbKey(PreferenceAdbKeyStore(ShizukuSettings.getPreferences()), "shizuku")
-            } catch (e: Throwable) {
-                Diag.warn(TAG, "Failed to load adb key", e)
-                finish(getString(R.string.adb_error_key_store))
-                return@launch
-            }
+            val key =
+                try {
+                    AdbKey(PreferenceAdbKeyStore(ShizukuSettings.getPreferences()), "shizuku")
+                } catch (e: Throwable) {
+                    Diag.warn(TAG, "Failed to load adb key", e)
+                    finish(getString(R.string.adb_error_key_store))
+                    return@launch
+                }
 
             AdbPairingClient(host, port, dialog.code, key)
                 .runCatching { start() }
@@ -520,7 +536,7 @@ class AdbPairingAccessibilityService : AccessibilityService() {
         ShizukuReceiverStarter.start(
             this,
             reason = "pairing-accessibility",
-            replaceInFlight = true
+            replaceInFlight = true,
         )
 
         paired = true
@@ -547,8 +563,8 @@ class AdbPairingAccessibilityService : AccessibilityService() {
     override fun onInterrupt() {}
 
     /**
-     * Logs why the service is going away: this line means it was switched off, while a crash
-     * entry in the same log means the process died.
+     * Logs why the service is going away: this line means it was switched off, while a crash entry in the same log
+     * means the process died.
      */
     override fun onUnbind(intent: Intent?): Boolean {
         // Logged so the log can tell a service that was switched off (this line) from one whose
@@ -566,17 +582,17 @@ class AdbPairingAccessibilityService : AccessibilityService() {
         private const val TV_TIMEOUT_MS = 3 * 60_000L
 
         /**
-         * True when the app enabled the service itself and its first connection should leave
-         * Developer options in front.
+         * True when the app enabled the service itself and its first connection should leave Developer options in
+         * front.
          *
-         * Consumed on connect, so it can neither expire while the system is still binding the
-         * service nor swallow a later manual re-enable.
+         * Consumed on connect, so it can neither expire while the system is still binding the service nor swallow a
+         * later manual re-enable.
          */
         private val serviceEnabledByApp = AtomicBoolean(false)
 
         /**
-         * Called just before the app writes the enabled-services setting, so the connection
-         * that follows leaves the Developer options screen in front.
+         * Called just before the app writes the enabled-services setting, so the connection that follows leaves the
+         * Developer options screen in front.
          */
         @JvmStatic
         fun noteAppEnabledService() {
@@ -598,14 +614,14 @@ class AdbPairingAccessibilityService : AccessibilityService() {
         private const val PAIR_CODE_TEXT = "Pair device with pairing code"
 
         /**
-         * What the pairing row is called. Phones say "Pair device with pairing code"; Wear OS
-         * says "Pair new device", and the drive has to know both or automatic pairing never
-         * leaves the Wireless debugging page on a watch.
+         * What the pairing row is called. Phones say "Pair device with pairing code"; Wear OS says "Pair new device",
+         * and the drive has to know both or automatic pairing never leaves the Wireless debugging page on a watch.
          */
-        private val PAIR_CODE_TEXTS = setOf(
-            PAIR_CODE_TEXT,
-            "Pair new device",
-        )
+        private val PAIR_CODE_TEXTS =
+            setOf(
+                PAIR_CODE_TEXT,
+                "Pair new device",
+            )
         private const val PAIRED_DEVICES_TEXT = "Paired devices"
         private const val WIRELESS_TARGET = "wireless"
         private const val PAIR_CODE_TARGET = "pairing-code"
@@ -616,16 +632,14 @@ class AdbPairingAccessibilityService : AccessibilityService() {
         private const val CLICK_DEBOUNCE_MS = 1_500L
 
         /** The connected service, so the app can ask it to drive after opening Settings. */
-        @Volatile
-        private var instance: AdbPairingAccessibilityService? = null
+        @Volatile private var instance: AdbPairingAccessibilityService? = null
 
         /**
          * Asks a connected reader to start driving the Settings rows now.
          *
-         * The service otherwise only drives when Android binds it, which happens once. If the
-         * service was already on from an earlier attempt, tapping Automatic opened Developer
-         * options and nothing followed, because no new connection was made and no event from
-         * the watch's settings app was delivered to the service.
+         * The service otherwise only drives when Android binds it, which happens once. If the service was already on
+         * from an earlier attempt, tapping Automatic opened Developer options and nothing followed, because no new
+         * connection was made and no event from the watch's settings app was delivered to the service.
          */
         @JvmStatic
         fun drive() {
@@ -644,11 +658,10 @@ class AdbPairingAccessibilityService : AccessibilityService() {
         /**
          * The name a settings app carries, which is the whole of what this service reads.
          *
-         * Matched by that word rather than against a list of exact packages: every Android puts
-         * the pairing dialog in `com.android.settings`, TVs in `com.android.tv.settings`, and an
-         * OEM that calls its own something else still says "settings" in the name. The service
-         * configuration declares the two known ones, and has to be kept in step - a package it
-         * does not name never reaches this method at all.
+         * Matched by that word rather than against a list of exact packages: every Android puts the pairing dialog in
+         * `com.android.settings`, TVs in `com.android.tv.settings`, and an OEM that calls its own something else still
+         * says "settings" in the name. The service configuration declares the two known ones, and has to be kept in
+         * step - a package it does not name never reaches this method at all.
          */
         private const val SETTINGS = "settings"
 

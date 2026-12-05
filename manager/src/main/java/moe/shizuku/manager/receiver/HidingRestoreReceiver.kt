@@ -4,19 +4,19 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import kotlin.concurrent.thread
 import moe.shizuku.manager.AppConstants
 import moe.shizuku.manager.manage.Hiding
 import moe.shizuku.manager.service.HidingWatchService
-import kotlin.concurrent.thread
 
 /**
- * The two things the hiding notification can be asked for: put the settings back, or start hiding
- * for the listed apps again.
+ * The two things the hiding notification can be asked for: put the settings back, or start hiding for the listed apps
+ * again.
  *
- * Restore suspends the rule rather than emptying the lists, because the lists say which apps
- * object and that has not changed; the user is asking for their settings now, while the app is
- * still open. It does the two writes and leaves the watch to notice, which keeps the one thing
- * that owns the state - the reconciliation pass - as the only thing that hides or restores.
+ * Restore suspends the rule rather than emptying the lists, because the lists say which apps object and that has not
+ * changed; the user is asking for their settings now, while the app is still open. It does the two writes and leaves
+ * the watch to notice, which keeps the one thing that owns the state - the reconciliation pass - as the only thing that
+ * hides or restores.
  */
 class HidingRestoreReceiver : BroadcastReceiver() {
 

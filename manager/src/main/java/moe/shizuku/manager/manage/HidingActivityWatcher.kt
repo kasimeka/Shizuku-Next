@@ -3,24 +3,23 @@ package moe.shizuku.manager.manage
 import android.content.ComponentName
 import android.content.ServiceConnection
 import android.os.IBinder
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import moe.shizuku.manager.AppConstants
 import moe.shizuku.manager.BuildConfig
 import moe.shizuku.manager.ShizukuApplication
 import moe.shizuku.manager.utils.Diag
-import rikka.shizuku.Shizuku
 import rikka.shizuku.UserServices
 import rikka.shizuku.protocol.UserServiceId
 import rikka.shizuku.protocol.UserServiceLifetime
 import rikka.shizuku.protocol.UserServiceOptions
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicReference
 
 /**
  * Manager-side client for [HidingActivityWatcherService].
  *
- * When a listed package's activity is about to start, [onListedActivityStarting] runs
- * synchronously inside `ActivityTaskManagerService.activityStarting` — hiding the signal(s)
- * via WRITE_SECURE_SETTINGS before the app executes `onCreate`, then waking [HidingWatchService].
+ * When a listed package's activity is about to start, [onListedActivityStarting] runs synchronously inside
+ * `ActivityTaskManagerService.activityStarting` — hiding the signal(s) via WRITE_SECURE_SETTINGS before the app
+ * executes `onCreate`, then waking [HidingWatchService].
  */
 object HidingActivityWatcher {
 
@@ -44,7 +43,7 @@ object HidingActivityWatcher {
                 UserServiceId(
                     ComponentName(
                         ShizukuApplication.appContext.packageName,
-                        HidingActivityWatcherService::class.java.name
+                        HidingActivityWatcherService::class.java.name,
                     ),
                     SERVICE_TAG,
                 ),
@@ -55,50 +54,53 @@ object HidingActivityWatcher {
         )
     }
 
-    private val callback = object : IHidingActivityCallback.Stub() {
-        override fun onListedActivityStarting(packageName: String?) {
-            val pkg = packageName ?: return
-            if (!HidingWatchCore.shouldFastHide(pkg, wantedPackages.get(), Hiding.isPaused())) {
-                return
+    private val callback =
+        object : IHidingActivityCallback.Stub() {
+            override fun onListedActivityStarting(packageName: String?) {
+                val pkg = packageName ?: return
+                if (!HidingWatchCore.shouldFastHide(pkg, wantedPackages.get(), Hiding.isPaused())) {
+                    return
+                }
+                if (Hiding.hideAllFor(pkg)) {
+                    Diag.info(TAG, "pre-launch hidden settings for $pkg")
+                }
+                wakeHandler.get()?.invoke()
             }
-            if (Hiding.hideAllFor(pkg)) {
-                Diag.info(TAG, "pre-launch hidden settings for $pkg")
-            }
-            wakeHandler.get()?.invoke()
-        }
-    }
-
-    private val connection = object : ServiceConnection {
-        override fun onServiceConnected(name: ComponentName, newBinder: IBinder) {
-            val connected = IHidingActivityWatcher.Stub.asInterface(newBinder)
-            val recipient = IBinder.DeathRecipient { drop(newBinder) }
-            if (runCatching { newBinder.linkToDeath(recipient, 0) }.isFailure) {
-                synchronized(lock) { binding = false }
-                return
-            }
-            val pkgs = wantedPackages.get()
-            val started = if (pkgs.isNotEmpty()) {
-                runCatching { connected.start(pkgs.toTypedArray(), callback) }.getOrDefault(false)
-            } else {
-                false
-            }
-            synchronized(lock) {
-                service = connected
-                binder = newBinder
-                deathRecipient = recipient
-                binding = false
-            }
-            attached.set(started)
-            if (started) {
-                Diag.info(TAG, "event-driven pre-launch watcher attached (${pkgs.size} apps)")
-            }
-            wakeHandler.get()?.invoke()
         }
 
-        override fun onServiceDisconnected(name: ComponentName) {
-            drop(null)
+    private val connection =
+        object : ServiceConnection {
+            override fun onServiceConnected(name: ComponentName, newBinder: IBinder) {
+                val connected = IHidingActivityWatcher.Stub.asInterface(newBinder)
+                val recipient = IBinder.DeathRecipient { drop(newBinder) }
+                if (runCatching { newBinder.linkToDeath(recipient, 0) }.isFailure) {
+                    synchronized(lock) { binding = false }
+                    return
+                }
+                val pkgs = wantedPackages.get()
+                val started =
+                    if (pkgs.isNotEmpty()) {
+                        runCatching { connected.start(pkgs.toTypedArray(), callback) }.getOrDefault(false)
+                    } else {
+                        false
+                    }
+                synchronized(lock) {
+                    service = connected
+                    binder = newBinder
+                    deathRecipient = recipient
+                    binding = false
+                }
+                attached.set(started)
+                if (started) {
+                    Diag.info(TAG, "event-driven pre-launch watcher attached (${pkgs.size} apps)")
+                }
+                wakeHandler.get()?.invoke()
+            }
+
+            override fun onServiceDisconnected(name: ComponentName) {
+                drop(null)
+            }
         }
-    }
 
     fun isAttached(): Boolean = attached.get()
 
@@ -113,14 +115,16 @@ object HidingActivityWatcher {
 
         val current = synchronized(lock) { service }
         if (current != null && binder?.isBinderAlive == true) {
-            val ok = runCatching {
-                if (attached.get()) {
-                    current.updatePackages(packages.toTypedArray())
-                    true
-                } else {
-                    current.start(packages.toTypedArray(), callback)
-                }
-            }.getOrDefault(false)
+            val ok =
+                runCatching {
+                        if (attached.get()) {
+                            current.updatePackages(packages.toTypedArray())
+                            true
+                        } else {
+                            current.start(packages.toTypedArray(), callback)
+                        }
+                    }
+                    .getOrDefault(false)
             attached.set(ok)
             return
         }
@@ -131,10 +135,11 @@ object HidingActivityWatcher {
             if (binding) return
             binding = true
         }
-        runCatching { UserServices.bind(args, connection) }.onFailure {
-            synchronized(lock) { binding = false }
-            Diag.warn(TAG, "could not bind pre-launch hiding watcher", it)
-        }
+        runCatching { UserServices.bind(args, connection) }
+            .onFailure {
+                synchronized(lock) { binding = false }
+                Diag.warn(TAG, "could not bind pre-launch hiding watcher", it)
+            }
     }
 
     fun detach() {

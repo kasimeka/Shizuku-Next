@@ -7,8 +7,8 @@ import org.junit.Test
 /**
  * The rule behind the end of the no-network retry loop (issue #302).
  *
- * Without it every attempt spent its full forced window - two minutes of settings writes, a hotspot
- * and a discovery search - and WorkManager queued another one behind it, indefinitely.
+ * Without it every attempt spent its full forced window - two minutes of settings writes, a hotspot and a discovery
+ * search - and WorkManager queued another one behind it, indefinitely.
  */
 class StartRetryRuleTest {
 

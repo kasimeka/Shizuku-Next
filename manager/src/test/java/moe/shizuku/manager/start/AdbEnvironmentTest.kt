@@ -1,8 +1,8 @@
 package moe.shizuku.manager.start
 
-import moe.shizuku.manager.start.AdbEnvironment.TcpPort
 import moe.shizuku.manager.start.AdbEnvironment.Event
 import moe.shizuku.manager.start.AdbEnvironment.Loss
+import moe.shizuku.manager.start.AdbEnvironment.TcpPort
 import moe.shizuku.manager.start.StartConfigPolicy.ServerKind
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -42,7 +42,7 @@ class AdbEnvironmentTest {
         assertEquals(ServerKind.NOT_RUNNING, after.server)
         assertEquals(
             listOf(Loss.ShizukuStops, Loss.TcpPortCloses(54321)),
-            env().lossesFrom(Event.Wifi(connected = false))
+            env().lossesFrom(Event.Wifi(connected = false)),
         )
     }
 
@@ -57,7 +57,7 @@ class AdbEnvironmentTest {
     fun `turning off the switch that keeps adbd up stops shizuku and closes the port`() {
         assertEquals(
             listOf(Loss.ShizukuStops, Loss.TcpPortCloses(54321)),
-            env(usb = false).lossesFrom(Event.WirelessDebugging(on = false))
+            env(usb = false).lossesFrom(Event.WirelessDebugging(on = false)),
         )
         assertTrue(env(usb = true).lossesFrom(Event.WirelessDebugging(on = false)).isEmpty())
         assertTrue(env(usb = true).lossesFrom(Event.UsbDebugging(on = false)).isEmpty())
@@ -68,7 +68,7 @@ class AdbEnvironmentTest {
         listOf(ServerKind.ROOT, ServerKind.SYSTEM).forEach {
             assertEquals(
                 listOf(Loss.TcpPortCloses(54321)),
-                env(server = it).lossesFrom(Event.WirelessDebugging(on = false))
+                env(server = it).lossesFrom(Event.WirelessDebugging(on = false)),
             )
         }
     }

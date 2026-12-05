@@ -1,10 +1,10 @@
 package moe.shizuku.manager.utils
 
-import org.junit.Assert.assertEquals
-import org.junit.Test
 import java.math.BigInteger
 import java.security.KeyPairGenerator
 import java.util.Date
+import org.junit.Assert.assertEquals
+import org.junit.Test
 
 class SelfSignedX509Test {
 
@@ -14,14 +14,15 @@ class SelfSignedX509Test {
         val notBefore = Date(0L)
         val notAfter = Date(2461449600L * 1000L) // 2048-01-01T00:00:00Z (UTCTime)
 
-        val cert = SelfSignedX509.generate(
-            commonName = "00",
-            serialNumber = BigInteger.ONE,
-            notBefore = notBefore,
-            notAfter = notAfter,
-            publicKey = kp.public,
-            privateKey = kp.private,
-        )
+        val cert =
+            SelfSignedX509.generate(
+                commonName = "00",
+                serialNumber = BigInteger.ONE,
+                notBefore = notBefore,
+                notAfter = notAfter,
+                publicKey = kp.public,
+                privateKey = kp.private,
+            )
 
         cert.verify(kp.public)
         assertEquals(3, cert.version)
@@ -39,14 +40,15 @@ class SelfSignedX509Test {
         val notBefore = Date(1700000000000L)
         val notAfter = Date(2600000000000L) // 2052 (GeneralizedTime)
 
-        val cert = SelfSignedX509.generate(
-            commonName = "Shizuku",
-            serialNumber = BigInteger.valueOf(123456789L),
-            notBefore = notBefore,
-            notAfter = notAfter,
-            publicKey = kp.public,
-            privateKey = kp.private,
-        )
+        val cert =
+            SelfSignedX509.generate(
+                commonName = "Shizuku",
+                serialNumber = BigInteger.valueOf(123456789L),
+                notBefore = notBefore,
+                notAfter = notAfter,
+                publicKey = kp.public,
+                privateKey = kp.private,
+            )
 
         cert.verify(kp.public)
         assertEquals(3, cert.version)

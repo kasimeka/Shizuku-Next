@@ -10,15 +10,16 @@ class StarterOutputFilterTest {
     @Test
     fun `the lines that say what the starter did are kept`() {
         listOf(
-            "info: found active server process 1234",
-            "info: killed process 1234",
-            "info: shizuku_server pid is 99",
-            "warn: the server was killed by signal 9, 120 ms after it started",
-            "warn: the server exited with 1, 40 ms after it started",
-            "info: the server is still running",
-            "fatal: can't fork",
-            "warn: can't switch cgroup: every path refused"
-        ).forEach { assertTrue(it, isStarterLineWorthLogging(it)) }
+                "info: found active server process 1234",
+                "info: killed process 1234",
+                "info: shizuku_server pid is 99",
+                "warn: the server was killed by signal 9, 120 ms after it started",
+                "warn: the server exited with 1, 40 ms after it started",
+                "info: the server is still running",
+                "fatal: can't fork",
+                "warn: can't switch cgroup: every path refused",
+            )
+            .forEach { assertTrue(it, isStarterLineWorthLogging(it)) }
     }
 
     @Test
@@ -41,7 +42,7 @@ class StarterOutputFilterTest {
         buffer.flush()
         assertEquals(
             listOf("warn: the server was killed by signal 9", "info: killed process 5"),
-            seen
+            seen,
         )
     }
 }

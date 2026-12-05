@@ -19,7 +19,7 @@ enum class ModuleInstallProblem {
     TOO_LARGE,
 
     /** A script bigger than a script can be. */
-    SCRIPT_TOO_LARGE
+    SCRIPT_TOO_LARGE,
 }
 
 class ModuleInstallException(val problem: ModuleInstallProblem) : Exception(problem.name)
@@ -27,10 +27,10 @@ class ModuleInstallException(val problem: ModuleInstallProblem) : Exception(prob
 /**
  * What installing a module is allowed to do, and the checks that keep it to that.
  *
- * Everything here treats the zip as hostile, because it is: a module is an arbitrary file from
- * GitHub that we unpack into the app's own storage and then run through Shizuku as shell. The
- * limits are the ones the ADB module format settled on - the same numbers the forks that implement
- * it use - and they are all enforced while reading, before anything is written.
+ * Everything here treats the zip as hostile, because it is: a module is an arbitrary file from GitHub that we unpack
+ * into the app's own storage and then run through Shizuku as shell. The limits are the ones the ADB module format
+ * settled on - the same numbers the forks that implement it use - and they are all enforced while reading, before
+ * anything is written.
  */
 object ModulePackage {
 
@@ -47,9 +47,8 @@ object ModulePackage {
      * Whether [name] may be unpacked to.
      *
      * A zip entry is a name the archive chooses, so an entry called `../../shared_prefs/x.xml` or
-     * `/data/data/<package>/files/steal` is a write to a place the module was never given. Only
-     * relative names are allowed, and only ones that stay inside: a `..` anywhere in the path
-     * climbs out, however it is spelled.
+     * `/data/data/<package>/files/steal` is a write to a place the module was never given. Only relative names are
+     * allowed, and only ones that stay inside: a `..` anywhere in the path climbs out, however it is spelled.
      */
     fun isSafeEntry(name: String): Boolean {
         if (name.isEmpty()) return false
@@ -70,11 +69,10 @@ object ModulePackage {
     /**
      * Installs the module in [zip] under [root], and answers with it.
      *
-     * Two names are involved and neither is trusted: the zip is unpacked into a staging directory
-     * whose name is ours, and only once its `module.prop` has named it is that directory renamed to
-     * the id - so a refused zip never leaves something that looks installed, and a module can never
-     * choose where it lands. A module with that id already installed is replaced, which is what
-     * installing a newer zip over an older one means.
+     * Two names are involved and neither is trusted: the zip is unpacked into a staging directory whose name is ours,
+     * and only once its `module.prop` has named it is that directory renamed to the id - so a refused zip never leaves
+     * something that looks installed, and a module can never choose where it lands. A module with that id already
+     * installed is replaced, which is what installing a newer zip over an older one means.
      */
     fun install(root: File, zip: InputStream): AdbModule {
         root.mkdirs()
@@ -160,7 +158,6 @@ object ModulePackage {
             }
         }
 
-        return propText?.let { ModuleProp.parse(it) }
-            ?: throw ModuleInstallException(ModuleInstallProblem.NOT_A_MODULE)
+        return propText?.let { ModuleProp.parse(it) } ?: throw ModuleInstallException(ModuleInstallProblem.NOT_A_MODULE)
     }
 }

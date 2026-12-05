@@ -9,10 +9,9 @@ import org.junit.Test
 /**
  * The numbers the firewall's system-API fallback depends on.
  *
- * They are written down here because the class that holds them is hidden, so nothing at compile time
- * would notice if one were wrong - and a wrong one would fail quietly on exactly the kind of ROM the
- * fallback exists for. The values are read from `IConnectivityManager.aidl` and the constants beside
- * it, and this holds them to it.
+ * They are written down here because the class that holds them is hidden, so nothing at compile time would notice if
+ * one were wrong - and a wrong one would fail quietly on exactly the kind of ROM the fallback exists for. The values
+ * are read from `IConnectivityManager.aidl` and the constants beside it, and this holds them to it.
  */
 class FirewallApiTest {
 

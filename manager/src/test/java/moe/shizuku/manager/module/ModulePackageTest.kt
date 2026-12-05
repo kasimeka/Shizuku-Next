@@ -1,5 +1,10 @@
 package moe.shizuku.manager.module
 
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -8,24 +13,18 @@ import org.junit.Assert.fail
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.io.ByteArrayInputStream
-import java.io.ByteArrayOutputStream
-import java.io.File
-import java.util.zip.ZipEntry
-import java.util.zip.ZipOutputStream
 
 /**
  * Installing a module zip.
  *
- * The zip is hostile by assumption - an arbitrary file from GitHub that gets unpacked into the app's
- * own storage and then run through Shizuku - so every test here is a way of arriving with something
- * that should not be allowed: an entry that climbs out, more entries than a module may have, more
- * bytes than it may unpack to, or a script that is not a script any more.
+ * The zip is hostile by assumption - an arbitrary file from GitHub that gets unpacked into the app's own storage and
+ * then run through Shizuku - so every test here is a way of arriving with something that should not be allowed: an
+ * entry that climbs out, more entries than a module may have, more bytes than it may unpack to, or a script that is not
+ * a script any more.
  */
 class ModulePackageTest {
 
-    @get:Rule
-    val folder = TemporaryFolder()
+    @get:Rule val folder = TemporaryFolder()
 
     private fun zip(vararg entries: Pair<String, ByteArray>): ByteArray {
         val out = ByteArrayOutputStream()
@@ -43,9 +42,9 @@ class ModulePackageTest {
         zip(
             *arrayOf(
                 ModuleProp.FILE_NAME to "id=my-module\nname=My Module\nversion=1.0\n".toByteArray(),
-                "action.sh" to "#!/system/bin/sh\necho hello\n".toByteArray()
+                "action.sh" to "#!/system/bin/sh\necho hello\n".toByteArray(),
             ),
-            *extra
+            *extra,
         )
 
     private fun installIn(bytes: ByteArray, root: File): AdbModule =
@@ -57,10 +56,11 @@ class ModulePackageTest {
     fun `a module installs under its id and keeps what it shipped`() {
         val root = root()
 
-        val installed = installIn(
-            moduleZip("webui/index.html" to "<html/>".toByteArray()),
-            root
-        )
+        val installed =
+            installIn(
+                moduleZip("webui/index.html" to "<html/>".toByteArray()),
+                root,
+            )
 
         assertEquals("my-module", installed.id)
         assertEquals(File(root, "my-module"), installed.directory)
@@ -151,13 +151,14 @@ class ModulePackageTest {
         val root = root()
 
         installIn(moduleZip("old.txt" to "old".toByteArray()), root)
-        val replaced = installIn(
-            zip(
-                ModuleProp.FILE_NAME to "id=my-module\nname=My Module\nversion=2.0\n".toByteArray(),
-                "new.txt" to "new".toByteArray()
-            ),
-            root
-        )
+        val replaced =
+            installIn(
+                zip(
+                    ModuleProp.FILE_NAME to "id=my-module\nname=My Module\nversion=2.0\n".toByteArray(),
+                    "new.txt" to "new".toByteArray(),
+                ),
+                root,
+            )
 
         assertEquals("2.0", replaced.prop.version)
         assertFalse(File(root, "my-module/old.txt").exists())
@@ -171,12 +172,12 @@ class ModulePackageTest {
         installIn(moduleZip(), root)
         installIn(
             zip(ModuleProp.FILE_NAME to "id=other-module\nname=Other\n".toByteArray()),
-            root
+            root,
         )
 
         assertEquals(
             listOf("my-module", "other-module"),
-            installedModules(root).map { it.id }.sorted()
+            installedModules(root).map { it.id }.sorted(),
         )
     }
 }

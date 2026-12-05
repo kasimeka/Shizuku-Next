@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -37,8 +36,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -49,7 +48,6 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import moe.shizuku.manager.ui.component.televisionTextInput
 import moe.shizuku.manager.R
 import moe.shizuku.manager.manage.ForceDark
 import moe.shizuku.manager.manage.InstalledPackages
@@ -58,28 +56,28 @@ import moe.shizuku.manager.ui.component.AppFilterChip
 import moe.shizuku.manager.ui.component.AppIcon
 import moe.shizuku.manager.ui.component.AppRowLine
 import moe.shizuku.manager.ui.component.AppStatusChips
-import moe.shizuku.manager.ui.component.ScrollToTopButton
-import moe.shizuku.manager.ui.component.rowKey
 import moe.shizuku.manager.ui.component.CenteredMessage
 import moe.shizuku.manager.ui.component.ExpressiveSwitch
+import moe.shizuku.manager.ui.component.ScrollToTopButton
 import moe.shizuku.manager.ui.component.SegmentedCard
 import moe.shizuku.manager.ui.component.WatchSearchField
-import moe.shizuku.manager.ui.theme.LocalWatch
 import moe.shizuku.manager.ui.component.appLabel
+import moe.shizuku.manager.ui.component.rowKey
+import moe.shizuku.manager.ui.component.televisionTextInput
+import moe.shizuku.manager.ui.theme.LocalWatch
 import moe.shizuku.manager.utils.ShizukuStateMachine
 
 /**
  * One switch per app, over the force-dark rule.
  *
- * A list rather than a settings page, because this is a rule about apps and there are hundreds of
- * them: the same shape the hiding lists use, asking a different question. Only apps that can be
- * opened are listed, which is the whole population the question is about - an app with no launcher
- * is an app nobody sits in front of, and the switches below only matter while something is open.
+ * A list rather than a settings page, because this is a rule about apps and there are hundreds of them: the same shape
+ * the hiding lists use, asking a different question. Only apps that can be opened are listed, which is the whole
+ * population the question is about - an app with no launcher is an app nobody sits in front of, and the switches below
+ * only matter while something is open.
  *
- * Toggling closes the app. Not tidiness: the switches are read when an app starts, so an app that
- * is already running keeps whatever it found, and without the close the feature looks broken until
- * the user works out that they have to reopen things. The app being toggled is behind this screen
- * rather than in front of it, so closing it is invisible.
+ * Toggling closes the app. Not tidiness: the switches are read when an app starts, so an app that is already running
+ * keeps whatever it found, and without the close the feature looks broken until the user works out that they have to
+ * reopen things. The app being toggled is behind this screen rather than in front of it, so closing it is invisible.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -104,20 +102,20 @@ fun ForceDarkScreen(bottomPadding: Dp, onBack: () -> Unit) {
 
     LaunchedEffect(version) {
         loading = true
-        apps = withContext(Dispatchers.IO) {
-            // Only apps with something in the launcher: force dark applies to an app somebody
-            // opens. Which those are is asked of the shell, for the same reason the list is.
-            val all = InstalledPackages.all(context, 0)
-            val launchable = InstalledPackages.launchable()
-            if (launchable != null) {
-                all.filter { it.packageName in launchable }
-            } else {
-                all.filter {
-                    runCatching { pm.getLaunchIntentForPackage(it.packageName) != null }
-                        .getOrDefault(false)
+        apps =
+            withContext(Dispatchers.IO) {
+                // Only apps with something in the launcher: force dark applies to an app somebody
+                // opens. Which those are is asked of the shell, for the same reason the list is.
+                val all = InstalledPackages.all(context, 0)
+                val launchable = InstalledPackages.launchable()
+                if (launchable != null) {
+                    all.filter { it.packageName in launchable }
+                } else {
+                    all.filter {
+                        runCatching { pm.getLaunchIntentForPackage(it.packageName) != null }.getOrDefault(false)
+                    }
                 }
             }
-        }
         forced = withContext(Dispatchers.IO) { ForceDark.apps() }
         running = ShizukuStateMachine.isRunning()
         gateOn = ForceDark.isEnabled()
@@ -134,9 +132,8 @@ fun ForceDarkScreen(bottomPadding: Dp, onBack: () -> Unit) {
     /**
      * Flips one app: the list, then the close that makes the list mean something.
      *
-     * The close is what the user would otherwise do by hand every single time, and the reason it
-     * is here rather than in a note is that a force-dark feature that appears not to work is
-     * indistinguishable from one that does not exist.
+     * The close is what the user would otherwise do by hand every single time, and the reason it is here rather than in
+     * a note is that a force-dark feature that appears not to work is indistinguishable from one that does not exist.
      */
     fun toggle(packageName: String, wanted: Boolean) {
         forced = if (wanted) forced + packageName else forced - packageName
@@ -154,23 +151,25 @@ fun ForceDarkScreen(bottomPadding: Dp, onBack: () -> Unit) {
         }
     }
 
-    val shown = remember(apps, forced, query, showOnlyForced, sort.order, sort.keepInPlace) {
-        val byState = if (showOnlyForced) apps.filter { it.packageName in forced } else apps
-        val trimmed = query.trim()
-        val searched = if (trimmed.isBlank()) {
-            byState
-        } else {
-            byState.filter {
-                appLabel(pm, it).contains(trimmed, ignoreCase = true) ||
-                    it.packageName.contains(trimmed, ignoreCase = true)
-            }
+    val shown =
+        remember(apps, forced, query, showOnlyForced, sort.order, sort.keepInPlace) {
+            val byState = if (showOnlyForced) apps.filter { it.packageName in forced } else apps
+            val trimmed = query.trim()
+            val searched =
+                if (trimmed.isBlank()) {
+                    byState
+                } else {
+                    byState.filter {
+                        appLabel(pm, it).contains(trimmed, ignoreCase = true) ||
+                            it.packageName.contains(trimmed, ignoreCase = true)
+                    }
+                }
+            // The chosen order, then the apps this mode applies to on top of it: the rows somebody
+            // opens this screen for are the ones already on. A stable sort keeps the chosen order
+            // inside each group, and keeping them in place is the same list without that second pass.
+            val ordered = searched.sortedForDisplay(sort.order) { appLabel(pm, it) }
+            if (sort.keepInPlace) ordered else ordered.sortedBy { it.packageName !in forced }
         }
-        // The chosen order, then the apps this mode applies to on top of it: the rows somebody
-        // opens this screen for are the ones already on. A stable sort keeps the chosen order
-        // inside each group, and keeping them in place is the same list without that second pass.
-        val ordered = searched.sortedForDisplay(sort.order) { appLabel(pm, it) }
-        if (sort.keepInPlace) ordered else ordered.sortedBy { it.packageName !in forced }
-    }
 
     // One place for what turning the mode on or off does: the setting, the screen's own state and
     // telling the watch to look again are three things that must not drift apart, and the switch
@@ -195,25 +194,27 @@ fun ForceDarkScreen(bottomPadding: Dp, onBack: () -> Unit) {
                 Column {
                     Text(
                         stringResource(R.string.tab_force_dark),
-                        style = if (LocalWatch.current) {
-                            MaterialTheme.typography.titleSmall
-                        } else {
-                            MaterialTheme.typography.titleLarge
-                        },
+                        style =
+                            if (LocalWatch.current) {
+                                MaterialTheme.typography.titleSmall
+                            } else {
+                                MaterialTheme.typography.titleLarge
+                            },
                         maxLines = if (LocalWatch.current) 1 else Int.MAX_VALUE,
-                        overflow = if (LocalWatch.current) TextOverflow.Ellipsis else TextOverflow.Clip
+                        overflow = if (LocalWatch.current) TextOverflow.Ellipsis else TextOverflow.Clip,
                     )
                     Text(
-                        text = if (!gateOn) {
-                            stringResource(
-                                if (LocalWatch.current) R.string.force_dark_gate_off
-                                else R.string.force_dark_gate_disabled
-                            )
-                        } else {
-                            stringResource(R.string.force_dark_count, forced.size)
-                        },
+                        text =
+                            if (!gateOn) {
+                                stringResource(
+                                    if (LocalWatch.current) R.string.force_dark_gate_off
+                                    else R.string.force_dark_gate_disabled
+                                )
+                            } else {
+                                stringResource(R.string.force_dark_count, forced.size)
+                            },
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             },
@@ -229,7 +230,7 @@ fun ForceDarkScreen(bottomPadding: Dp, onBack: () -> Unit) {
                         sortOrder = sort.order,
                         onSortOrderChange = { sort.order = it },
                         keepInPlace = sort.keepInPlace,
-                        onKeepInPlaceChange = { sort.keepInPlace = it }
+                        onKeepInPlaceChange = { sort.keepInPlace = it },
                     )
                 }
                 // In the header, where one look at the title says which mode is being switched,
@@ -238,9 +239,9 @@ fun ForceDarkScreen(bottomPadding: Dp, onBack: () -> Unit) {
                 ExpressiveSwitch(
                     checked = gateOn,
                     onCheckedChange = { checked -> setGate(checked) },
-                    modifier = Modifier.padding(end = 16.dp)
+                    modifier = Modifier.padding(end = 16.dp),
                 )
-            }
+            },
         )
 
         // The switch itself is in the header; what used to be here was a card saying "Enabled" or
@@ -263,10 +264,10 @@ fun ForceDarkScreen(bottomPadding: Dp, onBack: () -> Unit) {
                                     HidingWatchService.refresh(context)
                                 }
                             }
-                        }
+                        },
                     )
                 },
-                colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
             )
         }
 
@@ -276,12 +277,9 @@ fun ForceDarkScreen(bottomPadding: Dp, onBack: () -> Unit) {
         val contentAlpha = if (gateOn) 1f else GateOffAlpha
 
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .alpha(contentAlpha)
-                .padding(horizontal = 16.dp, vertical = 4.dp),
+            modifier = Modifier.fillMaxWidth().alpha(contentAlpha).padding(horizontal = 16.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             AppFilterChip(
                 modifier = Modifier.weight(1f),
@@ -289,7 +287,7 @@ fun ForceDarkScreen(bottomPadding: Dp, onBack: () -> Unit) {
                 count = apps.count { it.packageName !in forced },
                 selected = !showOnlyForced,
                 enabled = gateOn,
-                onClick = { showOnlyForced = false }
+                onClick = { showOnlyForced = false },
             )
             AppFilterChip(
                 modifier = Modifier.weight(1f),
@@ -297,7 +295,7 @@ fun ForceDarkScreen(bottomPadding: Dp, onBack: () -> Unit) {
                 count = apps.count { it.packageName in forced },
                 selected = showOnlyForced,
                 enabled = gateOn,
-                onClick = { showOnlyForced = true }
+                onClick = { showOnlyForced = true },
             )
             if (LocalWatch.current) {
                 IconButton(
@@ -305,11 +303,11 @@ fun ForceDarkScreen(bottomPadding: Dp, onBack: () -> Unit) {
                         searchOpen = !searchOpen
                         if (!searchOpen) query = ""
                     },
-                    enabled = gateOn
+                    enabled = gateOn,
                 ) {
                     Icon(
                         if (searchOpen) Icons.Filled.Close else Icons.Filled.Search,
-                        contentDescription = stringResource(R.string.app_management_search_hint)
+                        contentDescription = stringResource(R.string.app_management_search_hint),
                     )
                 }
             }
@@ -321,52 +319,55 @@ fun ForceDarkScreen(bottomPadding: Dp, onBack: () -> Unit) {
                     query = query,
                     hint = stringResource(R.string.app_management_search_hint),
                     enabled = gateOn,
-                    onQuery = { query = it }
+                    onQuery = { query = it },
                 )
             }
-        } else OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            modifier = Modifier
-                .fillMaxWidth()
-                .alpha(contentAlpha)
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-                .televisionTextInput(MaterialTheme.shapes.extraLarge),
-            // Shut with the list while the gate is off: what is shown then is what is being kept,
-            // not something to sieve.
-            enabled = gateOn,
-            placeholder = { Text(stringResource(R.string.app_management_search_hint)) },
-            leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-            trailingIcon = {
-                if (query.isNotEmpty()) {
-                    IconButton(onClick = { query = "" }) {
-                        Icon(
-                            Icons.Filled.Close,
-                            contentDescription = stringResource(android.R.string.cancel)
-                        )
+        } else
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                modifier =
+                    Modifier.fillMaxWidth()
+                        .alpha(contentAlpha)
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                        .televisionTextInput(MaterialTheme.shapes.extraLarge),
+                // Shut with the list while the gate is off: what is shown then is what is being kept,
+                // not something to sieve.
+                enabled = gateOn,
+                placeholder = { Text(stringResource(R.string.app_management_search_hint)) },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { query = "" }) {
+                            Icon(
+                                Icons.Filled.Close,
+                                contentDescription = stringResource(android.R.string.cancel),
+                            )
+                        }
                     }
-                }
-            },
-            singleLine = true,
-            shape = MaterialTheme.shapes.extraLarge,
-            colors = OutlinedTextFieldDefaults.colors(
-                unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                focusedBorderColor = MaterialTheme.colorScheme.primary
+                },
+                singleLine = true,
+                shape = MaterialTheme.shapes.extraLarge,
+                colors =
+                    OutlinedTextFieldDefaults.colors(
+                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                        focusedBorderColor = MaterialTheme.colorScheme.primary,
+                    ),
             )
-        )
 
         Box(modifier = Modifier.fillMaxSize().alpha(contentAlpha)) {
             val listState = rememberLazyListState()
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    top = 4.dp,
-                    end = 16.dp,
-                    bottom = bottomPadding
-                ),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                contentPadding =
+                    PaddingValues(
+                        start = 16.dp,
+                        top = 4.dp,
+                        end = 16.dp,
+                        bottom = bottomPadding,
+                    ),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(shown, key = { it.rowKey() }) { pi ->
                     val isForced = pi.packageName in forced
@@ -378,11 +379,12 @@ fun ForceDarkScreen(bottomPadding: Dp, onBack: () -> Unit) {
                                 AppRowLine(
                                     // The line under the name answers the one question the switch
                                     // raises the moment it moves: whether anything happened.
-                                    text = if (justToggled == pi.packageName) {
-                                        stringResource(R.string.force_dark_toggled)
-                                    } else {
-                                        pi.packageName
-                                    }
+                                    text =
+                                        if (justToggled == pi.packageName) {
+                                            stringResource(R.string.force_dark_toggled)
+                                        } else {
+                                            pi.packageName
+                                        }
                                 ) {
                                     AppStatusChips(pi, hidden = false)
                                     ExpressiveSwitch(
@@ -391,11 +393,11 @@ fun ForceDarkScreen(bottomPadding: Dp, onBack: () -> Unit) {
                                         // kept, not applied, and a switch that changes nothing is
                                         // one to stop offering.
                                         enabled = running && gateOn,
-                                        onCheckedChange = { checked -> toggle(pi.packageName, checked) }
+                                        onCheckedChange = { checked -> toggle(pi.packageName, checked) },
                                     )
                                 }
                             },
-                            colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                         )
                     }
                 }
@@ -407,29 +409,33 @@ fun ForceDarkScreen(bottomPadding: Dp, onBack: () -> Unit) {
                 } else {
                     CenteredMessage {
                         when {
-                            !running -> Text(
-                                text = stringResource(R.string.apps_needs_shizuku),
-                                style = MaterialTheme.typography.bodyMedium,
-                                textAlign = TextAlign.Center
-                            )
+                            !running ->
+                                Text(
+                                    text = stringResource(R.string.apps_needs_shizuku),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    textAlign = TextAlign.Center,
+                                )
 
-                            query.isNotBlank() -> Text(
-                                text = stringResource(R.string.apps_no_match),
-                                style = MaterialTheme.typography.bodyMedium,
-                                textAlign = TextAlign.Center
-                            )
+                            query.isNotBlank() ->
+                                Text(
+                                    text = stringResource(R.string.apps_no_match),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    textAlign = TextAlign.Center,
+                                )
 
-                            showOnlyForced -> Text(
-                                text = stringResource(R.string.force_dark_empty),
-                                style = MaterialTheme.typography.bodyMedium,
-                                textAlign = TextAlign.Center
-                            )
+                            showOnlyForced ->
+                                Text(
+                                    text = stringResource(R.string.force_dark_empty),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    textAlign = TextAlign.Center,
+                                )
 
-                            else -> Text(
-                                text = stringResource(R.string.apps_empty),
-                                style = MaterialTheme.typography.bodyMedium,
-                                textAlign = TextAlign.Center
-                            )
+                            else ->
+                                Text(
+                                    text = stringResource(R.string.apps_empty),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    textAlign = TextAlign.Center,
+                                )
                         }
                     }
                 }
@@ -438,7 +444,7 @@ fun ForceDarkScreen(bottomPadding: Dp, onBack: () -> Unit) {
             ScrollToTopButton(
                 listState = listState,
                 bottomPadding = bottomPadding,
-                modifier = Modifier.align(Alignment.BottomEnd)
+                modifier = Modifier.align(Alignment.BottomEnd),
             )
         }
     }

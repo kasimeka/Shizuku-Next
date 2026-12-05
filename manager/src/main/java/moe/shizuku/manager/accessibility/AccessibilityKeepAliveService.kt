@@ -34,14 +34,14 @@ import moe.shizuku.manager.utils.createChannelCompat
 /**
  * Keeps pinned accessibility services switched on.
  *
- * Android, and battery savers in particular, can drop a service out of the enabled list without
- * asking. A service that was locked is put back the next time this looks, which is why the
- * notification is ongoing: while it is up, the user can see that something is being held on.
+ * Android, and battery savers in particular, can drop a service out of the enabled list without asking. A service that
+ * was locked is put back the next time this looks, which is why the notification is ongoing: while it is up, the user
+ * can see that something is being held on.
  *
- * Three triggers rather than a poll alone. The content observer catches a change as it happens,
- * the screen-on broadcast catches the moment a service is most likely to have been killed in the
- * background, and the minute heartbeat catches changes that produce neither. The check itself is
- * one preference read and one secure-settings read, and writes only when something is missing.
+ * Three triggers rather than a poll alone. The content observer catches a change as it happens, the screen-on broadcast
+ * catches the moment a service is most likely to have been killed in the background, and the minute heartbeat catches
+ * changes that produce neither. The check itself is one preference read and one secure-settings read, and writes only
+ * when something is missing.
  */
 class AccessibilityKeepAliveService : Service() {
 
@@ -55,9 +55,7 @@ class AccessibilityKeepAliveService : Service() {
         /** Starts the daemon when there is something to keep on, and stops it when there is not. */
         fun refresh(context: Context) {
             val intent = Intent(context, AccessibilityKeepAliveService::class.java)
-            if (!AccessibilityKeepAlive.isEnabled(context) ||
-                AccessibilityKeepAlive.pinned(context).isEmpty()
-            ) {
+            if (!AccessibilityKeepAlive.isEnabled(context) || AccessibilityKeepAlive.pinned(context).isEmpty()) {
                 runCatching { context.stopService(intent) }
                 return
             }
@@ -75,30 +73,30 @@ class AccessibilityKeepAliveService : Service() {
     private var observer: ContentObserver? = null
     private var lastCheck = 0L
 
-    private val screenOn = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action == Intent.ACTION_SCREEN_ON ||
-                intent.action == Intent.ACTION_USER_PRESENT
-            ) {
-                schedule(1_500L)
+    private val screenOn =
+        object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (intent.action == Intent.ACTION_SCREEN_ON || intent.action == Intent.ACTION_USER_PRESENT) {
+                    schedule(1_500L)
+                }
             }
         }
-    }
 
     override fun onCreate() {
         super.onCreate()
         channel()
         startAsForeground()
 
-        observer = object : ContentObserver(Handler(Looper.getMainLooper())) {
-            override fun onChange(selfChange: Boolean) {
-                schedule(500L)
+        observer =
+            object : ContentObserver(Handler(Looper.getMainLooper())) {
+                override fun onChange(selfChange: Boolean) {
+                    schedule(500L)
+                }
             }
-        }
         contentResolver.registerContentObserver(
             Settings.Secure.getUriFor(Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES),
             false,
-            observer!!
+            observer!!,
         )
 
         registerNotExportedReceiver(
@@ -106,7 +104,7 @@ class AccessibilityKeepAliveService : Service() {
             IntentFilter().apply {
                 addAction(Intent.ACTION_SCREEN_ON)
                 addAction(Intent.ACTION_USER_PRESENT)
-            }
+            },
         )
 
         schedule(0L)
@@ -155,51 +153,53 @@ class AccessibilityKeepAliveService : Service() {
         if (now - lastCheck < MIN_GAP_MS) return
         lastCheck = now
 
-        if (!AccessibilityKeepAlive.isEnabled(this) ||
-            AccessibilityKeepAlive.pinned(this).isEmpty()
-        ) {
+        if (!AccessibilityKeepAlive.isEnabled(this) || AccessibilityKeepAlive.pinned(this).isEmpty()) {
             stopSelf()
             return
         }
 
-        val restored = runCatching { AccessibilitySettings.restoreMissing(this) }
-            .onFailure { Log.w(TAG, "Accessibility check failed", it) }
-            .getOrDefault(false)
+        val restored =
+            runCatching { AccessibilitySettings.restoreMissing(this) }
+                .onFailure { Log.w(TAG, "Accessibility check failed", it) }
+                .getOrDefault(false)
         if (restored) Log.i(TAG, "Restored a pinned accessibility service")
     }
 
     private fun channel() {
-        getSystemService(NotificationManager::class.java).createChannelCompat(
-            CHANNEL_ID,
-            getString(R.string.accessibility_notification_channel),
-            NotificationManager.IMPORTANCE_LOW,
-            showBadge = false
-        )
+        getSystemService(NotificationManager::class.java)
+            .createChannelCompat(
+                CHANNEL_ID,
+                getString(R.string.accessibility_notification_channel),
+                NotificationManager.IMPORTANCE_LOW,
+                showBadge = false,
+            )
     }
 
     private fun startAsForeground() {
-        val open = PendingIntent.getActivity(
-            this,
-            0,
-            Intent(this, MainActivity::class.java),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_system_icon)
-            .setContentTitle(getString(R.string.accessibility_notification_title))
-            .setContentText(getString(R.string.accessibility_notification_text))
-            .setContentIntent(open)
-            .setOngoing(true)
-            .setShowWhen(false)
-            .setCategory(NotificationCompat.CATEGORY_SERVICE)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
-            .build()
+        val open =
+            PendingIntent.getActivity(
+                this,
+                0,
+                Intent(this, MainActivity::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
+        val notification =
+            NotificationCompat.Builder(this, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_system_icon)
+                .setContentTitle(getString(R.string.accessibility_notification_title))
+                .setContentText(getString(R.string.accessibility_notification_text))
+                .setContentIntent(open)
+                .setOngoing(true)
+                .setShowWhen(false)
+                .setCategory(NotificationCompat.CATEGORY_SERVICE)
+                .setPriority(NotificationCompat.PRIORITY_LOW)
+                .build()
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(
                 NOTIFICATION_ID,
                 notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
             )
         } else {
             startForeground(NOTIFICATION_ID, notification)

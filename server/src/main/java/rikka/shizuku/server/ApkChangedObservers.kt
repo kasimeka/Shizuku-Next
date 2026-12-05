@@ -17,8 +17,8 @@ object ApkChangedObservers {
     /**
      * Starts watching the folder that holds [apkPath] and adds [listener].
      *
-     * Returns false when the folder is not there yet, so the caller can retry instead of
-     * leaving the watch unregistered.
+     * Returns false when the folder is not there yet, so the caller can retry instead of leaving the watch
+     * unregistered.
      */
     @JvmStatic
     fun start(apkPath: String, listener: ApkChangedListener): Boolean {
@@ -46,8 +46,7 @@ object ApkChangedObservers {
     /**
      * Removes [listener] from every observer and stops any observer left without listeners.
      *
-     * The map is synchronized while it is iterated because an APK event removes its own
-     * observer from another thread.
+     * The map is synchronized while it is iterated because an APK event removes its own observer from another thread.
      */
     @JvmStatic
     fun stop(listener: ApkChangedListener) {
@@ -87,8 +86,7 @@ class ApkChangedObserver(private val path: String) : FileObserver(path, DELETE) 
     }
 
     /**
-     * Stops the watch on a `base.apk` deletion, removes this observer from the shared map, and
-     * tells every listener.
+     * Stops the watch on a `base.apk` deletion, removes this observer from the shared map, and tells every listener.
      */
     override fun onEvent(event: Int, path: String?) {
         Log.d("ShizukuServer", "onEvent: ${eventToString(event)} $path")

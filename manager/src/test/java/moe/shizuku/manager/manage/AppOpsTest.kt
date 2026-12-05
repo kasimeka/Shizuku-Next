@@ -7,22 +7,24 @@ import org.junit.Test
 /**
  * How the platform's own list of app ops is read.
  *
- * The list used to be fourteen names written into this app; what `appops get` prints is the set
- * the platform will actually accept, vendor additions included, so that is what is shown. The
- * parsing is the part worth holding to: a mode carrying timings, a `Uid mode:` heading that only
- * marks its first line, and an op the app has no sentence for all have to come through cleanly.
+ * The list used to be fourteen names written into this app; what `appops get` prints is the set the platform will
+ * actually accept, vendor additions included, so that is what is shown. The parsing is the part worth holding to: a
+ * mode carrying timings, a `Uid mode:` heading that only marks its first line, and an op the app has no sentence for
+ * all have to come through cleanly.
  */
 class AppOpsTest {
 
     @Test
     fun `a plain op line and a weighted one are both read`() {
-        val modes = PackageTools.parseOpModes(
-            """
-            WAKE_LOCK: deny
-            REQUEST_INSTALL_PACKAGES: deny; rejectTime=+18d22h24m34s647ms ago
-            READ_CONTACTS: allow; duration=+2s
-            """.trimIndent()
-        )
+        val modes =
+            PackageTools.parseOpModes(
+                """
+                WAKE_LOCK: deny
+                REQUEST_INSTALL_PACKAGES: deny; rejectTime=+18d22h24m34s647ms ago
+                READ_CONTACTS: allow; duration=+2s
+                """
+                    .trimIndent()
+            )
 
         assertEquals(OpMode.DENY, modes["WAKE_LOCK"])
         assertEquals(OpMode.DENY, modes["REQUEST_INSTALL_PACKAGES"])
@@ -31,12 +33,14 @@ class AppOpsTest {
 
     @Test
     fun `a uid mode heading is read as its ops, not as an op called Uid mode`() {
-        val modes = PackageTools.parseOpModes(
-            """
-            Uid mode: COARSE_LOCATION: ignore
-            FINE_LOCATION: ignore
-            """.trimIndent()
-        )
+        val modes =
+            PackageTools.parseOpModes(
+                """
+                Uid mode: COARSE_LOCATION: ignore
+                FINE_LOCATION: ignore
+                """
+                    .trimIndent()
+            )
 
         assertEquals(OpMode.IGNORE, modes["COARSE_LOCATION"])
         assertEquals(OpMode.IGNORE, modes["FINE_LOCATION"])

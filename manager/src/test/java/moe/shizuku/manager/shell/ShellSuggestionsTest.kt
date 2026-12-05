@@ -6,32 +6,35 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
- * The shell's suggestion rules, which are decisions about the shape of the word being typed
- * rather than about the device: a dotted token starting with `android` is a permission, another
- * dotted token is a package, anything else is a command.
+ * The shell's suggestion rules, which are decisions about the shape of the word being typed rather than about the
+ * device: a dotted token starting with `android` is a permission, another dotted token is a package, anything else is a
+ * command.
  *
- * Worth testing rather than eyeballing, because the interesting ones cannot be reached by typing
- * on a phone: every permission name contains dots, and a keyboard inserts a space after each of
- * them, so the shell is never actually given `android.permission.C` to react to.
+ * Worth testing rather than eyeballing, because the interesting ones cannot be reached by typing on a phone: every
+ * permission name contains dots, and a keyboard inserts a space after each of them, so the shell is never actually
+ * given `android.permission.C` to react to.
  */
 class ShellSuggestionsTest {
 
-    private val source = SuggestionSource(
-        packages = listOf(
-            "Greenify" to "com.oasisfeng.greenify",
-            "Settings" to "com.android.settings"
-        ),
-        permissions = listOf(
-            "android.permission.CAMERA",
-            "android.permission.READ_LOGS"
+    private val source =
+        SuggestionSource(
+            packages =
+                listOf(
+                    "Greenify" to "com.oasisfeng.greenify",
+                    "Settings" to "com.android.settings",
+                ),
+            permissions =
+                listOf(
+                    "android.permission.CAMERA",
+                    "android.permission.READ_LOGS",
+                ),
         )
-    )
 
     @Test
     fun `a dotted token under the android namespace is a permission`() {
         assertEquals(
             SuggestionKind.PERMISSION,
-            ShellSuggestions.kindOfToken("android.permission.C")
+            ShellSuggestions.kindOfToken("android.permission.C"),
         )
     }
 
@@ -59,7 +62,7 @@ class ShellSuggestionsTest {
     fun `inserting replaces the token and leaves the space for the next one`() {
         assertEquals(
             "pm grant com.oasisfeng.greenify ",
-            ShellSuggestions.insertInto("pm grant com.oasis", "com.oasisfeng.greenify")
+            ShellSuggestions.insertInto("pm grant com.oasis", "com.oasisfeng.greenify"),
         )
     }
 
@@ -130,7 +133,7 @@ class ShellSuggestionsTest {
         val offered = ShellSuggestions.forInput("com.", source)
         assertEquals(
             listOf("com.android.settings", "com.oasisfeng.greenify"),
-            offered.map { it.insert }
+            offered.map { it.insert },
         )
     }
 

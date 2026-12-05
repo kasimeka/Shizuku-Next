@@ -10,15 +10,15 @@ import android.os.Build
 import android.util.Log
 import com.reandroid.apk.ApkModule
 import com.reandroid.archive.FileInputSource
+import java.io.File
 import moe.shizuku.manager.R
 import moe.shizuku.manager.ShizukuApplication
 import moe.shizuku.manager.ktx.registerNotExportedReceiver
+import moe.shizuku.manager.utils.ApkSigner
 import moe.shizuku.manager.utils.STUB_DEX_ASSET
 import moe.shizuku.manager.utils.renameHiddenCopy
 import moe.shizuku.manager.utils.renamePackage
 import moe.shizuku.manager.utils.stubApkModule
-import moe.shizuku.manager.utils.ApkSigner
-import java.io.File
 
 private const val TAG = "ApkUtils"
 
@@ -27,10 +27,10 @@ const val ORIGINAL_PACKAGE_NAME = "moe.shizuku.privileged.api"
 /**
  * The version code the stub is installed with.
  *
- * Above every version of the original app there can ever be, which is the point: the stub exists to
- * hold the original package name while the real app is hidden under another one, and anything the
- * store could publish above it would be offered as an update for a package it does not own. Being
- * over Google Play's own limit (2,100,000,000) is what makes that permanently true.
+ * Above every version of the original app there can ever be, which is the point: the stub exists to hold the original
+ * package name while the real app is hidden under another one, and anything the store could publish above it would be
+ * offered as an update for a package it does not own. Being over Google Play's own limit (2,100,000,000) is what makes
+ * that permanently true.
  */
 private const val STUB_VERSION_CODE = Int.MAX_VALUE
 
@@ -53,12 +53,10 @@ fun File.changePackageName(
     val module = ApkModule.loadApkFile(this)
     // A module whose manifest could not be parsed comes back with none, and passing that on ends
     // in an NPE from somewhere inside the library rather than in a sentence the screen can show.
-    val manifest = module.androidManifest
-        ?: throw IllegalStateException("The APK's manifest could not be read")
+    val manifest = module.androidManifest ?: throw IllegalStateException("The APK's manifest could not be read")
 
     Log.i(TAG, "Changing package name")
-    val oldPkgName = manifest.packageName
-        ?: throw IllegalStateException("The APK's manifest has no package name")
+    val oldPkgName = manifest.packageName ?: throw IllegalStateException("The APK's manifest has no package name")
 
     // Renaming the package renames the app but not everything it is called by. Intent filter
     // actions (`<pkg>.START`, `.STOP`, the watchdog actions, the two request actions), the
@@ -91,15 +89,14 @@ fun File.changePackageName(
 }
 
 /**
- * The APK installed at [pkgName] while the app is hidden, which passes on what clients that still
- * name the app by that package ask for.
+ * The APK installed at [pkgName] while the app is hidden, which passes on what clients that still name the app by that
+ * package ask for.
  *
- * [targetPackage] is the running copy and is written into the stub, so [pkgName] must be a name
- * other than the app's own - the stub has nothing to pass anything to otherwise, and says so.
+ * [targetPackage] is the running copy and is written into the stub, so [pkgName] must be a name other than the app's
+ * own - the stub has nothing to pass anything to otherwise, and says so.
  *
- * The contents are built in [stubApkModule] and only signed here, because the signing key and the
- * file to write live on the device and the manifest does not: see that function for what the stub
- * declares and why it declares so little.
+ * The contents are built in [stubApkModule] and only signed here, because the signing key and the file to write live on
+ * the device and the manifest does not: see that function for what the stub declares and why it declares so little.
  */
 fun createStubApk(pkgName: String, targetPackage: String): File {
     Log.i(TAG, "Assembling the stub APK for $targetPackage")
@@ -125,7 +122,7 @@ fun createStubApk(pkgName: String, targetPackage: String): File {
             // an outdated copy of the original.
             versionName = getVersionName(),
             targetSdk = app.applicationInfo.targetSdkVersion,
-            minSdk = app.applicationInfo.minSdkVersion
+            minSdk = app.applicationInfo.minSdkVersion,
         )
 
     return module.buildAndSign(outFile, maybeCreateSigningKey = true)
@@ -133,7 +130,7 @@ fun createStubApk(pkgName: String, targetPackage: String): File {
 
 private fun ApkModule.buildAndSign(
     outFile: File,
-    maybeCreateSigningKey: Boolean = false
+    maybeCreateSigningKey: Boolean = false,
 ): File {
     Log.i(TAG, "Building new APK")
     val unsignedApk = File(workDir, "unsigned.apk")
@@ -146,31 +143,19 @@ private fun ApkModule.buildAndSign(
     return outFile
 }
 
-fun getAppLabel(): String =
-    app
-        .applicationInfo
-        .loadLabel(appContext.packageManager)
-        .toString()
+fun getAppLabel(): String = app.applicationInfo.loadLabel(appContext.packageManager).toString()
 
-fun getVersionName(): String =
-    appContext
-        .packageManager
-        .getPackageInfo(app.packageName, 0)
-        .versionName
-        .orEmpty()
+fun getVersionName(): String = appContext.packageManager.getPackageInfo(app.packageName, 0).versionName.orEmpty()
 
 fun buildApkFilename(): String {
-    val safeLabel =
-        getAppLabel()
-            .lowercase()
-            .replace("[^a-z0-9._-]".toRegex(), "-")
+    val safeLabel = getAppLabel().lowercase().replace("[^a-z0-9._-]".toRegex(), "-")
 
     return "$safeLabel-${getVersionName()}"
 }
 
 fun Context.installPackage(
     apk: File,
-    cb: ((Boolean, String?) -> Unit)? = null
+    cb: ((Boolean, String?) -> Unit)? = null,
 ) {
     val installer = appContext.packageManager.packageInstaller
 
@@ -179,8 +164,9 @@ fun Context.installPackage(
     // platform will not do that - a fresh install, another installer's app, a throttled repeat - it
     // refuses the session outright or answers PENDING_USER_ACTION, and both are handled: the first
     // by creating it again in the shape that asks, the second by the receiver opening the dialog.
-    val sessionId = runCatching { installer.createSession(silentSessionParams(apk)) }
-        .getOrElse { installer.createSession(plainSessionParams(apk)) }
+    val sessionId =
+        runCatching { installer.createSession(silentSessionParams(apk)) }
+            .getOrElse { installer.createSession(plainSessionParams(apk)) }
     val session = installer.openSession(sessionId)
 
     apk.inputStream().use { input ->
@@ -199,12 +185,11 @@ fun Context.installPackage(
 /**
  * A session that asks the platform to install without a dialog, where it can.
  *
- * `USER_ACTION_NOT_REQUIRED` needs `UPDATE_PACKAGES_WITHOUT_USER_ACTION`, which is a normal
- * permission and is in the manifest; on its own that is not enough for the platform to be silent -
- * it also wants the install to be a self update or one by the app that installed the package, and
- * falls back to the dialog otherwise. `setRequestUpdateOwnership` is the same request in the newer
- * spelling: on Android 14 and up it asks to be the owner of the update, which keeps a later update
- * of the same app silent as well.
+ * `USER_ACTION_NOT_REQUIRED` needs `UPDATE_PACKAGES_WITHOUT_USER_ACTION`, which is a normal permission and is in the
+ * manifest; on its own that is not enough for the platform to be silent - it also wants the install to be a self update
+ * or one by the app that installed the package, and falls back to the dialog otherwise. `setRequestUpdateOwnership` is
+ * the same request in the newer spelling: on Android 14 and up it asks to be the owner of the update, which keeps a
+ * later update of the same app silent as well.
  */
 private fun silentSessionParams(apk: File): PackageInstaller.SessionParams =
     plainSessionParams(apk).apply {
@@ -225,18 +210,16 @@ private fun plainSessionParams(apk: File): PackageInstaller.SessionParams =
 /**
  * Wakes the stub the moment it is installed.
  *
- * A package that has never been started is in the platform's "stopped" state, and a broadcast to a
- * stopped package is dropped unless the sender asked for stopped packages as well. kish does ask,
- * which is why the binder request works straight away, but an automation app does not - so a stub
- * that nothing had woken would sit there answering nothing, silently, until something else happened
- * to start it. One broadcast is enough: the platform clears the state as it delivers it. The status
- * question is the one action here that changes nothing, and its answer is thrown away - the state
- * change is the point, not the reply.
+ * A package that has never been started is in the platform's "stopped" state, and a broadcast to a stopped package is
+ * dropped unless the sender asked for stopped packages as well. kish does ask, which is why the binder request works
+ * straight away, but an automation app does not - so a stub that nothing had woken would sit there answering nothing,
+ * silently, until something else happened to start it. One broadcast is enough: the platform clears the state as it
+ * delivers it. The status question is the one action here that changes nothing, and its answer is thrown away - the
+ * state change is the point, not the reply.
  */
 fun wakeStub(context: Context, stubPackage: String) {
-    val intent = Intent("$stubPackage.WATCHDOG_STATUS")
-        .setPackage(stubPackage)
-        .addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
+    val intent =
+        Intent("$stubPackage.WATCHDOG_STATUS").setPackage(stubPackage).addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
 
     runCatching {
         context.sendOrderedBroadcast(intent, null, null, null, 0, null, null)
@@ -258,7 +241,7 @@ val installerReceiver =
     object : BroadcastReceiver() {
         override fun onReceive(
             context: Context,
-            intent: Intent
+            intent: Intent,
         ) {
             val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
             val msg = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
@@ -282,7 +265,7 @@ val installerReceiver =
 
 private fun Context.createInstallerPendingIntent(
     sessionId: Int,
-    cb: ((Boolean, String?) -> Unit)? = null
+    cb: ((Boolean, String?) -> Unit)? = null,
 ): PendingIntent {
     callback = cb
 

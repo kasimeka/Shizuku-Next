@@ -8,10 +8,9 @@ import org.junit.Test
 /**
  * When the no-network fallback writes the persistent ADB port, and when it takes it back.
  *
- * The port is the one way to start without any network on a device where a hotspot cannot start
- * the server (the FYT 7870 head unit: one radio, SELinux permissive). Everywhere else - above all a
- * phone whose radio holds a hotspot next to Wi-Fi and whose SELinux is enforced - the fallback must
- * never write it.
+ * The port is the one way to start without any network on a device where a hotspot cannot start the server (the FYT
+ * 7870 head unit: one radio, SELinux permissive). Everywhere else - above all a phone whose radio holds a hotspot next
+ * to Wi-Fi and whose SELinux is enforced - the fallback must never write it.
  */
 class AdbPortPersistenceDecisionTest {
 
@@ -22,7 +21,7 @@ class AdbPortPersistenceDecisionTest {
         declined: Boolean = false,
         refusedOnThisBuild: Boolean = false,
         current: Int? = null,
-        wanted: Int = 5555
+        wanted: Int = 5555,
     ) = shouldAutoPersistPort(overLoopback, tcpMode, fallbackDevice, declined, refusedOnThisBuild, current, wanted)
 
     @Test
@@ -106,7 +105,7 @@ class AdbPortPersistenceDecisionTest {
         // unset and getprop prints nothing. That empty read is not "unknown", it is the refusal.
         assertEquals(
             AdbPortPersistence.Outcome.REFUSED,
-            writeOutcome(exitCode = 1, readBack = null, port = 5555)
+            writeOutcome(exitCode = 1, readBack = null, port = 5555),
         )
     }
 
@@ -114,7 +113,7 @@ class AdbPortPersistenceDecisionTest {
     fun `a write that never ran is unknown`() {
         assertEquals(
             AdbPortPersistence.Outcome.UNKNOWN,
-            writeOutcome(exitCode = -1, readBack = null, port = 5555)
+            writeOutcome(exitCode = -1, readBack = null, port = 5555),
         )
     }
 
@@ -122,7 +121,7 @@ class AdbPortPersistenceDecisionTest {
     fun `a write that ran but cannot be read back is unknown`() {
         assertEquals(
             AdbPortPersistence.Outcome.UNKNOWN,
-            writeOutcome(exitCode = 0, readBack = null, port = 5555)
+            writeOutcome(exitCode = 0, readBack = null, port = 5555),
         )
     }
 
@@ -130,7 +129,7 @@ class AdbPortPersistenceDecisionTest {
     fun `a value that reads back is applied`() {
         assertEquals(
             AdbPortPersistence.Outcome.APPLIED,
-            writeOutcome(exitCode = 0, readBack = 5555, port = 5555)
+            writeOutcome(exitCode = 0, readBack = 5555, port = 5555),
         )
     }
 
@@ -138,7 +137,7 @@ class AdbPortPersistenceDecisionTest {
     fun `a value that did not take is refused`() {
         assertEquals(
             AdbPortPersistence.Outcome.REFUSED,
-            writeOutcome(exitCode = 0, readBack = 0, port = 5555)
+            writeOutcome(exitCode = 0, readBack = 0, port = 5555),
         )
     }
 }

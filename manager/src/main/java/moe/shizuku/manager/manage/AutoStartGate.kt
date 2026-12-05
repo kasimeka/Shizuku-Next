@@ -3,14 +3,13 @@ package moe.shizuku.manager.manage
 import android.content.Context
 
 /**
- * The whole autostart list as one switch: on means its apps are denied the op, off means every one
- * of them is allowed again and the list is kept for when it goes back on.
+ * The whole autostart list as one switch: on means its apps are denied the op, off means every one of them is allowed
+ * again and the list is kept for when it goes back on.
  *
- * This is the gate the autostart screen's own switch has, moved out of the screen so a tile and a
- * widget can work the same switch. The rule is the screen's, unchanged: off only reads as off once
- * every app on the list was actually allowed again, because reporting a list as disarmed while the
- * platform is still denying some of it is a switch that lies (issue #101). One that could not be
- * put back leaves the gate on, and the caller is told.
+ * This is the gate the autostart screen's own switch has, moved out of the screen so a tile and a widget can work the
+ * same switch. The rule is the screen's, unchanged: off only reads as off once every app on the list was actually
+ * allowed again, because reporting a list as disarmed while the platform is still denying some of it is a switch that
+ * lies (issue #101). One that could not be put back leaves the gate on, and the caller is told.
  */
 object AutoStartGate {
 

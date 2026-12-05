@@ -20,11 +20,10 @@ import moe.shizuku.manager.ui.theme.LocalTelevision
 /**
  * A list that can be read again: pulled down on a phone, a button on a TV.
  *
- * Pulling is a finger's gesture, and a remote has nothing like it. Walking the focus down a list
- * scrolls it from the D-pad, and the pull indicator answered that scroll - it came down over the
- * top of the list on its way past without anyone asking for a refresh. On a TV the list is a plain
- * box, a thin bar along its top says a read is under way, and [TelevisionRefreshButton] in the
- * screen's bar is what asks for one. On a phone this is [PullToRefreshBox], unchanged.
+ * Pulling is a finger's gesture, and a remote has nothing like it. Walking the focus down a list scrolls it from the
+ * D-pad, and the pull indicator answered that scroll - it came down over the top of the list on its way past without
+ * anyone asking for a refresh. On a TV the list is a plain box, a thin bar along its top says a read is under way, and
+ * [TelevisionRefreshButton] in the screen's bar is what asks for one. On a phone this is [PullToRefreshBox], unchanged.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -32,32 +31,28 @@ fun RefreshBox(
     isRefreshing: Boolean,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
-    content: @Composable BoxScope.() -> Unit
+    content: @Composable BoxScope.() -> Unit,
 ) {
     if (!LocalTelevision.current) {
         PullToRefreshBox(
             isRefreshing = isRefreshing,
             onRefresh = onRefresh,
             modifier = modifier,
-            content = content
+            content = content,
         )
         return
     }
     Box(modifier = modifier) {
         content()
         if (isRefreshing) {
-            LinearProgressIndicator(
-                modifier = Modifier
-                    .align(Alignment.TopCenter)
-                    .fillMaxWidth()
-            )
+            LinearProgressIndicator(modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth())
         }
     }
 }
 
 /**
- * The refresh a [RefreshBox] has on a TV in place of the pull, for the screen's top bar. Off a TV
- * it is nothing: the pull is how a phone asks.
+ * The refresh a [RefreshBox] has on a TV in place of the pull, for the screen's top bar. Off a TV it is nothing: the
+ * pull is how a phone asks.
  */
 @Composable
 fun TelevisionRefreshButton(isRefreshing: Boolean, onRefresh: () -> Unit) {

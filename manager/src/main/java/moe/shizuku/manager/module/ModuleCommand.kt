@@ -11,8 +11,7 @@ enum class ModuleAccessMode(val value: String) {
     FULL("full");
 
     companion object {
-        fun fromValue(value: String?): ModuleAccessMode =
-            entries.firstOrNull { it.value == value } ?: SAFE
+        fun fromValue(value: String?): ModuleAccessMode = entries.firstOrNull { it.value == value } ?: SAFE
     }
 }
 
@@ -22,15 +21,13 @@ fun shellQuote(value: String): String = "'" + value.replace("'", "'\\''") + "'"
 /**
  * The command a module's script is run as.
  *
- * The contract is the ADB module format's, and it is written into this one string rather than passed
- * as a process environment because Shizuku's process creation takes a single command line: a script
- * that sets its own environment is the same thing, and `MODDIR` is what tells a module where it
- * lives, so that none of them have to guess at a path.
+ * The contract is the ADB module format's, and it is written into this one string rather than passed as a process
+ * environment because Shizuku's process creation takes a single command line: a script that sets its own environment is
+ * the same thing, and `MODDIR` is what tells a module where it lives, so that none of them have to guess at a path.
  *
- * `ASH_STANDALONE` is the one that is not obvious: modules are written for Magisk's environment,
- * where `/system/bin/sh` is busybox ash, and a module that says `ash -c` or uses a busybox builtin
- * wants that shell to be standalone rather than to look for its own files somewhere it will not
- * find them.
+ * `ASH_STANDALONE` is the one that is not obvious: modules are written for Magisk's environment, where `/system/bin/sh`
+ * is busybox ash, and a module that says `ash -c` or uses a busybox builtin wants that shell to be standalone rather
+ * than to look for its own files somewhere it will not find them.
  */
 fun moduleScriptCommand(
     module: AdbModule,
@@ -56,10 +53,9 @@ fun moduleScriptCommand(
 /**
  * The limits a module script is run under.
  *
- * A script that never ends would hold a Shizuku process for as long as the phone is on, and one
- * that prints forever would fill the manager's memory with a log nobody can read, so both ends are
- * capped. The exit code is not invented here: `124` is what `timeout` returns, and modules in this
- * format already read it as "you ran out of time".
+ * A script that never ends would hold a Shizuku process for as long as the phone is on, and one that prints forever
+ * would fill the manager's memory with a log nobody can read, so both ends are capped. The exit code is not invented
+ * here: `124` is what `timeout` returns, and modules in this format already read it as "you ran out of time".
  */
 object ModuleRunLimits {
     const val SCRIPT_TIMEOUT_SECONDS = 120
@@ -69,9 +65,9 @@ object ModuleRunLimits {
     /**
      * What a page may ask for with `timeoutSeconds`, and the range the format clamps it to.
      *
-     * A page is the one place a module can ask for a shorter or longer clock than a script gets,
-     * so the range is the format's rather than this app's: less than a second is not a command and
-     * ten minutes is the longest anything is meant to take.
+     * A page is the one place a module can ask for a shorter or longer clock than a script gets, so the range is the
+     * format's rather than this app's: less than a second is not a command and ten minutes is the longest anything is
+     * meant to take.
      */
     const val MIN_WEB_UI_TIMEOUT_SECONDS = 1
     const val MAX_WEB_UI_TIMEOUT_SECONDS = 600

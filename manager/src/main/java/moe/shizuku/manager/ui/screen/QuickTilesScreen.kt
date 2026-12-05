@@ -46,14 +46,13 @@ import moe.shizuku.manager.ui.component.SegmentedListItem
 /**
  * Which of the app's quick settings tiles the system's tile picker offers.
  *
- * The panel has always listed every tile this app declares. That is right for a phone where the
- * shade is a shortcut to the same switches the app already has, and too much for one where the
- * picker is a wall of rows a user never asked for. Each row is one tile service, on by default,
- * and switching it off disables the component the system lists.
+ * The panel has always listed every tile this app declares. That is right for a phone where the shade is a shortcut to
+ * the same switches the app already has, and too much for one where the picker is a wall of rows a user never asked
+ * for. Each row is one tile service, on by default, and switching it off disables the component the system lists.
  *
- * A tile that is already in the shade leaves with the component: the panel has nothing left to
- * bind. Turning it back on makes it available in the picker again, but adding it back to the shade
- * is the panel's own edit, which is where the user put it in the first place.
+ * A tile that is already in the shade leaves with the component: the panel has nothing left to bind. Turning it back on
+ * makes it available in the picker again, but adding it back to the shade is the panel's own edit, which is where the
+ * user put it in the first place.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -84,7 +83,7 @@ fun QuickTilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
                 IconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
                 }
-            }
+            },
         )
 
         val list = tiles
@@ -96,20 +95,21 @@ fun QuickTilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
                 LazyColumn(
                     state = listState,
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(
-                        start = 16.dp,
-                        top = 8.dp,
-                        end = 16.dp,
-                        bottom = bottomPadding
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    contentPadding =
+                        PaddingValues(
+                            start = 16.dp,
+                            top = 8.dp,
+                            end = 16.dp,
+                            bottom = bottomPadding,
+                        ),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     item {
                         Text(
                             text = stringResource(R.string.quick_tiles_summary),
                             modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
                     items(list, key = { it.component.flattenToString() }) { tile ->
@@ -121,13 +121,13 @@ fun QuickTilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
                                         Icon(
                                             painterResource(tile.iconRes),
                                             contentDescription = null,
-                                            modifier = Modifier.size(40.dp)
+                                            modifier = Modifier.size(40.dp),
                                         )
                                     }
                                 },
                                 headlineContent = { Text(tile.label) },
                                 switchState = tile.enabled,
-                                onSwitchChange = { setEnabled(tile, it) }
+                                onSwitchChange = { setEnabled(tile, it) },
                             )
                         }
                     }
@@ -136,7 +136,7 @@ fun QuickTilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
                 ScrollToTopButton(
                     listState = listState,
                     bottomPadding = bottomPadding,
-                    modifier = Modifier.align(Alignment.BottomEnd)
+                    modifier = Modifier.align(Alignment.BottomEnd),
                 )
             }
         }

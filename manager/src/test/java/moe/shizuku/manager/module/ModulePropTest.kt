@@ -10,10 +10,10 @@ import org.junit.Test
 /**
  * Reading a module's `module.prop`.
  *
- * A module is a zip from the internet, so this is the first thing that reads anything the author
- * wrote, and the id it returns is used as a directory name. What it has to get right: an id that
- * could not be a directory name is not a module, and a description or a name holding characters a
- * properties file would treat as syntax is kept exactly as written.
+ * A module is a zip from the internet, so this is the first thing that reads anything the author wrote, and the id it
+ * returns is used as a directory name. What it has to get right: an id that could not be a directory name is not a
+ * module, and a description or a name holding characters a properties file would treat as syntax is kept exactly as
+ * written.
  */
 class ModulePropTest {
 
@@ -21,14 +21,15 @@ class ModulePropTest {
 
     @Test
     fun `a module with the required fields is read`() {
-        val module = prop(
-            "id=my-module",
-            "name=My Module",
-            "version=1.2",
-            "versionCode=12",
-            "author=Someone",
-            "description=Does a thing"
-        )
+        val module =
+            prop(
+                "id=my-module",
+                "name=My Module",
+                "version=1.2",
+                "versionCode=12",
+                "author=Someone",
+                "description=Does a thing",
+            )
 
         assertNotNull(module)
         assertEquals("my-module", module!!.id)
@@ -50,14 +51,15 @@ class ModulePropTest {
 
     @Test
     fun `the optional fields are read when they are there`() {
-        val module = prop(
-            "id=my-module",
-            "name=My Module",
-            "banner=banner.webp",
-            "webui=ui",
-            "action=start.sh",
-            "usesShellBridge=true"
-        )!!
+        val module =
+            prop(
+                "id=my-module",
+                "name=My Module",
+                "banner=banner.webp",
+                "webui=ui",
+                "action=start.sh",
+                "usesShellBridge=true",
+            )!!
 
         assertEquals("banner.webp", module.banner)
         assertEquals("ui", module.webUi)
@@ -67,14 +69,16 @@ class ModulePropTest {
 
     @Test
     fun `comments, blank lines and spacing do not get in the way`() {
-        val module = ModuleProp.parse(
-            """
-            # written by hand
+        val module =
+            ModuleProp.parse(
+                """
+                # written by hand
 
-            id = my-module
-            name = My Module
-            """.trimIndent()
-        )!!
+                id = my-module
+                name = My Module
+                """
+                    .trimIndent()
+            )!!
 
         assertEquals("my-module", module.id)
         assertEquals("My Module", module.name)
@@ -82,11 +86,12 @@ class ModulePropTest {
 
     @Test
     fun `a description keeps the characters a properties file would eat`() {
-        val module = prop(
-            "id=my-module",
-            "name=My Module",
-            "description=Sets a=b, escapes \\n and mentions C:\\Users"
-        )!!
+        val module =
+            prop(
+                "id=my-module",
+                "name=My Module",
+                "description=Sets a=b, escapes \\n and mentions C:\\Users",
+            )!!
 
         assertEquals("Sets a=b, escapes \\n and mentions C:\\Users", module.description)
     }

@@ -26,14 +26,15 @@ object ApkSigner {
         val cert = key.certificate as X509Certificate
 
         ApkSigner.Builder(
-            listOf(
-                ApkSigner.SignerConfig.Builder(
-                    "ShizukuSigner",
-                    key.privateKey,
-                    listOf(cert)
-                ).build()
+                listOf(
+                    ApkSigner.SignerConfig.Builder(
+                            "ShizukuSigner",
+                            key.privateKey,
+                            listOf(cert),
+                        )
+                        .build()
+                )
             )
-        )
             .setInputApk(input)
             .setOutputApk(output)
             .setV1SigningEnabled(false)
@@ -46,12 +47,12 @@ object ApkSigner {
     fun getSigningKey(createIfNeeded: Boolean = false): PrivateKeyEntry =
         if (keystoreFile.exists()) {
             loadKey()
-        } else try {
-            getSelfSigningKey()
-        } catch (e: IOException) {
-            if (createIfNeeded) createSigningKey()
-            else throw IllegalStateException("Signing key does not exist")
-        }
+        } else
+            try {
+                getSelfSigningKey()
+            } catch (e: IOException) {
+                if (createIfNeeded) createSigningKey() else throw IllegalStateException("Signing key does not exist")
+            }
 
     private fun getSelfSigningKey(): PrivateKeyEntry {
         appContext.assets.open(KEYSTORE_NAME).use { input ->
@@ -78,35 +79,40 @@ object ApkSigner {
     }
 
     private fun generatePrivateKeyAndCert(): PrivateKeyCertificatePair {
-        val keyPair = KeyPairGenerator.getInstance("RSA").apply {
-            initialize(2048)
-        }.generateKeyPair()
+        val keyPair =
+            KeyPairGenerator.getInstance("RSA")
+                .apply {
+                    initialize(2048)
+                }
+                .generateKeyPair()
 
         val now = Date()
         val validUntil = Date(now.time + 3650L * 24 * 60 * 60 * 1000)
 
-        val cert = SelfSignedX509.generate(
-            commonName = "Shizuku",
-            serialNumber = BigInteger(63, SecureRandom()).max(BigInteger.ONE),
-            notBefore = now,
-            notAfter = validUntil,
-            publicKey = keyPair.public,
-            privateKey = keyPair.private,
-        )
+        val cert =
+            SelfSignedX509.generate(
+                commonName = "Shizuku",
+                serialNumber = BigInteger(63, SecureRandom()).max(BigInteger.ONE),
+                notBefore = now,
+                notAfter = validUntil,
+                publicKey = keyPair.public,
+                privateKey = keyPair.private,
+            )
 
         return PrivateKeyCertificatePair(keyPair.private, cert)
     }
 
     private fun writeKeyStore(pair: PrivateKeyCertificatePair) {
-        val ks = KeyStore.getInstance("BKS").apply {
-            load(null)
-            setKeyEntry(
-                KEY_ALIAS,
-                pair.privateKey,
-                KEY_PASS.toCharArray(),
-                arrayOf(pair.certificate)
-            )
-        }
+        val ks =
+            KeyStore.getInstance("BKS").apply {
+                load(null)
+                setKeyEntry(
+                    KEY_ALIAS,
+                    pair.privateKey,
+                    KEY_PASS.toCharArray(),
+                    arrayOf(pair.certificate),
+                )
+            }
 
         keystoreFile.outputStream().use {
             ks.store(it, KEYSTORE_PASS.toCharArray())
@@ -114,17 +120,17 @@ object ApkSigner {
     }
 
     private fun loadKey(): PrivateKeyEntry {
-        val ks = KeyStore.getInstance("BKS").apply {
-            load(keystoreFile.inputStream(), KEYSTORE_PASS.toCharArray())
-        }
+        val ks =
+            KeyStore.getInstance("BKS").apply {
+                load(keystoreFile.inputStream(), KEYSTORE_PASS.toCharArray())
+            }
 
-        return ks.getEntry(KEY_ALIAS, KeyStore.PasswordProtection(KEY_PASS.toCharArray()))
-            as PrivateKeyEntry
+        return ks.getEntry(KEY_ALIAS, KeyStore.PasswordProtection(KEY_PASS.toCharArray())) as PrivateKeyEntry
     }
 
     private data class PrivateKeyCertificatePair(
         val privateKey: PrivateKey,
-        val certificate: X509Certificate
+        val certificate: X509Certificate,
     )
 
     @Suppress("DEPRECATION")
@@ -134,16 +140,18 @@ object ApkSigner {
         // deprecated `signatures` is the same certificate the newer field reports - this app
         // has never been through a signing-key rotation - so it is the correct fallback.
         val legacy = Build.VERSION.SDK_INT < Build.VERSION_CODES.P
-        val info = appContext.packageManager.getPackageInfo(
-            appContext.packageName,
-            if (legacy) PackageManager.GET_SIGNATURES else PackageManager.GET_SIGNING_CERTIFICATES
-        )
+        val info =
+            appContext.packageManager.getPackageInfo(
+                appContext.packageName,
+                if (legacy) PackageManager.GET_SIGNATURES else PackageManager.GET_SIGNING_CERTIFICATES,
+            )
 
-        val signers = if (legacy) {
-            info.signatures ?: emptyArray()
-        } else {
-            info.signingInfo?.apkContentsSigners ?: emptyArray()
-        }
+        val signers =
+            if (legacy) {
+                info.signatures ?: emptyArray()
+            } else {
+                info.signingInfo?.apkContentsSigners ?: emptyArray()
+            }
         require(signers.isNotEmpty()) { "No signing certificates found" }
 
         val certBytes = signers[0].toByteArray()
@@ -157,5 +165,4 @@ object ApkSigner {
         val keyCert = this.certificate as X509Certificate
         return appCert.publicKey.encoded.contentEquals(keyCert.publicKey.encoded)
     }
-
 }

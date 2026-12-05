@@ -6,11 +6,11 @@ import java.io.File
 import java.util.concurrent.TimeoutException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.TimeoutCancellationException
 import moe.shizuku.manager.AppConstants
 import moe.shizuku.manager.R
 import moe.shizuku.manager.ShizukuApplication
@@ -38,8 +38,7 @@ object Starter {
         try {
             log?.invoke("\nWaiting for service. This may take up to 1 minute...")
             withTimeout(60_000) {
-                ShizukuStateMachine.asFlow()
-                    .first { it == ShizukuStateMachine.State.RUNNING }
+                ShizukuStateMachine.asFlow().first { it == ShizukuStateMachine.State.RUNNING }
             }
             log?.invoke(serviceStartedMessage)
         } catch (e: TimeoutCancellationException) {
@@ -57,8 +56,7 @@ object Starter {
             ShizukuStateMachine.update()
 
             when {
-                ShizukuStateMachine.isRunning() ->
-                    log?.invoke("\nThe service is still running.\n")
+                ShizukuStateMachine.isRunning() -> log?.invoke("\nThe service is still running.\n")
 
                 // A new start has begun since: the service is being replaced, not gone, and
                 // saying it went away would blame this start for what the next one is doing.
@@ -66,26 +64,23 @@ object Starter {
 
                 // Stopped on purpose is not a service that went away, and the card already
                 // says so: this is the state every deliberate Stop leaves behind.
-                ShizukuSettings.getManuallyStopped() ->
-                    log?.invoke("\nThe service was stopped again.\n")
+                ShizukuSettings.getManuallyStopped() -> log?.invoke("\nThe service was stopped again.\n")
 
                 // A background start (boot, the watchdog, an app asking for the binder) has
                 // no screen to report on, and the watchdog is what acts on a service that
                 // stops by itself: saying it on the home card there would be an alarm about
                 // something nobody asked about.
-                log == null -> Log.i(
-                    AppConstants.TAG,
-                    "The service started and then went away again"
-                )
+                log == null ->
+                    Log.i(
+                        AppConstants.TAG,
+                        "The service started and then went away again",
+                    )
 
                 else -> {
                     log.invoke("\nThe service started and then went away again.\n")
-                    StartStatusReporter.failed(
-                        app.getString(R.string.start_failed_binder_went_away)
-                    )
+                    StartStatusReporter.failed(app.getString(R.string.start_failed_binder_went_away))
                 }
             }
         }
     }
-
 }

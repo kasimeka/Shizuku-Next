@@ -7,10 +7,9 @@ import org.junit.Test
 /**
  * What a stored value of the process-monitor setting means.
  *
- * Worth a test because the sense is inverted and the default is the opposite of what the row
- * shows: the permissions page carries a tick when the monitor is *off*, and a device where the
- * setting has never been written - a null - has the monitor running. Read backwards, that page
- * would claim a change that was never made.
+ * Worth a test because the sense is inverted and the default is the opposite of what the row shows: the permissions
+ * page carries a tick when the monitor is *off*, and a device where the setting has never been written - a null - has
+ * the monitor running. Read backwards, that page would claim a change that was never made.
  */
 class PhantomProcessKillerTest {
 

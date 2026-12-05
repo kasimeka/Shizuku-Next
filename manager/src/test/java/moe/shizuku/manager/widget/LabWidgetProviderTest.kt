@@ -7,10 +7,9 @@ import org.junit.Test
 /**
  * When a switch widget is the card and when it is the mark alone.
  *
- * The launcher reports the width an instance may occupy, and this is the line between a size where
- * the title fits beside the icon and one where it does not. Getting it wrong in one direction clips
- * the name; in the other, a cell-sized widget shows two lines of text in a space that has room for
- * neither.
+ * The launcher reports the width an instance may occupy, and this is the line between a size where the title fits
+ * beside the icon and one where it does not. Getting it wrong in one direction clips the name; in the other, a
+ * cell-sized widget shows two lines of text in a space that has room for neither.
  */
 class LabWidgetProviderTest {
 

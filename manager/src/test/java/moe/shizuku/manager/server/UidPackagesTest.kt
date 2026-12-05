@@ -6,12 +6,11 @@ import org.junit.Test
 import rikka.shizuku.server.UidPackages
 
 /**
- * The reading that decides whether a UID's record - and with it the grants of its apps - is kept or
- * thrown away.
+ * The reading that decides whether a UID's record - and with it the grants of its apps - is kept or thrown away.
  *
- * The case that matters is the one a phone cannot be asked to produce: the packages-for-UID call
- * failing, which is what used to empty a UID's record because an empty answer and a call that never
- * happened were the same thing to the code that read it.
+ * The case that matters is the one a phone cannot be asked to produce: the packages-for-UID call failing, which is what
+ * used to empty a UID's record because an empty answer and a call that never happened were the same thing to the code
+ * that read it.
  */
 class UidPackagesTest {
 
@@ -44,7 +43,7 @@ class UidPackagesTest {
     fun `both readings are believed, since either may have been filtered`() {
         assertEquals(
             setOf("com.example.app", "com.example.other"),
-            UidPackages.of(arrayOf("com.example.app"), listOf("com.example.other"))
+            UidPackages.of(arrayOf("com.example.app"), listOf("com.example.other")),
         )
     }
 

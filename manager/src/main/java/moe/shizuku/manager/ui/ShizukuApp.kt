@@ -10,16 +10,16 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusGroup
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
@@ -34,8 +34,8 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
@@ -86,8 +86,8 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
@@ -116,31 +116,31 @@ import moe.shizuku.manager.ShizukuSettings
 import moe.shizuku.manager.ui.component.TelevisionFocusOutline
 import moe.shizuku.manager.ui.component.televisionFocusShape
 import moe.shizuku.manager.ui.screen.AccessibilityScreen
-import moe.shizuku.manager.ui.screen.AppsScreen
 import moe.shizuku.manager.ui.screen.ActivitiesScreen
+import moe.shizuku.manager.ui.screen.AppToggleFeature
+import moe.shizuku.manager.ui.screen.AppsScreen
+import moe.shizuku.manager.ui.screen.CatalogKind
+import moe.shizuku.manager.ui.screen.CatalogScreen
+import moe.shizuku.manager.ui.screen.DeviceInfoScreen
+import moe.shizuku.manager.ui.screen.DisplayScreen
 import moe.shizuku.manager.ui.screen.FilesScreen
 import moe.shizuku.manager.ui.screen.ForceDarkScreen
 import moe.shizuku.manager.ui.screen.HidingScreen
 import moe.shizuku.manager.ui.screen.HomeScreen
-import moe.shizuku.manager.ui.screen.AppToggleFeature
 import moe.shizuku.manager.ui.screen.InstallerScreen
+import moe.shizuku.manager.ui.screen.IntentsScreen
+import moe.shizuku.manager.ui.screen.LabsScreen
+import moe.shizuku.manager.ui.screen.LabsToggleScreen
+import moe.shizuku.manager.ui.screen.LogScreen
+import moe.shizuku.manager.ui.screen.ManageScreen
+import moe.shizuku.manager.ui.screen.ModulesScreen
+import moe.shizuku.manager.ui.screen.PermissionsScreen
 import moe.shizuku.manager.ui.screen.PowerScreen
 import moe.shizuku.manager.ui.screen.QuickTilesScreen
 import moe.shizuku.manager.ui.screen.RingerLockScreen
 import moe.shizuku.manager.ui.screen.RotationScreen
-import moe.shizuku.manager.ui.screen.IntentsScreen
-import moe.shizuku.manager.ui.screen.DeviceInfoScreen
-import moe.shizuku.manager.ui.screen.DisplayScreen
-import moe.shizuku.manager.ui.screen.LabsScreen
-import moe.shizuku.manager.ui.screen.LogScreen
-import moe.shizuku.manager.ui.screen.LabsToggleScreen
-import moe.shizuku.manager.ui.screen.ManageScreen
-import moe.shizuku.manager.ui.screen.CatalogKind
-import moe.shizuku.manager.ui.screen.CatalogScreen
-import moe.shizuku.manager.ui.screen.PermissionsScreen
 import moe.shizuku.manager.ui.screen.SettingsScreen
 import moe.shizuku.manager.ui.screen.ShellScreen
-import moe.shizuku.manager.ui.screen.ModulesScreen
 import moe.shizuku.manager.ui.screen.StealthScreen
 import moe.shizuku.manager.ui.screen.TerminalScreen
 import moe.shizuku.manager.ui.screen.WifiPasswordsScreen
@@ -152,10 +152,9 @@ import moe.shizuku.manager.ui.theme.ShizukuTheme
 /**
  * A secondary screen shown on top of the tab pager.
  *
- * The first two are what the Labs tab opens, and they are the reason it exists: an app's ops
- * and a shell are things you go to, not places you live, and giving each of them a tab meant
- * the bar spent its whole width on five icons while the two screens behind two of them were
- * mostly empty when you arrived.
+ * The first two are what the Labs tab opens, and they are the reason it exists: an app's ops and a shell are things you
+ * go to, not places you live, and giving each of them a tab meant the bar spent its whole width on five icons while the
+ * two screens behind two of them were mostly empty when you arrived.
  */
 enum class Detail(
     /** The list this screen opens, for the six that are one list with one switch per app. */
@@ -167,9 +166,8 @@ enum class Detail(
     AUTOSTART(AppToggleFeature.AUTOSTART),
 
     /**
-     * The six hiding modes, as one tile. Each mode still has its own detail below, which is what
-     * the list screens are addressed by, but the grid offers this one and the modes are reached
-     * through the screen it opens.
+     * The six hiding modes, as one tile. Each mode still has its own detail below, which is what the list screens are
+     * addressed by, but the grid offers this one and the modes are reached through the screen it opens.
      */
     HIDING,
     HIDE_DEVELOPER_OPTIONS(AppToggleFeature.HIDE_DEVELOPER_OPTIONS),
@@ -224,40 +222,36 @@ enum class Detail(
 }
 
 /**
- * On wide windows (tablets, foldables, desktop mode, mirrored displays) a
- * single-column layout stretched edge to edge looks sparse, so the content is
- * capped at this width and centred. On a phone the window is narrower than the
- * cap, so this has no effect.
+ * On wide windows (tablets, foldables, desktop mode, mirrored displays) a single-column layout stretched edge to edge
+ * looks sparse, so the content is capped at this width and centred. On a phone the window is narrower than the cap, so
+ * this has no effect.
  */
 private val MaxContentWidth = 600.dp
-
-
 
 private data class Tab(
     val label: Int,
     val selectedIcon: ImageVector,
-    val unselectedIcon: ImageVector
+    val unselectedIcon: ImageVector,
 )
 
 /**
- * The key the tab pages' saveable state is filed under, so it survives while a detail screen is
- * the one on screen. One key rather than one per tab: the pager keeps every page it has already
- * visited, so the pages are all inside this one provider and none of them needs its own.
+ * The key the tab pages' saveable state is filed under, so it survives while a detail screen is the one on screen. One
+ * key rather than one per tab: the pager keeps every page it has already visited, so the pages are all inside this one
+ * provider and none of them needs its own.
  */
 private const val TAB_PAGES = "tab-pages"
 
 /**
  * The tab bar's pill, and where the tabs it travels between sit on the bar.
  *
- * Both live above the switch that shows a detail screen, because the bar leaves the composition
- * while a detail is open. Measured again from nothing on the way back, the pill began its travel
- * at the bar's own zero - the left end, which is Home - so coming back from Intents the pill walked
- * the width of the bar to Settings before coming to rest on the tab that had never stopped being
- * the selected one. It is the same shape of bug as the pager's, one level down: state the way back
- * needs was remembered by the thing that goes away.
+ * Both live above the switch that shows a detail screen, because the bar leaves the composition while a detail is open.
+ * Measured again from nothing on the way back, the pill began its travel at the bar's own zero - the left end, which is
+ * Home - so coming back from Intents the pill walked the width of the bar to Settings before coming to rest on the tab
+ * that had never stopped being the selected one. It is the same shape of bug as the pager's, one level down: state the
+ * way back needs was remembered by the thing that goes away.
  *
- * The pill is an [Animatable] rather than an `animateFloatAsState` so that the first place it is
- * given can be given to it rather than travelled to. Only a tab actually chosen is a move.
+ * The pill is an [Animatable] rather than an `animateFloatAsState` so that the first place it is given can be given to
+ * it rather than travelled to. Only a tab actually chosen is a move.
  */
 private class TabPill {
     val bounds = mutableStateMapOf<Int, Rect>()
@@ -268,19 +262,20 @@ private class TabPill {
     var placed = false
 }
 
-private val tabs = listOf(
-    Tab(R.string.tab_home, Icons.Filled.Home, Icons.Outlined.Home),
-    // The two icons their own app uses for these two screens: the panel for what an app is
-    // allowed to do, the stacked layers for the modules that add to it.
-    Tab(R.string.tab_apps, Icons.Filled.AdminPanelSettings, Icons.Outlined.AdminPanelSettings),
-    Tab(R.string.tab_modules, Icons.Filled.Layers, Icons.Outlined.Layers),
-    // Labs holds the things that are gone to rather than lived in: the app-ops list and the
-    // shell to begin with, and whatever else turns out to belong there. Each was a tab of its
-    // own before, which is a lot of the bar for two screens that are mostly a list you read
-    // once, and it also made the shell's own session the price of switching to Settings.
-    Tab(R.string.tab_labs, Icons.Filled.Science, Icons.Outlined.Science),
-    Tab(R.string.tab_settings, Icons.Filled.Settings, Icons.Outlined.Settings),
-)
+private val tabs =
+    listOf(
+        Tab(R.string.tab_home, Icons.Filled.Home, Icons.Outlined.Home),
+        // The two icons their own app uses for these two screens: the panel for what an app is
+        // allowed to do, the stacked layers for the modules that add to it.
+        Tab(R.string.tab_apps, Icons.Filled.AdminPanelSettings, Icons.Outlined.AdminPanelSettings),
+        Tab(R.string.tab_modules, Icons.Filled.Layers, Icons.Outlined.Layers),
+        // Labs holds the things that are gone to rather than lived in: the app-ops list and the
+        // shell to begin with, and whatever else turns out to belong there. Each was a tab of its
+        // own before, which is a lot of the bar for two screens that are mostly a list you read
+        // once, and it also made the shell's own session the price of switching to Settings.
+        Tab(R.string.tab_labs, Icons.Filled.Science, Icons.Outlined.Science),
+        Tab(R.string.tab_settings, Icons.Filled.Settings, Icons.Outlined.Settings),
+    )
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -294,214 +289,227 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
         // Text becomes unreadable in dark themes.
         Surface(
             modifier = Modifier.fillMaxSize(),
-            color = MaterialTheme.colorScheme.background
+            color = MaterialTheme.colorScheme.background,
         ) {
             TelevisionFocusOutline {
-            // Apply the status bar inset exactly once for every screen: the app
-            // bars themselves have no insets, and the Scaffold opts out too.
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .windowInsetsPadding(WindowInsets.statusBars.only(WindowInsetsSides.Top))
-            ) {
-                // Both the open detail and the pager live here, above the switch between
-                // the two, for two reasons: the pager used to be remembered inside the tab
-                // layout, so opening a detail threw it away and closing the detail started
-                // again on the first tab (back from a Settings screen landed on Home). And
-                // neither was saveable, so a rotation dropped both and did the same thing.
-                var detail by rememberSaveable { mutableStateOf<Detail?>(null) }
-                val pagerState = rememberPagerState(pageCount = { tabs.size })
-                val pill = remember { TabPill() }
-                // The pages leave the composition while a detail is open, and where a list is
-                // scrolled to is saveable state - which is discarded when the composable holding
-                // it goes away. So going back from Intents landed at the top of Settings rather
-                // than where it was left, and the pager alone could not fix that: this holds the
-                // state of the pages while they are gone, which is the same thing a navigation
-                // library does, and for the same reason.
-                val pages = rememberSaveableStateHolder()
-                // The tab a TV is on. Kept up here beside the pager for the same reason the
-                // pager is: a detail screen takes the tabs out of the composition, and the way
-                // back should land on the tab it left.
-                var tvTab by rememberSaveable { mutableIntStateOf(0) }
-                // Whether a detail screen has been open, so the TV's tabs coming back after it
-                // put the focus on the page it was opened from rather than on the rail.
-                var tvDetailWasOpen by remember { mutableStateOf(false) }
-                val tvReturn = remember { TelevisionReturn() }
-                val current = detail
+                // Apply the status bar inset exactly once for every screen: the app
+                // bars themselves have no insets, and the Scaffold opts out too.
+                Column(
+                    modifier =
+                        Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars.only(WindowInsetsSides.Top))
+                ) {
+                    // Both the open detail and the pager live here, above the switch between
+                    // the two, for two reasons: the pager used to be remembered inside the tab
+                    // layout, so opening a detail threw it away and closing the detail started
+                    // again on the first tab (back from a Settings screen landed on Home). And
+                    // neither was saveable, so a rotation dropped both and did the same thing.
+                    var detail by rememberSaveable { mutableStateOf<Detail?>(null) }
+                    val pagerState = rememberPagerState(pageCount = { tabs.size })
+                    val pill = remember { TabPill() }
+                    // The pages leave the composition while a detail is open, and where a list is
+                    // scrolled to is saveable state - which is discarded when the composable holding
+                    // it goes away. So going back from Intents landed at the top of Settings rather
+                    // than where it was left, and the pager alone could not fix that: this holds the
+                    // state of the pages while they are gone, which is the same thing a navigation
+                    // library does, and for the same reason.
+                    val pages = rememberSaveableStateHolder()
+                    // The tab a TV is on. Kept up here beside the pager for the same reason the
+                    // pager is: a detail screen takes the tabs out of the composition, and the way
+                    // back should land on the tab it left.
+                    var tvTab by rememberSaveable { mutableIntStateOf(0) }
+                    // Whether a detail screen has been open, so the TV's tabs coming back after it
+                    // put the focus on the page it was opened from rather than on the rail.
+                    var tvDetailWasOpen by remember { mutableStateOf(false) }
+                    val tvReturn = remember { TelevisionReturn() }
+                    val current = detail
 
-                if (current != null) {
-                    SideEffect { tvDetailWasOpen = true }
-                    // A text field's keyboard is dismissed by Back before the screen it is on
-                    // is: without this, typing in the shell and pressing Back to put the
-                    // keyboard away also left the shell for Labs.
-                    val keyboardController = LocalSoftwareKeyboardController.current
-                    val imeVisible = LocalWatch.current && WindowInsets.isImeVisible
-                    BackHandler {
-                        if (imeVisible) {
-                            keyboardController?.hide()
-                        } else {
-                            detail = null
+                    if (current != null) {
+                        SideEffect { tvDetailWasOpen = true }
+                        // A text field's keyboard is dismissed by Back before the screen it is on
+                        // is: without this, typing in the shell and pressing Back to put the
+                        // keyboard away also left the shell for Labs.
+                        val keyboardController = LocalSoftwareKeyboardController.current
+                        val imeVisible = LocalWatch.current && WindowInsets.isImeVisible
+                        BackHandler {
+                            if (imeVisible) {
+                                keyboardController?.hide()
+                            } else {
+                                detail = null
+                            }
                         }
-                    }
-                    CenteredContent(
-                        // A detail screen has no tab bar under it, so it is the one that has
-                        // to keep clear of the navigation bar itself. The tab layout adds
-                        // that inset to its own bottom padding; a detail had none, which on
-                        // a device with navigation buttons put the shell's input row under
-                        // them.
-                        //
-                        // A watch is round and has no navigation bar inset to give that
-                        // band: the last row of a list, and the install button under it,
-                        // were cut by the curve. Keep the same band clear of the edge.
-                        modifier = Modifier
-                            .windowInsetsPadding(
-                                WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)
-                            )
-                            .padding(bottom = if (LocalWatch.current) 24.dp else 0.dp)
-                    ) {
-                        when (current) {
-                            // Both get the bar's padding of zero: a detail has no floating
-                            // bar under it to keep clear of, and this wrapper already keeps
-                            // them off the navigation bar.
-                            Detail.APP_OPS -> ManageScreen(
-                                bottomPadding = 0.dp,
-                                onBack = { detail = null }
-                            )
+                        CenteredContent(
+                            // A detail screen has no tab bar under it, so it is the one that has
+                            // to keep clear of the navigation bar itself. The tab layout adds
+                            // that inset to its own bottom padding; a detail had none, which on
+                            // a device with navigation buttons put the shell's input row under
+                            // them.
+                            //
+                            // A watch is round and has no navigation bar inset to give that
+                            // band: the last row of a list, and the install button under it,
+                            // were cut by the curve. Keep the same band clear of the edge.
+                            modifier =
+                                Modifier.windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
+                                    .padding(bottom = if (LocalWatch.current) 24.dp else 0.dp)
+                        ) {
+                            when (current) {
+                                // Both get the bar's padding of zero: a detail has no floating
+                                // bar under it to keep clear of, and this wrapper already keeps
+                                // them off the navigation bar.
+                                Detail.APP_OPS ->
+                                    ManageScreen(
+                                        bottomPadding = 0.dp,
+                                        onBack = { detail = null },
+                                    )
 
-                            Detail.SHELL -> ShellScreen(bottomPadding = 0.dp, onBack = { detail = null })
-                            // The six hiding modes are one tile in the grid, and this is what
-                            // it opens: all of them, what each covers and whether it is on.
-                            Detail.HIDING -> HidingScreen(
-                                bottomPadding = 0.dp,
-                                onBack = { detail = null },
-                                onOpenDetail = { detail = it }
-                            )
+                                Detail.SHELL -> ShellScreen(bottomPadding = 0.dp, onBack = { detail = null })
+                                // The six hiding modes are one tile in the grid, and this is what
+                                // it opens: all of them, what each covers and whether it is on.
+                                Detail.HIDING ->
+                                    HidingScreen(
+                                        bottomPadding = 0.dp,
+                                        onBack = { detail = null },
+                                        onOpenDetail = { detail = it },
+                                    )
 
-                            Detail.FIREWALL,
-                            Detail.AUTOSTART,
-                            Detail.HIDE_DEVELOPER_OPTIONS,
-                            Detail.HIDE_USB_DEBUGGING,
-                            Detail.HIDE_WIRELESS_DEBUGGING,
-                            Detail.HIDE_ACCESSIBILITY,
-                            Detail.HIDE_PRIVATE_DNS,
-                            Detail.HIDE_VPN -> LabsToggleScreen(
-                                // Every one of these is a list with a switch per app, so the
-                                // feature comes with the screen rather than beside it.
-                                feature = requireNotNull(current.feature),
-                                bottomPadding = 0.dp,
-                                onBack = { detail = null }
-                            )
+                                Detail.FIREWALL,
+                                Detail.AUTOSTART,
+                                Detail.HIDE_DEVELOPER_OPTIONS,
+                                Detail.HIDE_USB_DEBUGGING,
+                                Detail.HIDE_WIRELESS_DEBUGGING,
+                                Detail.HIDE_ACCESSIBILITY,
+                                Detail.HIDE_PRIVATE_DNS,
+                                Detail.HIDE_VPN ->
+                                    LabsToggleScreen(
+                                        // Every one of these is a list with a switch per app, so the
+                                        // feature comes with the screen rather than beside it.
+                                        feature = requireNotNull(current.feature),
+                                        bottomPadding = 0.dp,
+                                        onBack = { detail = null },
+                                    )
 
-                            Detail.DEVICE_INFO -> DeviceInfoScreen(
-                                bottomPadding = 0.dp,
-                                onBack = { detail = null }
-                            )
+                                Detail.DEVICE_INFO ->
+                                    DeviceInfoScreen(
+                                        bottomPadding = 0.dp,
+                                        onBack = { detail = null },
+                                    )
 
-                            Detail.FORCE_DARK -> ForceDarkScreen(
-                                bottomPadding = 0.dp,
-                                onBack = { detail = null }
-                            )
+                                Detail.FORCE_DARK ->
+                                    ForceDarkScreen(
+                                        bottomPadding = 0.dp,
+                                        onBack = { detail = null },
+                                    )
 
-                            Detail.RINGER_LOCK -> RingerLockScreen(
-                                bottomPadding = 0.dp,
-                                onBack = { detail = null }
-                            )
+                                Detail.RINGER_LOCK ->
+                                    RingerLockScreen(
+                                        bottomPadding = 0.dp,
+                                        onBack = { detail = null },
+                                    )
 
-                            Detail.ACTIVITIES -> ActivitiesScreen(
-                                bottomPadding = 0.dp,
-                                onBack = { detail = null }
-                            )
+                                Detail.ACTIVITIES ->
+                                    ActivitiesScreen(
+                                        bottomPadding = 0.dp,
+                                        onBack = { detail = null },
+                                    )
 
-                            Detail.QUICK_TILES -> QuickTilesScreen(
-                                bottomPadding = 0.dp,
-                                onBack = { detail = null }
-                            )
+                                Detail.QUICK_TILES ->
+                                    QuickTilesScreen(
+                                        bottomPadding = 0.dp,
+                                        onBack = { detail = null },
+                                    )
 
-                            Detail.WIFI_PASSWORDS -> WifiPasswordsScreen(
-                                bottomPadding = 0.dp,
-                                onBack = { detail = null }
-                            )
+                                Detail.WIFI_PASSWORDS ->
+                                    WifiPasswordsScreen(
+                                        bottomPadding = 0.dp,
+                                        onBack = { detail = null },
+                                    )
 
-                            Detail.FILES -> FilesScreen(
-                                bottomPadding = 0.dp,
-                                onBack = { detail = null }
-                            )
+                                Detail.FILES ->
+                                    FilesScreen(
+                                        bottomPadding = 0.dp,
+                                        onBack = { detail = null },
+                                    )
 
-                            Detail.INSTALL -> InstallerScreen(
-                                path = null,
-                                bottomPadding = 0.dp,
-                                onBack = { detail = null }
-                            )
+                                Detail.INSTALL ->
+                                    InstallerScreen(
+                                        path = null,
+                                        bottomPadding = 0.dp,
+                                        onBack = { detail = null },
+                                    )
 
+                                Detail.DISPLAY ->
+                                    DisplayScreen(
+                                        bottomPadding = 0.dp,
+                                        onBack = { detail = null },
+                                    )
 
-                            Detail.DISPLAY -> DisplayScreen(
-                                bottomPadding = 0.dp,
-                                onBack = { detail = null }
-                            )
+                                Detail.ROTATION ->
+                                    RotationScreen(
+                                        bottomPadding = 0.dp,
+                                        onBack = { detail = null },
+                                    )
 
-                            Detail.ROTATION -> RotationScreen(
-                                bottomPadding = 0.dp,
-                                onBack = { detail = null }
-                            )
+                                Detail.POWER ->
+                                    PowerScreen(
+                                        bottomPadding = 0.dp,
+                                        onBack = { detail = null },
+                                    )
 
-                            Detail.POWER -> PowerScreen(
-                                bottomPadding = 0.dp,
-                                onBack = { detail = null }
-                            )
+                                Detail.LOG ->
+                                    LogScreen(
+                                        bottomPadding = 0.dp,
+                                        onBack = { detail = null },
+                                    )
 
-                            Detail.LOG -> LogScreen(
-                                bottomPadding = 0.dp,
-                                onBack = { detail = null }
-                            )
+                                Detail.MORE_APPS ->
+                                    CatalogScreen(
+                                        kind = CatalogKind.APPS,
+                                        // The apps list is not modules, so nothing here can be
+                                        // already installed as one.
+                                        installedKeys = emptySet(),
+                                        onBack = { detail = null },
+                                        onInstalled = {},
+                                    )
 
-                            Detail.MORE_APPS -> CatalogScreen(
-                                kind = CatalogKind.APPS,
-                                // The apps list is not modules, so nothing here can be
-                                // already installed as one.
-                                installedKeys = emptySet(),
-                                onBack = { detail = null },
-                                onInstalled = {}
-                            )
-
-                            Detail.STEALTH -> StealthScreen(onBack = { detail = null })
-                            Detail.TERMINAL -> TerminalScreen(onBack = { detail = null })
-                            Detail.INTENTS -> IntentsScreen(onBack = { detail = null })
-                            Detail.PERMISSIONS -> PermissionsScreen(onBack = { detail = null })
-                            Detail.ACCESSIBILITY -> AccessibilityScreen(
-                                bottomPadding = 0.dp,
-                                onBack = { detail = null }
-                            )
+                                Detail.STEALTH -> StealthScreen(onBack = { detail = null })
+                                Detail.TERMINAL -> TerminalScreen(onBack = { detail = null })
+                                Detail.INTENTS -> IntentsScreen(onBack = { detail = null })
+                                Detail.PERMISSIONS -> PermissionsScreen(onBack = { detail = null })
+                                Detail.ACCESSIBILITY ->
+                                    AccessibilityScreen(
+                                        bottomPadding = 0.dp,
+                                        onBack = { detail = null },
+                                    )
+                            }
                         }
-                    }
-                } else if (LocalTelevision.current) {
-                    TelevisionTabs(
-                        selected = tvTab,
-                        onSelect = { tvTab = it },
-                        pages = pages,
-                        focusPageFirst = tvDetailWasOpen,
-                        returnFocus = tvReturn,
-                        onOpenDetail = {
-                            tvReturn.detail = it
-                            detail = it
-                        },
-                        onRunSetup = onRunSetup
-                    )
-                } else {
-                    pages.SaveableStateProvider(TAB_PAGES) {
-                        MainTabs(
-                            pagerState = pagerState,
-                            pill = pill,
-                            alwaysShowNavigationBar = alwaysShowNavigationBar,
-                            onAlwaysShowNavigationBarChange = {
-                                ShizukuSettings.setAlwaysShowNavigationBar(it)
-                                alwaysShowNavigationBar = it
+                    } else if (LocalTelevision.current) {
+                        TelevisionTabs(
+                            selected = tvTab,
+                            onSelect = { tvTab = it },
+                            pages = pages,
+                            focusPageFirst = tvDetailWasOpen,
+                            returnFocus = tvReturn,
+                            onOpenDetail = {
+                                tvReturn.detail = it
+                                detail = it
                             },
-                            onOpenDetail = { detail = it },
-                            onRunSetup = onRunSetup
+                            onRunSetup = onRunSetup,
                         )
+                    } else {
+                        pages.SaveableStateProvider(TAB_PAGES) {
+                            MainTabs(
+                                pagerState = pagerState,
+                                pill = pill,
+                                alwaysShowNavigationBar = alwaysShowNavigationBar,
+                                onAlwaysShowNavigationBarChange = {
+                                    ShizukuSettings.setAlwaysShowNavigationBar(it)
+                                    alwaysShowNavigationBar = it
+                                },
+                                onOpenDetail = { detail = it },
+                                onRunSetup = onRunSetup,
+                            )
+                        }
                     }
                 }
-            }
             }
         }
     }
@@ -510,44 +518,50 @@ fun ShizukuApp(onRunSetup: () -> Unit) {
 @Composable
 private fun CenteredContent(
     modifier: Modifier = Modifier,
-    content: @Composable () -> Unit
+    content: @Composable () -> Unit,
 ) {
     Box(
         modifier = modifier.fillMaxSize(),
-        contentAlignment = Alignment.TopCenter
+        contentAlignment = Alignment.TopCenter,
     ) {
         Box(
-            modifier = Modifier
-                // widthIn must come first: fillMaxWidth sets min == max, which
-                // would defeat a later widthIn cap.
-                .widthIn(max = MaxContentWidth)
-                .fillMaxWidth()
-                .fillMaxHeight()
+            modifier =
+                Modifier
+                    // widthIn must come first: fillMaxWidth sets min == max, which
+                    // would defeat a later widthIn cap.
+                    .widthIn(max = MaxContentWidth)
+                    .fillMaxWidth()
+                    .fillMaxHeight()
         ) {
             content()
         }
     }
 }
 
-internal enum class BackAction { GO_HOME, EXIT, SHOW_HINT }
+internal enum class BackAction {
+    GO_HOME,
+    EXIT,
+    SHOW_HINT,
+}
 
 /**
  * What a back press means, from the tab it was pressed on and the one before it.
  *
- * Back is not a history: it takes any tab to Home, the app's root. From Home, a second press
- * within [windowMs] leaves the app, and a first press explains that. Keeping the decision here
- * rather than in the handler is what lets the test state it without a device.
+ * Back is not a history: it takes any tab to Home, the app's root. From Home, a second press within [windowMs] leaves
+ * the app, and a first press explains that. Keeping the decision here rather than in the handler is what lets the test
+ * state it without a device.
  */
 internal fun backAction(
     page: Int,
     lastBackAt: Long,
     now: Long,
-    windowMs: Long = 2_000L
-): BackAction = when {
-    page != 0 -> BackAction.GO_HOME
-    lastBackAt != 0L && now - lastBackAt in 0L..windowMs -> BackAction.EXIT
-    else -> BackAction.SHOW_HINT
-}
+    windowMs: Long = 2_000L,
+): BackAction =
+    when {
+        page != 0 -> BackAction.GO_HOME
+        lastBackAt != 0L && now - lastBackAt in 0L..windowMs -> BackAction.EXIT
+        else -> BackAction.SHOW_HINT
+    }
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -557,7 +571,7 @@ private fun MainTabs(
     alwaysShowNavigationBar: Boolean,
     onAlwaysShowNavigationBarChange: (Boolean) -> Unit,
     onOpenDetail: (Detail) -> Unit,
-    onRunSetup: () -> Unit
+    onRunSetup: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -621,13 +635,12 @@ private fun MainTabs(
     // kept so the tab bar can show it without a second pass over the same packages.
     var grantedCount by remember { mutableIntStateOf(0) }
 
-    val scrollBehavior = if (alwaysShowNavigationBar) {
-        null
-    } else {
-        FloatingToolbarDefaults.exitAlwaysScrollBehavior(
-            exitDirection = FloatingToolbarExitDirection.Bottom
-        )
-    }
+    val scrollBehavior =
+        if (alwaysShowNavigationBar) {
+            null
+        } else {
+            FloatingToolbarDefaults.exitAlwaysScrollBehavior(exitDirection = FloatingToolbarExitDirection.Bottom)
+        }
     // The bar's height as a constant, rather than as something it reports back. Measuring it
     // and feeding that measurement into every page as bottom padding made the pages re-lay out
     // whenever the bar re-measured mid-animation — a scroll, a tab change — which is what read
@@ -636,32 +649,28 @@ private fun MainTabs(
     // The watch bar is a smaller pill, raised clear of the round display's bottom edge. Its
     // 48dp height plus the 24dp lift is what the pages have to keep clear of, not the phone
     // toolbar's 80dp.
-    val bottomPadding = if (LocalWatch.current) {
-        72.dp + navigationBottom
-    } else {
-        FloatingToolbarDefaults.ContainerSize +
-            FloatingToolbarDefaults.ScreenOffset +
-            navigationBottom
-    }
+    val bottomPadding =
+        if (LocalWatch.current) {
+            72.dp + navigationBottom
+        } else {
+            FloatingToolbarDefaults.ContainerSize + FloatingToolbarDefaults.ScreenOffset + navigationBottom
+        }
 
     Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .then(
-                if (scrollBehavior != null) Modifier.nestedScroll(scrollBehavior)
-                else Modifier
-            )
+        modifier =
+            Modifier.fillMaxSize().then(if (scrollBehavior != null) Modifier.nestedScroll(scrollBehavior) else Modifier)
     ) {
         CenteredContent(
             // Reserve the watch bar's band instead of letting the pager run underneath it.
             // The pages still keep their own bottom padding for the scrollable end, but the
             // viewport now stops above the pill, so a button at the bottom of a page is never
             // hidden behind it.
-            modifier = if (LocalWatch.current && !modulesFullscreen) {
-                Modifier.padding(bottom = bottomPadding)
-            } else {
-                Modifier
-            }
+            modifier =
+                if (LocalWatch.current && !modulesFullscreen) {
+                    Modifier.padding(bottom = bottomPadding)
+                } else {
+                    Modifier
+                }
         ) {
             HorizontalPager(
                 state = pagerState,
@@ -673,7 +682,7 @@ private fun MainTabs(
                 // and it is also what keeps a tab's contents across a visit - the android
                 // tab bar's own pages are cheap to hold, and only the rows on screen are
                 // ever built.
-                beyondViewportPageCount = tabs.size
+                beyondViewportPageCount = tabs.size,
             ) { page ->
                 // Each page is told whether it is the one on screen, because the pager
                 // composes the page being dragged in as well. The two that read every
@@ -685,26 +694,29 @@ private fun MainTabs(
                 val active = page == pagerState.settledPage
                 when (page) {
                     0 -> HomeScreen(bottomPadding = bottomPadding)
-                    1 -> AppsScreen(
-                        bottomPadding = bottomPadding,
-                        active = active,
-                        warmUp = warmUp,
-                        onGrantedCount = { grantedCount = it }
-                    )
-                    2 -> ModulesScreen(
-                        bottomPadding = bottomPadding,
-                        active = active,
-                        onFullscreenChange = { modulesFullscreen = it }
-                    )
+                    1 ->
+                        AppsScreen(
+                            bottomPadding = bottomPadding,
+                            active = active,
+                            warmUp = warmUp,
+                            onGrantedCount = { grantedCount = it },
+                        )
+                    2 ->
+                        ModulesScreen(
+                            bottomPadding = bottomPadding,
+                            active = active,
+                            onFullscreenChange = { modulesFullscreen = it },
+                        )
                     3 -> LabsScreen(bottomPadding = bottomPadding, onOpenDetail = onOpenDetail)
-                    4 -> SettingsScreen(
-                        bottomPadding = bottomPadding,
-                        onOpenDetail = onOpenDetail,
-                        onRunSetup = onRunSetup,
-                        showNavigationBarSetting = true,
-                        alwaysShowNavigationBar = alwaysShowNavigationBar,
-                        onAlwaysShowNavigationBarChange = onAlwaysShowNavigationBarChange
-                    )
+                    4 ->
+                        SettingsScreen(
+                            bottomPadding = bottomPadding,
+                            onOpenDetail = onOpenDetail,
+                            onRunSetup = onRunSetup,
+                            showNavigationBarSetting = true,
+                            alwaysShowNavigationBar = alwaysShowNavigationBar,
+                            onAlwaysShowNavigationBarChange = onAlwaysShowNavigationBarChange,
+                        )
                 }
             }
         }
@@ -721,7 +733,7 @@ private fun MainTabs(
                         scope.launch { pagerState.scrollToPage(index) }
                     }
                 },
-                modifier = Modifier.align(Alignment.BottomCenter)
+                modifier = Modifier.align(Alignment.BottomCenter),
             )
         } else if (!modulesFullscreen) {
             // The bar's own band, and the fade the pages run into. It is drawn here rather than
@@ -731,22 +743,22 @@ private fun MainTabs(
             // A gradient and not a blur: blurring a scrolling page means drawing it into an
             // offscreen layer and re-blurring it every frame.
             Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    // Before the insets, so the fade reaches the bottom of the screen instead of
-                    // stopping at the top of the gesture area: below the bar is page the bar is
-                    // floating over too. It lands on the colour the pages themselves draw, so it
-                    // dissolves into them in every theme, black included.
-                    .background(
-                        Brush.verticalGradient(
-                            0f to Color.Transparent,
-                            1f to MaterialTheme.colorScheme.background
+                modifier =
+                    Modifier.align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        // Before the insets, so the fade reaches the bottom of the screen instead of
+                        // stopping at the top of the gesture area: below the bar is page the bar is
+                        // floating over too. It lands on the colour the pages themselves draw, so it
+                        // dissolves into them in every theme, black included.
+                        .background(
+                            Brush.verticalGradient(
+                                0f to Color.Transparent,
+                                1f to MaterialTheme.colorScheme.background,
+                            )
                         )
-                    )
-                    .windowInsetsPadding(WindowInsets.navigationBars)
-                    .padding(bottom = FloatingToolbarDefaults.ScreenOffset),
-                contentAlignment = Alignment.TopCenter
+                        .windowInsetsPadding(WindowInsets.navigationBars)
+                        .padding(bottom = FloatingToolbarDefaults.ScreenOffset),
+                contentAlignment = Alignment.TopCenter,
             ) {
                 // The bar hides by moving down by its own height, and it stands clear of the
                 // gesture area — so it came to rest exactly that gap above the bottom of the
@@ -758,7 +770,7 @@ private fun MainTabs(
                 // otherwise leave the bar sitting against its left edge.
                 Box(
                     modifier = Modifier.fillMaxWidth().clipToBounds(),
-                    contentAlignment = Alignment.Center
+                    contentAlignment = Alignment.Center,
                 ) {
                     // Where each tab sits on the bar, so the selected pill can be drawn between
                     // them: one shape that travels reads as a move, where a container colour that
@@ -766,10 +778,11 @@ private fun MainTabs(
                     // is measured from the tab itself, so it is the tab's own size wherever the
                     // bar's padding puts it.
                     val selectedBounds = pill.bounds[pagerState.currentPage]
-                    val pillSpec = spring<Float>(
-                        dampingRatio = Spring.DampingRatioLowBouncy,
-                        stiffness = Spring.StiffnessLow
-                    )
+                    val pillSpec =
+                        spring<Float>(
+                            dampingRatio = Spring.DampingRatioLowBouncy,
+                            stiffness = Spring.StiffnessLow,
+                        )
                     LaunchedEffect(selectedBounds) {
                         val bounds = selectedBounds ?: return@LaunchedEffect
                         if (pill.placed) {
@@ -789,42 +802,42 @@ private fun MainTabs(
                         expanded = true,
                         modifier = Modifier,
                         contentPadding = PaddingValues(0.dp),
-                        scrollBehavior = scrollBehavior
+                        scrollBehavior = scrollBehavior,
                     ) {
                         Row(
-                            modifier = Modifier
-                                .heightIn(min = FloatingToolbarDefaults.ContainerSize)
-                                .then(
-                                    if (LocalAmoledTheme.current) {
-                                        Modifier.border(
-                                            width = 1.dp,
-                                            color = MaterialTheme.colorScheme.outlineVariant,
-                                            shape = FloatingToolbarDefaults.ContainerShape
-                                        )
-                                    } else {
-                                        Modifier
-                                    }
-                                )
-                                .padding(FloatingToolbarDefaults.ContentPadding)
-                                // Last in the chain on purpose: the padding sits outside the Row, so
-                                // drawing here happens in the same space the tabs are placed in, and
-                                // their measured bounds can be used as they are.
-                                .drawWithContent {
-                                    val bounds = selectedBounds
-                                    val left = pill.left.value
-                                    val width = pill.width.value
-                                    if (bounds != null && width > 0f) {
-                                        drawRoundRect(
-                                            color = pillColor,
-                                            topLeft = Offset(left, bounds.top),
-                                            size = Size(width, bounds.height),
-                                            cornerRadius = CornerRadius(bounds.height / 2f)
-                                        )
-                                    }
-                                    drawContent()
-                                },
+                            modifier =
+                                Modifier.heightIn(min = FloatingToolbarDefaults.ContainerSize)
+                                    .then(
+                                        if (LocalAmoledTheme.current) {
+                                            Modifier.border(
+                                                width = 1.dp,
+                                                color = MaterialTheme.colorScheme.outlineVariant,
+                                                shape = FloatingToolbarDefaults.ContainerShape,
+                                            )
+                                        } else {
+                                            Modifier
+                                        }
+                                    )
+                                    .padding(FloatingToolbarDefaults.ContentPadding)
+                                    // Last in the chain on purpose: the padding sits outside the Row, so
+                                    // drawing here happens in the same space the tabs are placed in, and
+                                    // their measured bounds can be used as they are.
+                                    .drawWithContent {
+                                        val bounds = selectedBounds
+                                        val left = pill.left.value
+                                        val width = pill.width.value
+                                        if (bounds != null && width > 0f) {
+                                            drawRoundRect(
+                                                color = pillColor,
+                                                topLeft = Offset(left, bounds.top),
+                                                size = Size(width, bounds.height),
+                                                cornerRadius = CornerRadius(bounds.height / 2f),
+                                            )
+                                        }
+                                        drawContent()
+                                    },
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
                             tabs.forEachIndexed { index, tab ->
                                 val selected = pagerState.currentPage == index
@@ -832,41 +845,45 @@ private fun MainTabs(
                                 // checked state, because the pill behind it is still travelling when
                                 // the state flips: a flip would leave the icon dark on a pill that has
                                 // not arrived yet.
-                                val iconColor by animateColorAsState(
-                                    targetValue = if (selected) {
-                                        MaterialTheme.colorScheme.onSecondaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                    animationSpec = MaterialTheme.motionScheme
-                                        .defaultEffectsSpec<Color>(),
-                                    label = "tabIconColor"
-                                )
+                                val iconColor by
+                                    animateColorAsState(
+                                        targetValue =
+                                            if (selected) {
+                                                MaterialTheme.colorScheme.onSecondaryContainer
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            },
+                                        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Color>(),
+                                        label = "tabIconColor",
+                                    )
                                 ToggleButton(
                                     checked = selected,
-                                    modifier = Modifier.onGloballyPositioned {
-                                        pill.bounds[index] = it.boundsInParent()
+                                    modifier =
+                                        Modifier.onGloballyPositioned {
+                                            pill.bounds[index] = it.boundsInParent()
+                                        },
+                                    onCheckedChange = {
+                                        // Straight to the page, not through the ones between: the pager
+                                        // composes what it scrolls past, so going from Settings to Home
+                                        // started loading the Manage tab's six hundred apps on the way.
+                                        // Swiping still animates, because that is the gesture.
+                                        if (!selected) scope.launch { pagerState.scrollToPage(index) }
                                     },
-                                onCheckedChange = {
-                                    // Straight to the page, not through the ones between: the pager
-                                    // composes what it scrolls past, so going from Settings to Home
-                                    // started loading the Manage tab's six hundred apps on the way.
-                                    // Swiping still animates, because that is the gesture.
-                                    if (!selected) scope.launch { pagerState.scrollToPage(index) }
-                                },
-                                    shapes = ToggleButtonShapes(
-                                        shape = CircleShape,
-                                        pressedShape = CircleShape,
-                                        checkedShape = CircleShape
-                                    ),
-                                    colors = ToggleButtonDefaults.toggleButtonColors(
-                                        // Transparent either way: the pill is drawn by the bar, so the
-                                        // button must not draw a second one under it.
-                                        containerColor = Color.Transparent,
-                                        contentColor = iconColor,
-                                        checkedContainerColor = Color.Transparent,
-                                        checkedContentColor = iconColor
-                                    )
+                                    shapes =
+                                        ToggleButtonShapes(
+                                            shape = CircleShape,
+                                            pressedShape = CircleShape,
+                                            checkedShape = CircleShape,
+                                        ),
+                                    colors =
+                                        ToggleButtonDefaults.toggleButtonColors(
+                                            // Transparent either way: the pill is drawn by the bar, so the
+                                            // button must not draw a second one under it.
+                                            containerColor = Color.Transparent,
+                                            contentColor = iconColor,
+                                            checkedContainerColor = Color.Transparent,
+                                            checkedContentColor = iconColor,
+                                        ),
                                 ) {
                                     // Icons only, with the name kept for anyone reading it aloud: a
                                     // label that grows out of the selected tab makes the bar wider
@@ -884,22 +901,20 @@ private fun MainTabs(
                                                 // the badge's own default, which is the error red:
                                                 // a count of granted apps is not a problem, and
                                                 // the container role is the accent's quiet one.
-                                                Badge(
-                                                    containerColor = MaterialTheme.colorScheme
-                                                        .primaryContainer
-                                                ) { Text(grantedCount.toString()) }
+                                                Badge(containerColor = MaterialTheme.colorScheme.primaryContainer) {
+                                                    Text(grantedCount.toString())
+                                                }
                                             }
                                         }
                                     ) {
                                         Crossfade(
                                             targetState = selected,
-                                            animationSpec = MaterialTheme.motionScheme
-                                                .defaultEffectsSpec<Float>(),
-                                            label = "tabIcon"
+                                            animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>(),
+                                            label = "tabIcon",
                                         ) { isSelected ->
                                             Icon(
                                                 if (isSelected) tab.selectedIcon else tab.unselectedIcon,
-                                                contentDescription = stringResource(tab.label)
+                                                contentDescription = stringResource(tab.label),
                                             )
                                         }
                                     }
@@ -916,55 +931,52 @@ private fun MainTabs(
 /**
  * The phone's floating toolbar is a five-item bar wide enough to outgrow a round watch.
  *
- * This is the same five destinations in a 216dp pill, with 36dp targets and no scroll hiding:
- * it stays visible, sits above the curved bottom edge, and every tab can be reached without a
- * swipe. The phone and TV keep their own bars.
+ * This is the same five destinations in a 216dp pill, with 36dp targets and no scroll hiding: it stays visible, sits
+ * above the curved bottom edge, and every tab can be reached without a swipe. The phone and TV keep their own bars.
  */
 @Composable
 private fun WatchTabBar(
     pagerState: PagerState,
     grantedCount: Int,
     onSelect: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     Surface(
-        modifier = modifier
-            // The pager is a full-screen scrolling sibling. Keep the bar above it in the hit
-            // test as well as in the drawing order, or a tap on a tab can land on the page row
-            // sitting underneath the pill.
-            .zIndex(1f)
-            .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
-            .padding(bottom = 24.dp)
-            .width(216.dp)
-            .height(48.dp),
+        modifier =
+            modifier
+                // The pager is a full-screen scrolling sibling. Keep the bar above it in the hit
+                // test as well as in the drawing order, or a tap on a tab can land on the page row
+                // sitting underneath the pill.
+                .zIndex(1f)
+                .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom))
+                .padding(bottom = 24.dp)
+                .width(216.dp)
+                .height(48.dp),
         shape = CircleShape,
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
-        tonalElevation = 3.dp
+        tonalElevation = 3.dp,
     ) {
         Row(
             modifier = Modifier.fillMaxSize().padding(horizontal = 10.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             tabs.forEachIndexed { index, tab ->
                 val selected = pagerState.currentPage == index
                 Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (selected) MaterialTheme.colorScheme.secondaryContainer
-                            else Color.Transparent
-                        )
-                        .clickable { if (!selected) onSelect(index) },
-                    contentAlignment = Alignment.Center
+                    modifier =
+                        Modifier.size(36.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent
+                            )
+                            .clickable { if (!selected) onSelect(index) },
+                    contentAlignment = Alignment.Center,
                 ) {
                     BadgedBox(
                         badge = {
                             if (index == 1 && grantedCount > 0) {
-                                Badge(
-                                    containerColor = MaterialTheme.colorScheme.primaryContainer
-                                ) {
+                                Badge(containerColor = MaterialTheme.colorScheme.primaryContainer) {
                                     Text(grantedCount.toString())
                                 }
                             }
@@ -974,11 +986,12 @@ private fun WatchTabBar(
                             imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
                             contentDescription = stringResource(tab.label),
                             modifier = Modifier.size(20.dp),
-                            tint = if (selected) {
-                                MaterialTheme.colorScheme.onSecondaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            }
+                            tint =
+                                if (selected) {
+                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
                         )
                     }
                 }
@@ -988,28 +1001,26 @@ private fun WatchTabBar(
 }
 
 /**
- * The overscan a TV may cut from every edge. Televisions are free to crop the picture, and the
- * guidance for what is always safe to draw in is about five percent of the screen: 48dp at the
- * sides and 27dp at the top and bottom of a 960 x 540dp screen.
+ * The overscan a TV may cut from every edge. Televisions are free to crop the picture, and the guidance for what is
+ * always safe to draw in is about five percent of the screen: 48dp at the sides and 27dp at the top and bottom of a 960
+ * x 540dp screen.
  */
 private val TelevisionSafeHorizontal = 48.dp
 private val TelevisionSafeVertical = 27.dp
 
 /**
- * The tabs on a TV: the same five pages, with the bar as a column down the left edge instead
- * of a row floating along the bottom.
+ * The tabs on a TV: the same five pages, with the bar as a column down the left edge instead of a row floating along
+ * the bottom.
  *
- * The floating bar is a thumb's bar. It hides as a page scrolls, which a remote has no gesture
- * to undo, and it can only be reached by walking the focus down past everything on the page.
- * A rail on the left is always there and always one press away: left from anywhere on a page.
+ * The floating bar is a thumb's bar. It hides as a page scrolls, which a remote has no gesture to undo, and it can only
+ * be reached by walking the focus down past everything on the page. A rail on the left is always there and always one
+ * press away: left from anywhere on a page.
  *
- * Only the selected page is composed. The phone keeps every page alive in the pager so that
- * swiping is cheap, but a page that is composed is also a page the D-pad can move focus into,
- * and on a TV it did: focus walked off the page on screen into one that was not, the pager
- * followed it, and once it was stranded there the remote appeared to do nothing at all. With
- * one page there is nowhere for focus to go but what is visible. Each page's scroll position
- * is filed under its own key in [pages], so leaving a tab and coming back still lands where it
- * was left.
+ * Only the selected page is composed. The phone keeps every page alive in the pager so that swiping is cheap, but a
+ * page that is composed is also a page the D-pad can move focus into, and on a TV it did: focus walked off the page on
+ * screen into one that was not, the pager followed it, and once it was stranded there the remote appeared to do nothing
+ * at all. With one page there is nowhere for focus to go but what is visible. Each page's scroll position is filed
+ * under its own key in [pages], so leaving a tab and coming back still lands where it was left.
  */
 @Composable
 private fun TelevisionTabs(
@@ -1019,7 +1030,7 @@ private fun TelevisionTabs(
     focusPageFirst: Boolean,
     returnFocus: TelevisionReturn,
     onOpenDetail: (Detail) -> Unit,
-    onRunSetup: () -> Unit
+    onRunSetup: () -> Unit,
 ) {
     var grantedCount by remember { mutableIntStateOf(0) }
     val railItems = remember { List(tabs.size) { FocusRequester() } }
@@ -1089,37 +1100,33 @@ private fun TelevisionTabs(
         railItems[selected].requestFocus()
     }
 
-    Row(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(vertical = TelevisionSafeVertical)
-    ) {
+    Row(modifier = Modifier.fillMaxSize().padding(vertical = TelevisionSafeVertical)) {
         NavigationRail(
-            modifier = Modifier
-                .fillMaxHeight()
-                .padding(start = TelevisionSafeHorizontal - 24.dp)
-                // The rail and the page are two groups, and only left and right cross between
-                // them. The rail is close beside everything on the page, so without this a
-                // press down on the page could land on whichever tab sat level with it rather
-                // than on the next thing below; and coming back to the rail lands on the tab
-                // that is open, not on whichever tab was level with the focus.
-                //
-                // Going right lands on the page's first item rather than on whatever sat level
-                // with the tab: from Settings, the fifth tab, that was the fourth setting down.
-                .focusProperties {
-                    onEnter = {
-                        if (requestedFocusDirection == FocusDirection.Left) leavingPage = true
-                        railItems[selected].requestFocus()
-                    }
-                    onExit = {
-                        when {
-                            requestedFocusDirection.isVertical -> cancelFocusChange()
-                            requestedFocusDirection == FocusDirection.Right -> page.requestFocus()
+            modifier =
+                Modifier.fillMaxHeight()
+                    .padding(start = TelevisionSafeHorizontal - 24.dp)
+                    // The rail and the page are two groups, and only left and right cross between
+                    // them. The rail is close beside everything on the page, so without this a
+                    // press down on the page could land on whichever tab sat level with it rather
+                    // than on the next thing below; and coming back to the rail lands on the tab
+                    // that is open, not on whichever tab was level with the focus.
+                    //
+                    // Going right lands on the page's first item rather than on whatever sat level
+                    // with the tab: from Settings, the fifth tab, that was the fourth setting down.
+                    .focusProperties {
+                        onEnter = {
+                            if (requestedFocusDirection == FocusDirection.Left) leavingPage = true
+                            railItems[selected].requestFocus()
+                        }
+                        onExit = {
+                            when {
+                                requestedFocusDirection.isVertical -> cancelFocusChange()
+                                requestedFocusDirection == FocusDirection.Right -> page.requestFocus()
+                            }
                         }
                     }
-                }
-                .focusGroup(),
-            containerColor = Color.Transparent
+                    .focusGroup(),
+            containerColor = Color.Transparent,
         ) {
             Spacer(modifier = Modifier.weight(1f))
             tabs.forEachIndexed { index, tab ->
@@ -1132,89 +1139,91 @@ private fun TelevisionTabs(
                     // press for nothing.
                     // No outline on the rail: the selected tab's pill already marks it, and with
                     // the tab following the focus the two are always the same tab.
-                    modifier = Modifier
-                        .focusRequester(railItems[index])
-                        .onFocusChanged {
-                            if (!it.isFocused) return@onFocusChanged
-                            if (focusOnPage && !leavingPage) {
-                                // Taken by the rail rather than sent to it: see focusOnPage.
-                                returnToPage()
-                            } else {
-                                focusOnPage = false
-                                onSelect(index)
+                    modifier =
+                        Modifier.focusRequester(railItems[index])
+                            .onFocusChanged {
+                                if (!it.isFocused) return@onFocusChanged
+                                if (focusOnPage && !leavingPage) {
+                                    // Taken by the rail rather than sent to it: see focusOnPage.
+                                    returnToPage()
+                                } else {
+                                    focusOnPage = false
+                                    onSelect(index)
+                                }
+                                leavingPage = false
                             }
-                            leavingPage = false
-                        }
-                        .televisionFocusShape(null),
+                            .televisionFocusShape(null),
                     icon = {
                         BadgedBox(
                             badge = {
                                 if (index == 1 && grantedCount > 0) {
-                                    Badge(
-                                        containerColor = MaterialTheme.colorScheme
-                                            .primaryContainer
-                                    ) { Text(grantedCount.toString()) }
+                                    Badge(containerColor = MaterialTheme.colorScheme.primaryContainer) {
+                                        Text(grantedCount.toString())
+                                    }
                                 }
                             }
                         ) {
                             Icon(
                                 if (isSelected) tab.selectedIcon else tab.unselectedIcon,
-                                contentDescription = null
+                                contentDescription = null,
                             )
                         }
                     },
-                    label = { Text(stringResource(tab.label)) }
+                    label = { Text(stringResource(tab.label)) },
                 )
             }
             Spacer(modifier = Modifier.weight(1f))
         }
 
         CenteredContent(
-            modifier = Modifier
-                .weight(1f)
-                .padding(end = TelevisionSafeHorizontal)
-                .onFocusChanged {
-                    pageFocused = it.hasFocus
-                    if (it.hasFocus) {
-                        focusOnPage = true
-                    } else if (focusOnPage) {
-                        // Lost to nothing at all, which a page can also do: given back the same
-                        // way. Focus that went to the rail on purpose has cleared focusOnPage by
-                        // the time this looks.
-                        returnToPage()
+            modifier =
+                Modifier.weight(1f)
+                    .padding(end = TelevisionSafeHorizontal)
+                    .onFocusChanged {
+                        pageFocused = it.hasFocus
+                        if (it.hasFocus) {
+                            focusOnPage = true
+                        } else if (focusOnPage) {
+                            // Lost to nothing at all, which a page can also do: given back the same
+                            // way. Focus that went to the rail on purpose has cleared focusOnPage by
+                            // the time this looks.
+                            returnToPage()
+                        }
                     }
-                }
-                // Asked for as a whole, a group hands focus to its first item.
-                .focusRequester(page)
-                .focusProperties {
-                    onExit = { if (requestedFocusDirection.isVertical) cancelFocusChange() }
-                }
-                .focusGroup()
+                    // Asked for as a whole, a group hands focus to its first item.
+                    .focusRequester(page)
+                    .focusProperties {
+                        onExit = { if (requestedFocusDirection.isVertical) cancelFocusChange() }
+                    }
+                    .focusGroup()
         ) {
             pages.SaveableStateProvider("$TAB_PAGES-$selected") {
                 CompositionLocalProvider(LocalTelevisionReturn provides returnFocus) {
-                when (selected) {
-                    0 -> HomeScreen(bottomPadding = 0.dp)
-                    1 -> AppsScreen(
-                        bottomPadding = 0.dp,
-                        active = appsActive,
-                        warmUp = false,
-                        onGrantedCount = { grantedCount = it }
-                    )
-                    // The rail stays when a module opens one of its full screens: on a TV it
-                    // is the way to the other tabs, and it covers nothing of the module's.
-                    2 -> ModulesScreen(
-                        bottomPadding = 0.dp,
-                        active = true,
-                        onFullscreenChange = {}
-                    )
-                    3 -> LabsScreen(bottomPadding = 0.dp, onOpenDetail = onOpenDetail)
-                    4 -> SettingsScreen(
-                        bottomPadding = 0.dp,
-                        onOpenDetail = onOpenDetail,
-                        onRunSetup = onRunSetup
-                    )
-                }
+                    when (selected) {
+                        0 -> HomeScreen(bottomPadding = 0.dp)
+                        1 ->
+                            AppsScreen(
+                                bottomPadding = 0.dp,
+                                active = appsActive,
+                                warmUp = false,
+                                onGrantedCount = { grantedCount = it },
+                            )
+                        // The rail stays when a module opens one of its full screens: on a TV it
+                        // is the way to the other tabs, and it covers nothing of the module's.
+                        2 ->
+                            ModulesScreen(
+                                bottomPadding = 0.dp,
+                                active = true,
+                                onFullscreenChange = {},
+                            )
+                        3 -> LabsScreen(bottomPadding = 0.dp, onOpenDetail = onOpenDetail)
+                        4 ->
+                            SettingsScreen(
+                                bottomPadding = 0.dp,
+                                onOpenDetail = onOpenDetail,
+                                onRunSetup = onRunSetup,
+                            )
+                    }
                 }
             }
         }
@@ -1222,8 +1231,8 @@ private fun TelevisionTabs(
 }
 
 /**
- * The detail screen the TV tabs last opened, until the tabs are back and the item that opened it
- * has had its chance to take the focus again.
+ * The detail screen the TV tabs last opened, until the tabs are back and the item that opened it has had its chance to
+ * take the focus again.
  */
 class TelevisionReturn {
     var detail: Detail? = null
@@ -1234,11 +1243,10 @@ private val LocalTelevisionReturn = staticCompositionLocalOf<TelevisionReturn?> 
 /**
  * On a TV, the focus comes back to this item when the detail screen it opened closes.
  *
- * A detail screen takes the whole window, so the tab it was opened from leaves the composition
- * and is built again on the way back. The page's first item taking the focus then is better than
- * nothing taking it, but it is not where anyone was: back from Log landed on Activities Launcher,
- * a row and four tiles away. Put this on the item that opens [detail], before its clickable.
- * Off a TV it is nothing.
+ * A detail screen takes the whole window, so the tab it was opened from leaves the composition and is built again on
+ * the way back. The page's first item taking the focus then is better than nothing taking it, but it is not where
+ * anyone was: back from Log landed on Activities Launcher, a row and four tiles away. Put this on the item that opens
+ * [detail], before its clickable. Off a TV it is nothing.
  */
 @Composable
 fun Modifier.televisionReturnFocus(detail: Detail): Modifier {

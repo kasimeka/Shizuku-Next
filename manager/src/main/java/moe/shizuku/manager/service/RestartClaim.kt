@@ -6,13 +6,12 @@ import java.util.concurrent.atomic.AtomicLong
 /**
  * The claim that only one restart runs at a time, and the way out of one that was never released.
  *
- * A claim that is taken and then never given back stops every later restart in silence: each one
- * was told that another was already running, while none was. That happened on the device - the
- * pass that takes it threw before it reached the code that releases it, and the server stayed down
- * from the evening until the app was force stopped the next morning.
+ * A claim that is taken and then never given back stops every later restart in silence: each one was told that another
+ * was already running, while none was. That happened on the device - the pass that takes it threw before it reached the
+ * code that releases it, and the server stayed down from the evening until the app was force stopped the next morning.
  *
- * So a claim older than [staleAfterMs] is not a restart in flight, it is an abandoned one, and the
- * next pass takes it over. Longer than the longest a restart can honestly take.
+ * So a claim older than [staleAfterMs] is not a restart in flight, it is an abandoned one, and the next pass takes it
+ * over. Longer than the longest a restart can honestly take.
  */
 class RestartClaim(private val staleAfterMs: Long) {
 

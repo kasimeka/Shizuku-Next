@@ -11,6 +11,7 @@ import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -19,7 +20,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
-import java.util.concurrent.atomic.AtomicBoolean
 import moe.shizuku.manager.AppConstants
 import moe.shizuku.manager.MainActivity
 import moe.shizuku.manager.R
@@ -32,13 +32,11 @@ import moe.shizuku.manager.utils.createChannelCompat
 /**
  * Holds the ringer mode while the keyguard is up.
  *
- * A foreground service, because the thing it watches has no broadcast that says "still locked"
- * and because the watch has to outlive the screen going off. The notification is the price of
- * that, and the way to the switch that stops it.
+ * A foreground service, because the thing it watches has no broadcast that says "still locked" and because the watch
+ * has to outlive the screen going off. The notification is the price of that, and the way to the switch that stops it.
  *
- * The mode to hold is the last one seen before the keyguard came up. It is written down, so a
- * process the platform kills while locked comes back holding the same one rather than whatever
- * was set in the meantime.
+ * The mode to hold is the last one seen before the keyguard came up. It is written down, so a process the platform
+ * kills while locked comes back holding the same one rather than whatever was set in the meantime.
  */
 class RingerLockService : Service() {
 
@@ -74,8 +72,8 @@ class RingerLockService : Service() {
         /**
          * Starts the watch after a boot or an unlock, when it was armed before either.
          *
-         * Not before the first unlock: the service is not direct-boot aware, and its watch has
-         * nothing to do until the keyguard can be read.
+         * Not before the first unlock: the service is not direct-boot aware, and its watch has nothing to do until the
+         * keyguard can be read.
          */
         fun startIfEnabled(context: Context, reason: String) {
             if (!RingerLock.hasWorkToDo() || !context.isUserUnlockedCompat()) return
@@ -104,7 +102,7 @@ class RingerLockService : Service() {
             startForeground(
                 NOTIFICATION_ID,
                 notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
             )
         } else {
             startForeground(NOTIFICATION_ID, notification)
@@ -114,8 +112,8 @@ class RingerLockService : Service() {
     }
 
     /**
-     * Sticky, because a process the platform reclaims must come back to a lock that is still up.
-     * The mode to hold is in preferences, so the restarted watch enforces the same one.
+     * Sticky, because a process the platform reclaims must come back to a lock that is still up. The mode to hold is in
+     * preferences, so the restarted watch enforces the same one.
      */
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
 
@@ -153,9 +151,7 @@ class RingerLockService : Service() {
             if (held == RingerLock.NO_MODE) {
                 // The mode saved at the lock, or the last one seen before it if the watch was
                 // started while the keyguard was already up.
-                held = ShizukuSettings.getRingerLockMode()
-                    .takeIf { it != RingerLock.NO_MODE }
-                    ?: lastUnlocked
+                held = ShizukuSettings.getRingerLockMode().takeIf { it != RingerLock.NO_MODE } ?: lastUnlocked
                 ShizukuSettings.setRingerLockMode(held)
             }
 
@@ -163,7 +159,7 @@ class RingerLockService : Service() {
                 Diag.info(
                     TAG,
                     "ringer mode changed to ${RingerLock.modeName(current)} while locked; " +
-                        "putting it back to ${RingerLock.modeName(held)}"
+                        "putting it back to ${RingerLock.modeName(held)}",
                 )
                 if (!RingerLock.setMode(held)) {
                     Diag.warn(TAG, "could not put the ringer mode back; trying again")
@@ -176,36 +172,38 @@ class RingerLockService : Service() {
     }
 
     private fun channel() {
-        getSystemService(NotificationManager::class.java).createChannelCompat(
-            CHANNEL_ID,
-            getString(R.string.ringer_lock_notification_channel),
-            NotificationManager.IMPORTANCE_LOW,
-            showBadge = false
-        )
+        getSystemService(NotificationManager::class.java)
+            .createChannelCompat(
+                CHANNEL_ID,
+                getString(R.string.ringer_lock_notification_channel),
+                NotificationManager.IMPORTANCE_LOW,
+                showBadge = false,
+            )
     }
 
     private fun notify(mode: Int) {
         if (mode == shownMode) return
         shownMode = mode
         runCatching {
-            getSystemService(NotificationManager::class.java)
-                ?.notify(NOTIFICATION_ID, notification(mode))
+            getSystemService(NotificationManager::class.java)?.notify(NOTIFICATION_ID, notification(mode))
         }
     }
 
     private fun notification(mode: Int): Notification {
-        val open = PendingIntent.getActivity(
-            this,
-            0,
-            Intent(this, MainActivity::class.java),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
+        val open =
+            PendingIntent.getActivity(
+                this,
+                0,
+                Intent(this, MainActivity::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
 
-        val text = if (mode == RingerLock.NO_MODE) {
-            getString(R.string.ringer_lock_notification_watching)
-        } else {
-            getString(R.string.ringer_lock_notification_text, modeLabel(mode))
-        }
+        val text =
+            if (mode == RingerLock.NO_MODE) {
+                getString(R.string.ringer_lock_notification_watching)
+            } else {
+                getString(R.string.ringer_lock_notification_text, modeLabel(mode))
+            }
 
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_system_icon)
@@ -217,11 +215,12 @@ class RingerLockService : Service() {
             .build()
     }
 
-    private fun modeLabel(mode: Int): String = getString(
-        when (mode) {
-            android.media.AudioManager.RINGER_MODE_NORMAL -> R.string.ringer_lock_mode_normal
-            android.media.AudioManager.RINGER_MODE_VIBRATE -> R.string.ringer_lock_mode_vibrate
-            else -> R.string.ringer_lock_mode_silent
-        }
-    )
+    private fun modeLabel(mode: Int): String =
+        getString(
+            when (mode) {
+                android.media.AudioManager.RINGER_MODE_NORMAL -> R.string.ringer_lock_mode_normal
+                android.media.AudioManager.RINGER_MODE_VIBRATE -> R.string.ringer_lock_mode_vibrate
+                else -> R.string.ringer_lock_mode_silent
+            }
+        )
 }

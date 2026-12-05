@@ -26,13 +26,12 @@ import androidx.compose.ui.window.DialogProperties
 import moe.shizuku.manager.R
 
 /**
- * A selection dialog that gives its list the whole watch screen instead of the few pixels an
- * AlertDialog leaves for text. The caller supplies the rows; the panel supplies the title, the
- * scrolling area and the action row.
+ * A selection dialog that gives its list the whole watch screen instead of the few pixels an AlertDialog leaves for
+ * text. The caller supplies the rows; the panel supplies the title, the scrolling area and the action row.
  *
- * The title and the actions stay put: the old panel scrolled them with the rows, so a long list
- * took its own Cancel button off the screen. The title is centred because the top of a round
- * display is too narrow for a left-aligned heading.
+ * The title and the actions stay put: the old panel scrolled them with the rows, so a long list took its own Cancel
+ * button off the screen. The title is centred because the top of a round display is too narrow for a left-aligned
+ * heading.
  */
 @Composable
 fun WatchDialogPanel(
@@ -41,39 +40,35 @@ fun WatchDialogPanel(
     confirmButton: (@Composable () -> Unit)? = null,
     dismissButton: (@Composable () -> Unit)? = null,
     scrollable: Boolean = true,
-    content: @Composable ColumnScope.() -> Unit
+    content: @Composable ColumnScope.() -> Unit,
 ) {
     val watchHeight = LocalConfiguration.current.screenHeightDp.dp
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
         Surface(
             modifier = Modifier.fillMaxWidth().height(watchHeight),
-            color = MaterialTheme.colorScheme.background
+            color = MaterialTheme.colorScheme.background,
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 16.dp)
-            ) {
+            Column(modifier = Modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 16.dp)) {
                 Text(
                     title,
                     style = MaterialTheme.typography.titleSmall,
                     modifier = Modifier.fillMaxWidth(),
-                    textAlign = TextAlign.Center
+                    textAlign = TextAlign.Center,
                 )
                 Spacer(Modifier.height(4.dp))
                 Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .then(
-                            if (scrollable) {
-                                Modifier.verticalScroll(rememberScrollState())
-                            } else {
-                                Modifier
-                            }
-                        )
+                    modifier =
+                        Modifier.weight(1f)
+                            .then(
+                                if (scrollable) {
+                                    Modifier.verticalScroll(rememberScrollState())
+                                } else {
+                                    Modifier
+                                }
+                            )
                 ) {
                     content()
                 }
@@ -81,7 +76,7 @@ fun WatchDialogPanel(
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     confirmButton?.invoke()
                     if (dismissButton != null) {

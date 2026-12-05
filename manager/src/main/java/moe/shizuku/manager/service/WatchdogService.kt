@@ -13,10 +13,10 @@ import android.net.Uri
 import android.os.Build
 import android.os.IBinder
 import android.os.SystemClock
-import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.work.WorkManager
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -26,28 +26,27 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import moe.shizuku.manager.R
 import moe.shizuku.manager.MainActivity
+import moe.shizuku.manager.R
 import moe.shizuku.manager.ShizukuSettings
 import moe.shizuku.manager.adb.AdbStarter
 import moe.shizuku.manager.ktx.ensureWorkManager
 import moe.shizuku.manager.ktx.isUserUnlockedCompat
 import moe.shizuku.manager.receiver.ShizukuReceiverStarter
 import moe.shizuku.manager.receiver.StartNowDecision
-import moe.shizuku.manager.receiver.decideStartNow
 import moe.shizuku.manager.receiver.WatchdogAlarmReceiver
+import moe.shizuku.manager.receiver.decideStartNow
+import moe.shizuku.manager.start.AdbStartRun
 import moe.shizuku.manager.start.runningAsLabel
 import moe.shizuku.manager.start.runningAsSuffix
 import moe.shizuku.manager.starter.Starter
-import moe.shizuku.manager.start.AdbStartRun
-import moe.shizuku.manager.worker.AdbStartWorker
 import moe.shizuku.manager.utils.BootTimeline
+import moe.shizuku.manager.utils.Diag
 import moe.shizuku.manager.utils.EnvironmentUtils
 import moe.shizuku.manager.utils.SettingsPage
 import moe.shizuku.manager.utils.ShizukuStateMachine
 import moe.shizuku.manager.utils.createChannelCompat
-import java.util.concurrent.atomic.AtomicBoolean
-import moe.shizuku.manager.utils.Diag
+import moe.shizuku.manager.worker.AdbStartWorker
 
 class WatchdogService : Service() {
 
@@ -55,18 +54,16 @@ class WatchdogService : Service() {
     private var pendingRestart = false
 
     /** Set while the user owes a notification that an outage is over. */
-    @Volatile
-    private var awaitingRecovery = false
+    @Volatile private var awaitingRecovery = false
 
     /** Only one restart at a time, and not one every few seconds for the same outage. */
     private val restartClaim = RestartClaim(STALE_RESTART_MS)
 
-    @Volatile
-    private var lastRestartAt = 0L
+    @Volatile private var lastRestartAt = 0L
 
     /**
-     * Counts failed starts, and stops the retrying once a run of them means the start is the
-     * thing that is broken. See [StartCircuitBreaker] for the failure it answers.
+     * Counts failed starts, and stops the retrying once a run of them means the start is the thing that is broken. See
+     * [StartCircuitBreaker] for the failure it answers.
      */
     private val breaker = StartCircuitBreaker(BREAKER_MAX_ATTEMPTS, BREAKER_WINDOW_MS)
 
@@ -84,8 +81,7 @@ class WatchdogService : Service() {
                 // of those as a crash and starting again over the top of it is what made a
                 // deliberate restart look like Shizuku falling over, twice.
                 when {
-                    WatchdogGuard.isShuttingDown() ->
-                        Diag.debug(TAG, "Device is shutting down, nothing to report")
+                    WatchdogGuard.isShuttingDown() -> Diag.debug(TAG, "Device is shutting down, nothing to report")
 
                     WatchdogGuard.consumeExpectedDeath() ->
                         Diag.debug(TAG, "Server went down as expected, nothing to report")
@@ -131,54 +127,52 @@ class WatchdogService : Service() {
     }
 
     /**
-     * Screen-on receiver: when the user turns the screen on after a crash, trigger
-     * a fresh restart. Crash-time restart attempts frequently fail (mDNS / wireless
-     * debugging don't work with the screen off) and WorkManager then accumulates
-     * exponential backoff, making the restart indefinitely slow.
+     * Screen-on receiver: when the user turns the screen on after a crash, trigger a fresh restart. Crash-time restart
+     * attempts frequently fail (mDNS / wireless debugging don't work with the screen off) and WorkManager then
+     * accumulates exponential backoff, making the restart indefinitely slow.
      *
-     * One of two triggers now, and it was the only one: see [startRecoveryLoop] for what
-     * happened to every server that died while the phone was already awake.
+     * One of two triggers now, and it was the only one: see [startRecoveryLoop] for what happened to every server that
+     * died while the phone was already awake.
      */
-    private val screenOnReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action != Intent.ACTION_USER_PRESENT) return
-            if (pendingRestart) {
-                Diag.debug(TAG, "Screen unlocked with pending restart retrying now")
-                attemptRestart()
-            } else {
-                // Self-heal on unlock: catches deaths whose CRASHED transition was
-                // never observed (e.g. the manager process was dead at the time).
-                checkServerAndRestartIfDead()
+    private val screenOnReceiver =
+        object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (intent.action != Intent.ACTION_USER_PRESENT) return
+                if (pendingRestart) {
+                    Diag.debug(TAG, "Screen unlocked with pending restart retrying now")
+                    attemptRestart()
+                } else {
+                    // Self-heal on unlock: catches deaths whose CRASHED transition was
+                    // never observed (e.g. the manager process was dead at the time).
+                    checkServerAndRestartIfDead()
+                }
             }
         }
-    }
 
     /**
      * The device restarting or turning off.
      *
-     * ACTION_SHUTDOWN is a protected broadcast sent before the platform stops processes, so a
-     * receiver registered here sees it while the server is still on its way down with the device.
-     * That death is not a crash: no notice, and no start, which the platform would kill again a
-     * moment later. A manifest entry would be pointless - the receiver would be a fresh process
-     * marking a flag nothing else in it would outlive - and the service that needs to know is
+     * ACTION_SHUTDOWN is a protected broadcast sent before the platform stops processes, so a receiver registered here
+     * sees it while the server is still on its way down with the device. That death is not a crash: no notice, and no
+     * start, which the platform would kill again a moment later. A manifest entry would be pointless - the receiver
+     * would be a fresh process marking a flag nothing else in it would outlive - and the service that needs to know is
      * already up.
      */
-    private val shutdownReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action != Intent.ACTION_SHUTDOWN) return
-            WatchdogGuard.shutdownStarted()
-            Diag.debug(TAG, "Device is shutting down, nothing the watchdog sees is a crash")
+    private val shutdownReceiver =
+        object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                if (intent.action != Intent.ACTION_SHUTDOWN) return
+                WatchdogGuard.shutdownStarted()
+                Diag.debug(TAG, "Device is shutting down, nothing the watchdog sees is a crash")
+            }
         }
-    }
 
     /**
-     * Event-based crash detection alone is not enough: the CRASHED transition is
-     * lost if the manager process was dead when the server died, and the state
-     * machine boots as STOPPED after every process restart. So whenever the
-     * watchdog (re)starts, on screen unlock, and on the recovery loop's own timer,
-     * probe whether the server is actually running and restart it if not, unless the
-     * user stopped it on purpose (manual stop sets the suppression flag; any start
-     * request or a confirmed RUNNING state clears it).
+     * Event-based crash detection alone is not enough: the CRASHED transition is lost if the manager process was dead
+     * when the server died, and the state machine boots as STOPPED after every process restart. So whenever the
+     * watchdog (re)starts, on screen unlock, and on the recovery loop's own timer, probe whether the server is actually
+     * running and restart it if not, unless the user stopped it on purpose (manual stop sets the suppression flag; any
+     * start request or a confirmed RUNNING state clears it).
      */
     private fun checkServerAndRestartIfDead() {
         serviceScope.launch {
@@ -218,20 +212,17 @@ class WatchdogService : Service() {
     /**
      * The recovery that does not wait for an unlock, and the reason it exists.
      *
-     * The unlock trigger is a real signal - mDNS and wireless debugging genuinely do not work
-     * with the screen off - but it was the only retry there was, and that is not enough. A
-     * server that dies while the phone is in the user's hand, being used, is never unlocked, so
-     * nothing retried it and Shizuku stayed down until the app was opened; the start-up probe
-     * inside this service is what made opening the app look like the only cure.
+     * The unlock trigger is a real signal - mDNS and wireless debugging genuinely do not work with the screen off - but
+     * it was the only retry there was, and that is not enough. A server that dies while the phone is in the user's
+     * hand, being used, is never unlocked, so nothing retried it and Shizuku stayed down until the app was opened; the
+     * start-up probe inside this service is what made opening the app look like the only cure.
      *
-     * Reported from the device and reproduced: with the manager open and the server killed, the
-     * watchdog's own attempt collapsed and the log said only "leaving the retry armed", waiting
-     * for an unlock that was never going to come.
+     * Reported from the device and reproduced: with the manager open and the server killed, the watchdog's own attempt
+     * collapsed and the log said only "leaving the retry armed", waiting for an unlock that was never going to come.
      *
-     * So the same probe runs on a timer for as long as the watchdog is up. It is cheap - one
-     * binder ping - it skips everything a deliberate stop or an in-flight replacement skips, and
-     * [attemptRestart] keeps its own cooldown, so a server that cannot come back yet is retried
-     * rather than nagged.
+     * So the same probe runs on a timer for as long as the watchdog is up. It is cheap - one binder ping - it skips
+     * everything a deliberate stop or an in-flight replacement skips, and [attemptRestart] keeps its own cooldown, so a
+     * server that cannot come back yet is retried rather than nagged.
      */
     private fun startRecoveryLoop() {
         serviceScope.launch {
@@ -272,15 +263,18 @@ class WatchdogService : Service() {
         // wireless method itself still waits, because before the unlock it is made in a
         // foreground service this loop does not drive.
         val lockedMethod = ShizukuSettings.getStartMethod()
-        when (decideStartNow(
-            applicationContext.isUserUnlockedCompat(),
-            ShizukuSettings.isWatchdogStartAllowed(),
-            ShizukuSettings.getManuallyStopped(),
-            canStartLocked = lockedMethod == ShizukuSettings.StartMethod.ROOT ||
-                (lockedMethod == ShizukuSettings.StartMethod.USB &&
-                    EnvironmentUtils.getAdbTcpPort() > 0)
-        )) {
-            StartNowDecision.START, StartNowDecision.START_LOCKED -> Unit
+        when (
+            decideStartNow(
+                applicationContext.isUserUnlockedCompat(),
+                ShizukuSettings.isWatchdogStartAllowed(),
+                ShizukuSettings.getManuallyStopped(),
+                canStartLocked =
+                    lockedMethod == ShizukuSettings.StartMethod.ROOT ||
+                        (lockedMethod == ShizukuSettings.StartMethod.USB && EnvironmentUtils.getAdbTcpPort() > 0),
+            )
+        ) {
+            StartNowDecision.START,
+            StartNowDecision.START_LOCKED -> Unit
             StartNowDecision.SKIP_STOPPED -> {
                 Diag.debug(TAG, "Restart attempt skipped: one is expected, or the stop was deliberate")
                 return
@@ -362,9 +356,9 @@ class WatchdogService : Service() {
         // failure, and it was the one that did it.
         if (applicationContext.ensureWorkManager()) {
             runCatching {
-                WorkManager.getInstance(applicationContext)
-                    .cancelUniqueWork(AdbStartWorker.UNIQUE_WORK_NAME)
-            }.onFailure { Diag.warn(TAG, "Could not cancel the queued start", it) }
+                    WorkManager.getInstance(applicationContext).cancelUniqueWork(AdbStartWorker.UNIQUE_WORK_NAME)
+                }
+                .onFailure { Diag.warn(TAG, "Could not cancel the queued start", it) }
         } else {
             Diag.warn(TAG, "No WorkManager to cancel a queued start with; restarting anyway")
         }
@@ -372,8 +366,7 @@ class WatchdogService : Service() {
         serviceScope.launch {
             try {
                 val tcpPort = EnvironmentUtils.getAdbTcpPort()
-                val usbMethod =
-                    ShizukuSettings.getStartMethod() == ShizukuSettings.StartMethod.USB
+                val usbMethod = ShizukuSettings.getStartMethod() == ShizukuSettings.StartMethod.USB
                 if (usbMethod && tcpPort > 0 && EnvironmentUtils.isUsbDebuggingEnabled()) {
                     // Direct TCP restart for the USB method fastest path, no mDNS
                     // needed. A wireless setup must restart over TLS below: taking the
@@ -390,7 +383,7 @@ class WatchdogService : Service() {
                     ShizukuReceiverStarter.start(
                         applicationContext,
                         forceStart = true,
-                        reason = "watchdog-restart"
+                        reason = "watchdog-restart",
                     )
                 }
             } catch (e: Exception) {
@@ -402,7 +395,7 @@ class WatchdogService : Service() {
                     ShizukuReceiverStarter.start(
                         applicationContext,
                         forceStart = true,
-                        reason = "watchdog-fallback"
+                        reason = "watchdog-fallback",
                     )
                 }
             } finally {
@@ -438,13 +431,11 @@ class WatchdogService : Service() {
     /**
      * Waits for the start in progress to end, one second at a time, up to a limit.
      *
-     * The limit is the longest a start is allowed to take: a no-network start is given
-     * the worker's forced-discovery timeout to find a port, so it gets more than the rest.
+     * The limit is the longest a start is allowed to take: a no-network start is given the worker's forced-discovery
+     * timeout to find a port, so it gets more than the rest.
      */
     private suspend fun awaitStartEnd() {
-        val limit =
-            if (ShizukuSettings.startsOverLoopback()) LOOPBACK_IN_FLIGHT_GRACE_MS
-            else IN_FLIGHT_GRACE_MS
+        val limit = if (ShizukuSettings.startsOverLoopback()) LOOPBACK_IN_FLIGHT_GRACE_MS else IN_FLIGHT_GRACE_MS
         var waited = 0L
         while (waited < limit && AdbStartRun.startInProgress()) {
             delay(START_END_POLL_MS)
@@ -455,9 +446,9 @@ class WatchdogService : Service() {
     /**
      * Counts one restart attempt, and says so when it is the one that opens the breaker.
      *
-     * Attempts from any trigger count, including a user's own tap. Five deliberate retries in a
-     * row inside one window would have to mean four of them failed within twenty seconds of each
-     * other, so the breaker is not going to open under somebody who is simply trying again.
+     * Attempts from any trigger count, including a user's own tap. Five deliberate retries in a row inside one window
+     * would have to mean four of them failed within twenty seconds of each other, so the breaker is not going to open
+     * under somebody who is simply trying again.
      */
     private fun recordAttempt(now: Long) {
         if (!breaker.record(now)) return
@@ -465,7 +456,7 @@ class WatchdogService : Service() {
         Diag.warn(
             TAG,
             "Giving up: $BREAKER_MAX_ATTEMPTS starts in under " +
-                "${BREAKER_WINDOW_MS / 1000}s and the server is still down"
+                "${BREAKER_WINDOW_MS / 1000}s and the server is still down",
         )
         showGaveUpNotification()
     }
@@ -486,8 +477,7 @@ class WatchdogService : Service() {
         // A notice that the watchdog was not running is answered by the watchdog running: this is
         // every path back in, so clearing it here covers the user's tap, a boot and a start asked
         // for by anything else, without each of them having to remember to.
-        (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
-            .cancel(NOTIFICATION_ID_NOT_RUNNING)
+        (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(NOTIFICATION_ID_NOT_RUNNING)
         ShizukuStateMachine.addListener(stateListener)
         registerReceiver(screenOnReceiver, IntentFilter(Intent.ACTION_USER_PRESENT))
         registerReceiver(shutdownReceiver, IntentFilter(Intent.ACTION_SHUTDOWN))
@@ -506,7 +496,7 @@ class WatchdogService : Service() {
                 applicationContext,
                 forceStart = true,
                 userInitiated = true,
-                reason = "watchdog-notification"
+                reason = "watchdog-notification",
             )
             return START_STICKY
         }
@@ -514,8 +504,7 @@ class WatchdogService : Service() {
             // User explicitly turned the watchdog off via the notification persist
             // the setting directly instead of calling setWatchdog() (which would
             // redundantly call stop() while we're already stopping via stopSelf).
-            ShizukuSettings.getPreferences().edit()
-                .putBoolean(ShizukuSettings.Keys.KEY_WATCHDOG, false).apply()
+            ShizukuSettings.getPreferences().edit().putBoolean(ShizukuSettings.Keys.KEY_WATCHDOG, false).apply()
             // This path writes the preference directly rather than going through
             // ShizukuSettings.setWatchdog, so it has to cancel the backstop itself: an alarm left
             // armed would find the watchdog gone and start it again, switching back on the thing
@@ -528,12 +517,12 @@ class WatchdogService : Service() {
             startForeground(
                 NOTIFICATION_ID_WATCHDOG,
                 buildNotification(),
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
             )
         } else {
             startForeground(
                 NOTIFICATION_ID_WATCHDOG,
-                buildNotification()
+                buildNotification(),
             )
         }
         checkServerAndRestartIfDead()
@@ -570,26 +559,34 @@ class WatchdogService : Service() {
             channelId,
             channelName,
             NotificationManager.IMPORTANCE_LOW,
-            showBadge = false
+            showBadge = false,
         )
 
-        val launchIntent = Intent(this, MainActivity::class.java).apply {
-            addFlags(
-                Intent.FLAG_ACTIVITY_NEW_TASK or 
-                Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                Intent.FLAG_ACTIVITY_SINGLE_TOP
+        val launchIntent =
+            Intent(this, MainActivity::class.java).apply {
+                addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                )
+            }
+        val launchPendingIntent =
+            PendingIntent.getActivity(
+                this,
+                0,
+                launchIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
-        }
-        val launchPendingIntent = PendingIntent.getActivity(
-            this, 0, launchIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
 
-        val stopIntent = Intent(this, WatchdogService::class.java).apply {
-            action = "ACTION_STOP_SERVICE"
-        }
-        val stopPendingIntent = PendingIntent.getService(
-            this, 1, stopIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
+        val stopIntent =
+            Intent(this, WatchdogService::class.java).apply {
+                action = "ACTION_STOP_SERVICE"
+            }
+        val stopPendingIntent =
+            PendingIntent.getService(
+                this,
+                1,
+                stopIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
 
         // Say how Shizuku is running, like every other status notification does.
         val runningMethod = runningAsLabel()
@@ -602,7 +599,7 @@ class WatchdogService : Service() {
             .addAction(
                 R.drawable.ic_close_24,
                 getString(R.string.watchdog_turn_off),
-                stopPendingIntent
+                stopPendingIntent,
             )
             .setOngoing(true)
             .build()
@@ -615,53 +612,63 @@ class WatchdogService : Service() {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.createChannelCompat(channelId, channelName, NotificationManager.IMPORTANCE_DEFAULT)
 
-        val learnMoreIntent = Intent(Intent.ACTION_VIEW).apply {
-            setData(Uri.parse("https://github.com/thedjchi/Shizuku/wiki#shizuku-keeps-stopping-randomly"))
-        }
-        val learnMorePendingIntent = PendingIntent.getActivity(this, 0, learnMoreIntent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        val learnMoreIntent =
+            Intent(Intent.ACTION_VIEW).apply {
+                setData(Uri.parse("https://github.com/thedjchi/Shizuku/wiki#shizuku-keeps-stopping-randomly"))
+            }
+        val learnMorePendingIntent =
+            PendingIntent.getActivity(
+                this,
+                0,
+                learnMoreIntent,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+            )
 
         val disableIntent = SettingsPage.Notifications.NotificationChannel.buildIntent(applicationContext)
-        val disablePendingIntent = PendingIntent.getActivity(this, 0, disableIntent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-
-        val notification = NotificationCompat.Builder(this, channelId)
-            .setContentTitle(getString(R.string.watchdog_shizuku_crashed_title))
-            .setContentText(
-                getString(R.string.watchdog_shizuku_crashed_text) + runningAsSuffix()
+        val disablePendingIntent =
+            PendingIntent.getActivity(
+                this,
+                0,
+                disableIntent,
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
             )
-            .setSmallIcon(R.drawable.ic_system_icon)
-            .setContentIntent(learnMorePendingIntent)
-            .setAutoCancel(true)
-            .addAction(0, getString(R.string.watchdog_shizuku_crashed_action_turn_off_alerts), disablePendingIntent)
-            .build()
+
+        val notification =
+            NotificationCompat.Builder(this, channelId)
+                .setContentTitle(getString(R.string.watchdog_shizuku_crashed_title))
+                .setContentText(getString(R.string.watchdog_shizuku_crashed_text) + runningAsSuffix())
+                .setSmallIcon(R.drawable.ic_system_icon)
+                .setContentIntent(learnMorePendingIntent)
+                .setAutoCancel(true)
+                .addAction(0, getString(R.string.watchdog_shizuku_crashed_action_turn_off_alerts), disablePendingIntent)
+                .build()
 
         nm.notify(NOTIFICATION_ID_CRASH, notification)
     }
 
     /**
-     * The other half of the crash notification, and only ever the other half: it is posted
-     * when a restart answered an outage the user was already told about, so nothing about a
-     * service that came and went on its own reaches anyone.
+     * The other half of the crash notification, and only ever the other half: it is posted when a restart answered an
+     * outage the user was already told about, so nothing about a service that came and went on its own reaches anyone.
      */
     private fun showRecoveryNotification() {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.createChannelCompat(CRASH_CHANNEL_ID, "Crash Reports", NotificationManager.IMPORTANCE_DEFAULT)
 
-        val notification = NotificationCompat.Builder(this, CRASH_CHANNEL_ID)
-            .setContentTitle(getString(R.string.watchdog_shizuku_recovered_title))
-            .setContentText(
-                getString(R.string.watchdog_shizuku_recovered_text) + runningAsSuffix()
-            )
-            .setSmallIcon(R.drawable.ic_system_icon)
-            .setContentIntent(
-                PendingIntent.getActivity(
-                    this,
-                    0,
-                    Intent(this, MainActivity::class.java),
-                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        val notification =
+            NotificationCompat.Builder(this, CRASH_CHANNEL_ID)
+                .setContentTitle(getString(R.string.watchdog_shizuku_recovered_title))
+                .setContentText(getString(R.string.watchdog_shizuku_recovered_text) + runningAsSuffix())
+                .setSmallIcon(R.drawable.ic_system_icon)
+                .setContentIntent(
+                    PendingIntent.getActivity(
+                        this,
+                        0,
+                        Intent(this, MainActivity::class.java),
+                        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                    )
                 )
-            )
-            .setAutoCancel(true)
-            .build()
+                .setAutoCancel(true)
+                .build()
 
         nm.notify(NOTIFICATION_ID_RECOVERY, notification)
         // The alarm it answers is spent either way.
@@ -671,49 +678,44 @@ class WatchdogService : Service() {
     /**
      * The other outcome of an outage, and the one that used to be silent.
      *
-     * Says how many starts were tried rather than only that it stopped trying, because the
-     * count is the evidence: one failed start is a phone having a bad moment, five in twenty
-     * seconds is a reason that will not fix itself. The action is a plain Start, which goes
-     * through the same path as the home screen's button and so clears [gaveUp] with it - the
-     * breaker is meant to stop the app retrying on its own, never to take the decision away.
+     * Says how many starts were tried rather than only that it stopped trying, because the count is the evidence: one
+     * failed start is a phone having a bad moment, five in twenty seconds is a reason that will not fix itself. The
+     * action is a plain Start, which goes through the same path as the home screen's button and so clears [gaveUp] with
+     * it - the breaker is meant to stop the app retrying on its own, never to take the decision away.
      */
     private fun showGaveUpNotification() {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.createChannelCompat(CRASH_CHANNEL_ID, "Crash Reports", NotificationManager.IMPORTANCE_DEFAULT)
 
-        val notification = NotificationCompat.Builder(this, CRASH_CHANNEL_ID)
-            .setContentTitle(getString(R.string.watchdog_given_up_title))
-            .setContentText(
-                getString(R.string.watchdog_given_up_text, BREAKER_MAX_ATTEMPTS) +
-                    runningAsSuffix()
-            )
-            .setStyle(
-                NotificationCompat.BigTextStyle().bigText(
-                    getString(R.string.watchdog_given_up_text, BREAKER_MAX_ATTEMPTS) +
-                        runningAsSuffix()
+        val notification =
+            NotificationCompat.Builder(this, CRASH_CHANNEL_ID)
+                .setContentTitle(getString(R.string.watchdog_given_up_title))
+                .setContentText(getString(R.string.watchdog_given_up_text, BREAKER_MAX_ATTEMPTS) + runningAsSuffix())
+                .setStyle(
+                    NotificationCompat.BigTextStyle()
+                        .bigText(getString(R.string.watchdog_given_up_text, BREAKER_MAX_ATTEMPTS) + runningAsSuffix())
                 )
-            )
-            .setSmallIcon(R.drawable.ic_system_icon)
-            .setContentIntent(
-                PendingIntent.getActivity(
-                    this,
+                .setSmallIcon(R.drawable.ic_system_icon)
+                .setContentIntent(
+                    PendingIntent.getActivity(
+                        this,
+                        0,
+                        Intent(this, MainActivity::class.java),
+                        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                    )
+                )
+                .setAutoCancel(true)
+                .addAction(
                     0,
-                    Intent(this, MainActivity::class.java),
-                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+                    getString(R.string.watchdog_given_up_action_start),
+                    PendingIntent.getService(
+                        this,
+                        2,
+                        Intent(this, WatchdogService::class.java).setAction(ACTION_START_NOW),
+                        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                    ),
                 )
-            )
-            .setAutoCancel(true)
-            .addAction(
-                0,
-                getString(R.string.watchdog_given_up_action_start),
-                PendingIntent.getService(
-                    this,
-                    2,
-                    Intent(this, WatchdogService::class.java).setAction(ACTION_START_NOW),
-                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-                )
-            )
-            .build()
+                .build()
 
         nm.notify(NOTIFICATION_ID_GAVE_UP, notification)
         // It replaces the crash notice rather than stacking under it: both describe the same
@@ -744,42 +746,39 @@ class WatchdogService : Service() {
         /**
          * How long a restart may be marked in flight before it is taken to have been abandoned.
          *
-         * Longer than the longest a restart can legitimately take: the start it waits on is given
-         * about two and a half minutes, then the recovery check and the server's own boot grace
-         * on top. Anything past this is not a start, it is a claim nobody released.
+         * Longer than the longest a restart can legitimately take: the start it waits on is given about two and a half
+         * minutes, then the recovery check and the server's own boot grace on top. Anything past this is not a start,
+         * it is a claim nobody released.
          */
         private const val STALE_RESTART_MS = 10 * 60_000L
 
         /**
          * How often a server that is down and not coming back is tried again.
          *
-         * Half a minute: long enough that a start which needs something the device does not
-         * have yet is not asked for constantly, short enough that it lands while the user is
-         * still the one who noticed.
+         * Half a minute: long enough that a start which needs something the device does not have yet is not asked for
+         * constantly, short enough that it lands while the user is still the one who noticed.
          */
         private const val RECOVERY_POLL_MS = 30_000L
 
         /**
          * How many failed starts inside [BREAKER_WINDOW_MS] mean the start itself is broken.
          *
-         * Five, matching the same idea upstream in ReShizukuX: enough that a phone which
-         * merely has not got its Wi-Fi back yet is not cut off, few enough that the loop is
-         * stopped in the first couple of minutes rather than after a night of it.
+         * Five, matching the same idea upstream in ReShizukuX: enough that a phone which merely has not got its Wi-Fi
+         * back yet is not cut off, few enough that the loop is stopped in the first couple of minutes rather than after
+         * a night of it.
          */
         private const val BREAKER_MAX_ATTEMPTS = 5
 
         /**
-         * The span those attempts have to fall inside, and it has to be wide enough for the
-         * retries themselves: the poll is 30s and the cooldown 15s, so a normal outage being
-         * retried lands roughly one attempt per poll, and the breaker opens a couple of minutes
-         * in.
+         * The span those attempts have to fall inside, and it has to be wide enough for the retries themselves: the
+         * poll is 30s and the cooldown 15s, so a normal outage being retried lands roughly one attempt per poll, and
+         * the breaker opens a couple of minutes in.
          *
-         * What sets the number is the slowest attempt there is. A forced no-network start brings
-         * a hotspot up, then searches for its port for up to 130s, so with the poll after it one
-         * attempt is about three minutes and five of them are about seventeen. At the old two
-         * minutes those five could never fall inside one window, so the breaker never opened and
-         * the restart loop it exists to stop ran on (issue #302). Twenty minutes covers the worst
-         * case and still ends the loop well inside an evening.
+         * What sets the number is the slowest attempt there is. A forced no-network start brings a hotspot up, then
+         * searches for its port for up to 130s, so with the poll after it one attempt is about three minutes and five
+         * of them are about seventeen. At the old two minutes those five could never fall inside one window, so the
+         * breaker never opened and the restart loop it exists to stop ran on (issue #302). Twenty minutes covers the
+         * worst case and still ends the loop well inside an evening.
          */
         private const val BREAKER_WINDOW_MS = 20 * 60_000L
 
@@ -802,23 +801,23 @@ class WatchdogService : Service() {
         // the watchdog being enabled or disabled.
         @JvmStatic
         fun sendWatchdogChangedBroadcast(context: Context, enabled: Boolean) {
-            val intent = Intent("${context.packageName}.$ACTION_WATCHDOG_CHANGED").apply {
-                putExtra(EXTRA_WATCHDOG_STATUS, if (enabled) 1 else 0)
-                addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
-            }
+            val intent =
+                Intent("${context.packageName}.$ACTION_WATCHDOG_CHANGED").apply {
+                    putExtra(EXTRA_WATCHDOG_STATUS, if (enabled) 1 else 0)
+                    addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
+                }
             context.sendBroadcast(intent)
         }
 
         /**
          * Asks the platform to start the watchdog, and says whether it agreed.
          *
-         * The answer matters to exactly one caller. Everywhere else the request comes from
-         * something in front of the user - the settings switch, the app starting, a reboot - and
-         * the platform allows those starts, so the failure is worth a log line and nothing more.
-         * The alarm backstop is the exception: it runs in the background, where an app targeting
-         * Android 12 or later may not start a foreground service at all, and it carries the one
-         * duty that has no alternative - bringing the watchdog back. A silent refusal there would
-         * look exactly like the outage it exists to end, so it is told, and it can tell the user.
+         * The answer matters to exactly one caller. Everywhere else the request comes from something in front of the
+         * user - the settings switch, the app starting, a reboot - and the platform allows those starts, so the failure
+         * is worth a log line and nothing more. The alarm backstop is the exception: it runs in the background, where
+         * an app targeting Android 12 or later may not start a foreground service at all, and it carries the one duty
+         * that has no alternative - bringing the watchdog back. A silent refusal there would look exactly like the
+         * outage it exists to end, so it is told, and it can tell the user.
          *
          * @return false when the start was refused rather than made.
          */
@@ -829,10 +828,11 @@ class WatchdogService : Service() {
                 // only exists from Android 8 (API 26), and a NoSuchMethodError is an Error the
                 // catch below cannot see. The compat helper falls back to startService on the
                 // platforms that predate it.
-                val started = ContextCompat.startForegroundService(
-                    context,
-                    Intent(context, WatchdogService::class.java)
-                )
+                val started =
+                    ContextCompat.startForegroundService(
+                        context,
+                        Intent(context, WatchdogService::class.java),
+                    )
                 // Null is the platform saying there is no such service to start: this one is not
                 // direct-boot aware, so before the first unlock the process cannot see it ("Unable to
                 // start service ... U=0: not found"), and the call returns instead of throwing. Taking
@@ -842,7 +842,7 @@ class WatchdogService : Service() {
                     Diag.warn(
                         "ShizukuApplication",
                         "WatchdogService was not started: the platform did not find it" +
-                            if (context.isUserUnlockedCompat()) "" else " (the user has not unlocked yet)"
+                            if (context.isUserUnlockedCompat()) "" else " (the user has not unlocked yet)",
                     )
                     false
                 } else {
@@ -861,7 +861,6 @@ class WatchdogService : Service() {
             context.stopService(Intent(context, WatchdogService::class.java))
         }
 
-        @JvmStatic
-        fun isRunning(): Boolean = isRunning.get()
+        @JvmStatic fun isRunning(): Boolean = isRunning.get()
     }
 }

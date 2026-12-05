@@ -10,9 +10,11 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import android.os.SystemClock
-import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.concurrent.thread
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -23,9 +25,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicReference
-import kotlin.concurrent.thread
 import moe.shizuku.manager.AppConstants
 import moe.shizuku.manager.MainActivity
 import moe.shizuku.manager.R
@@ -44,26 +43,24 @@ import moe.shizuku.manager.utils.Diag
 import moe.shizuku.manager.utils.createChannelCompat
 
 /**
- * The watch: while an app on one of the hiding lists is in front, the settings it objects to are
- * hidden, and they go back the moment it leaves.
+ * The watch: while an app on one of the hiding lists is in front, the settings it objects to are hidden, and they go
+ * back the moment it leaves.
  *
- * It carries force dark as well, because the question underneath is the same one. An app that
- * cannot see in the dark is an app whose switches have to be held while it is in front, and one
- * watch that asks what is in front beats two watches asking twice.
+ * It carries force dark as well, because the question underneath is the same one. An app that cannot see in the dark is
+ * an app whose switches have to be held while it is in front, and one watch that asks what is in front beats two
+ * watches asking twice.
  *
- * This is the part that makes the lists worth having. A setting is the device's, so hiding one is
- * hiding it from everybody; what makes that liveable is doing it for exactly as long as the app
- * that cares is on screen, and that is a question only the foreground can answer.
+ * This is the part that makes the lists worth having. A setting is the device's, so hiding one is hiding it from
+ * everybody; what makes that liveable is doing it for exactly as long as the app that cares is on screen, and that is a
+ * question only the foreground can answer.
  *
- * It runs in the foreground itself, which is not decoration: a process the platform is free to
- * kill between two polls would leave the device in its hidden state with nothing left to notice
- * that nobody is using the app any more. The ongoing notification is how the user can always see
- * that hiding is on, and it is where the way out is.
+ * It runs in the foreground itself, which is not decoration: a process the platform is free to kill between two polls
+ * would leave the device in its hidden state with nothing left to notice that nobody is using the app any more. The
+ * ongoing notification is how the user can always see that hiding is on, and it is where the way out is.
  *
- * Polling rather than listening, because there is nothing to listen to: no API for the foreground
- * app is available to the shell, and the usage-stats app op that would answer the same question
- * is one the platform refuses to change for adb. One filtered dumpsys is about twenty
- * milliseconds, which is what makes this affordable at this interval.
+ * Polling rather than listening, because there is nothing to listen to: no API for the foreground app is available to
+ * the shell, and the usage-stats app op that would answer the same question is one the platform refuses to change for
+ * adb. One filtered dumpsys is about twenty milliseconds, which is what makes this affordable at this interval.
  */
 class HidingWatchService : Service() {
 
@@ -81,15 +78,14 @@ class HidingWatchService : Service() {
         /**
          * How often a dead server is asked for, at most.
          *
-         * Long enough that a start which cannot work yet is not asked for every second, short
-         * enough that the transport coming back is noticed while the user is still holding the
-         * phone.
+         * Long enough that a start which cannot work yet is not asked for every second, short enough that the transport
+         * coming back is noticed while the user is still holding the phone.
          */
         private const val START_RETRY_MS = 20_000L
 
         /**
-         * Called after a list changes: starts the watch when anything is on a list and stops it,
-         * putting everything back, when nothing is.
+         * Called after a list changes: starts the watch when anything is on a list and stops it, putting everything
+         * back, when nothing is.
          *
          * Runs shell commands, so it does not belong on the main thread.
          */
@@ -111,21 +107,20 @@ class HidingWatchService : Service() {
         }
 
         /**
-         * Whether any of the three features the watch holds has something to do: a hiding list,
-         * force dark, or a forced rotation. The one rule for whether a watch should be running,
-         * used by [refresh], by the watch itself, and by the starts at boot and unlock - which
-         * used to leave rotation out, so a rotation-only setup did nothing after a reboot.
+         * Whether any of the three features the watch holds has something to do: a hiding list, force dark, or a forced
+         * rotation. The one rule for whether a watch should be running, used by [refresh], by the watch itself, and by
+         * the starts at boot and unlock - which used to leave rotation out, so a rotation-only setup did nothing after
+         * a reboot.
          */
-        fun isArmed(): Boolean =
-            Hiding.hasWorkToDo() || ForceDark.hasWorkToDo() || RotationOverride.hasForceWork()
+        fun isArmed(): Boolean = Hiding.hasWorkToDo() || ForceDark.hasWorkToDo() || RotationOverride.hasForceWork()
 
         /**
          * Starts the watch when something is armed, off the calling thread.
          *
-         * Not before the first unlock: like the watchdog, this service is not direct-boot aware,
-         * so a process woken by the locked-boot broadcast cannot start it - the platform does not
-         * find it, and nothing came back to try again. Hiding then stayed off after every reboot
-         * until the app was opened. The unlock and BOOT_COMPLETED call this again for that reason.
+         * Not before the first unlock: like the watchdog, this service is not direct-boot aware, so a process woken by
+         * the locked-boot broadcast cannot start it - the platform does not find it, and nothing came back to try
+         * again. Hiding then stayed off after every reboot until the app was opened. The unlock and BOOT_COMPLETED call
+         * this again for that reason.
          */
         fun startIfArmed(context: Context, reason: String) {
             if (!context.isUserUnlockedCompat() || !isArmed()) return
@@ -143,36 +138,33 @@ class HidingWatchService : Service() {
         /**
          * Whether hiding is live right now.
          *
-         * The home screen says so, because the consequence is not obvious from the lists
-         * themselves: while an app on one of them is open, Shizuku is expected to fall over and
-         * come back, and somebody watching the status card deserves to have been told.
+         * The home screen says so, because the consequence is not obvious from the lists themselves: while an app on
+         * one of them is open, Shizuku is expected to fall over and come back, and somebody watching the status card
+         * deserves to have been told.
          */
-        @JvmStatic
-        fun isRunning(): Boolean = running.get()
+        @JvmStatic fun isRunning(): Boolean = running.get()
 
         /**
          * The app a list is hiding for right now, or null.
          *
-         * Read from outside this service because the rest of the app has to be told about it:
-         * a start cannot work while the debugging toggle is being held off, and the attempt does
-         * not merely fail - it writes the toggle back on, undoing the hide it could not use.
+         * Read from outside this service because the rest of the app has to be told about it: a start cannot work while
+         * the debugging toggle is being held off, and the attempt does not merely fail - it writes the toggle back on,
+         * undoing the hide it could not use.
          */
-        @JvmStatic
-        fun holdingFor(): String? = holding.get() ?: Hiding.pendingOpening()
+        @JvmStatic fun holdingFor(): String? = holding.get() ?: Hiding.pendingOpening()
 
         /**
          * Whether hiding is holding a toggle off, and a restart attempt would therefore fight it.
          *
-         * The hold a hide-then-open takes counts too. A restart hides from the launch activity,
-         * not from a pass of this watch, so between that hide and the next pass [holding] is
-         * still empty - and the watchdog, seeing the server die with nothing held, started it
-         * again, writing the debugging toggle back on under the app being hidden from.
+         * The hold a hide-then-open takes counts too. A restart hides from the launch activity, not from a pass of this
+         * watch, so between that hide and the next pass [holding] is still empty - and the watchdog, seeing the server
+         * die with nothing held, started it again, writing the debugging toggle back on under the app being hidden
+         * from.
          *
-         * Not tied to the watch running: [holding] is emptied when the watch goes away, and the
-         * opening hold is live only while a hide-then-open is under way, whoever took it.
+         * Not tied to the watch running: [holding] is emptied when the watch goes away, and the opening hold is live
+         * only while a hide-then-open is under way, whoever took it.
          */
-        @JvmStatic
-        fun holding(): Boolean = holdingFor() != null
+        @JvmStatic fun holding(): Boolean = holdingFor() != null
 
         private val holding = AtomicReference<String?>(null)
 
@@ -194,23 +186,21 @@ class HidingWatchService : Service() {
     /**
      * What was hidden at the last pass that differed, so the log says the story once.
      *
-     * Written because of the one thing this feature cannot be watched through: hiding a
-     * transport turns off adb, which is the cable every log reader is holding. The hidden
-     * window is therefore invisible while it lasts, and logcat is the only record that survives
-     * it. A line per change rather than per pass, so a session is a handful of lines and not one
-     * every second.
+     * Written because of the one thing this feature cannot be watched through: hiding a transport turns off adb, which
+     * is the cable every log reader is holding. The hidden window is therefore invisible while it lasts, and logcat is
+     * the only record that survives it. A line per change rather than per pass, so a session is a handful of lines and
+     * not one every second.
      */
     private var lastLoggedState: String? = null
 
     /**
      * The app this watch has already restarted, so one launch is restarted once.
      *
-     * Not a cooldown: the relaunched app comes straight back to the front without the watch ever
-     * seeing it leave, so a timer would only make the second kill later rather than absent. It is
-     * cleared once another app is in front, which is when the user has left the app - and not
-     * when nothing is hidden, because a hide that failed leaves the app open with nothing hidden,
-     * and that cleared it and had the app force-stopped again on every pass.
-     * See [Hiding.restartMarkerAfter].
+     * Not a cooldown: the relaunched app comes straight back to the front without the watch ever seeing it leave, so a
+     * timer would only make the second kill later rather than absent. It is cleared once another app is in front, which
+     * is when the user has left the app - and not when nothing is hidden, because a hide that failed leaves the app
+     * open with nothing hidden, and that cleared it and had the app force-stopped again on every pass. See
+     * [Hiding.restartMarkerAfter].
      */
     private var restartedFor: String? = null
 
@@ -228,18 +218,19 @@ class HidingWatchService : Service() {
 
         // Posted before the first pass, because a foreground service that has not posted its
         // notification yet is one the platform will kill.
-        val notification = notification(
-            hidingFor = null,
-            paused = Hiding.isPaused(),
-            forcingDark = ForceDark.isApplied()
-        )
+        val notification =
+            notification(
+                hidingFor = null,
+                paused = Hiding.isPaused(),
+                forcingDark = ForceDark.isApplied(),
+            )
         // The type argument arrived with Android 10 (API 29); below it the two-argument call
         // is the only one there is, and it is also the only one that is legal there.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             startForeground(
                 NOTIFICATION_ID,
                 notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
             )
         } else {
             startForeground(NOTIFICATION_ID, notification)
@@ -251,9 +242,9 @@ class HidingWatchService : Service() {
     /**
      * Sticky, because the watch is the only thing that knows the settings are hidden.
      *
-     * A process the platform kills for memory leaves the device lying about itself, and a watch
-     * that did not come back would leave it that way until somebody opened this app. Sticky is
-     * the platform asking for it to be started again, which is exactly what is wanted here.
+     * A process the platform kills for memory leaves the device lying about itself, and a watch that did not come back
+     * would leave it that way until somebody opened this app. Sticky is the platform asking for it to be started again,
+     * which is exactly what is wanted here.
      */
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_STICKY
 
@@ -283,12 +274,13 @@ class HidingWatchService : Service() {
                 return
             }
 
-            val restoreTrigger = HidingWatchCore.selectRestoreTrigger(
-                hasAccessibility = false,
-                accessibilityHidden = Hiding.isHeld(Signal.ACCESSIBILITY),
-                hasUsageAccess = Hiding.hasUsageAccess(),
-                hasShell = Hiding.shellAvailable()
-            )
+            val restoreTrigger =
+                HidingWatchCore.selectRestoreTrigger(
+                    hasAccessibility = false,
+                    accessibilityHidden = Hiding.isHeld(Signal.ACCESSIBILITY),
+                    hasUsageAccess = Hiding.hasUsageAccess(),
+                    hasShell = Hiding.shellAvailable(),
+                )
             if (restoreTrigger == null) {
                 HidingActivityWatcher.detach()
                 Hiding.restoreAll()
@@ -305,19 +297,21 @@ class HidingWatchService : Service() {
             // Rotation and force dark are rules of their own, and keep to them whether or not
             // hiding is paused. Both need the same answer about the app in front, so it is asked
             // once here rather than twice.
-            val foreground = runCatching { Hiding.foregroundPackage() }
-                .onFailure { Diag.warn(TAG, "the foreground read failed", it) }
-                .getOrNull()
+            val foreground =
+                runCatching { Hiding.foregroundPackage() }
+                    .onFailure { Diag.warn(TAG, "the foreground read failed", it) }
+                    .getOrNull()
 
             runCatching {
-                if (RotationOverride.hasForceWork()) RotationOverride.applyFor(foreground)
-                else RotationOverride.restore()
-            }.onFailure { Diag.warn(TAG, "the rotation pass failed", it) }
+                    if (RotationOverride.hasForceWork()) RotationOverride.applyFor(foreground)
+                    else RotationOverride.restore()
+                }
+                .onFailure { Diag.warn(TAG, "the rotation pass failed", it) }
 
             runCatching {
-                if (ForceDark.hasWorkToDo()) ForceDark.applyFor(foreground)
-                else ForceDark.restore()
-            }.onFailure { Diag.warn(TAG, "the force dark pass failed", it) }
+                    if (ForceDark.hasWorkToDo()) ForceDark.applyFor(foreground) else ForceDark.restore()
+                }
+                .onFailure { Diag.warn(TAG, "the force dark pass failed", it) }
 
             if (Hiding.isPaused()) {
                 // Restored once on the way in, not once a second: hiding is suspended, so there
@@ -369,9 +363,10 @@ class HidingWatchService : Service() {
                 continue
             }
 
-            val hidingFor = runCatching { Hiding.reconcile() }
-                .onFailure { Diag.warn(TAG, "the hiding pass failed", it) }
-                .getOrNull()
+            val hidingFor =
+                runCatching { Hiding.reconcile() }
+                    .onFailure { Diag.warn(TAG, "the hiding pass failed", it) }
+                    .getOrNull()
             holding.set(hidingFor)
 
             restartedFor = Hiding.restartMarkerAfter(restartedFor, foreground, packageName)
@@ -388,16 +383,16 @@ class HidingWatchService : Service() {
 
             val hasAuxWork = ForceDark.hasWorkToDo() || RotationOverride.hasForceWork()
             when (
-                val next = HidingWatchCore.nextWatchDelay(
-                    holding = hidingFor != null || Hiding.pendingOpening() != null,
-                    hasFastHideHook = HidingActivityWatcher.isAttached(),
-                    hasAuxWork = hasAuxWork,
-                    trigger = restoreTrigger
-                )
+                val next =
+                    HidingWatchCore.nextWatchDelay(
+                        holding = hidingFor != null || Hiding.pendingOpening() != null,
+                        hasFastHideHook = HidingActivityWatcher.isAttached(),
+                        hasAuxWork = hasAuxWork,
+                        trigger = restoreTrigger,
+                    )
             ) {
                 HidingWatchCore.WatchDelay.WaitForEvent -> wakeSignal.receive()
-                is HidingWatchCore.WatchDelay.PollAfter ->
-                    withTimeoutOrNull(next.delayMs) { wakeSignal.receive() }
+                is HidingWatchCore.WatchDelay.PollAfter -> withTimeoutOrNull(next.delayMs) { wakeSignal.receive() }
             }
         }
     }
@@ -405,19 +400,19 @@ class HidingWatchService : Service() {
     /**
      * Says what is hidden, once per change.
      *
-     * Deliberately one line per change and not per pass: this runs every 1.2 seconds, and a log
-     * that has to be read through a window of a few minutes is worth nothing if it is a hundred
-     * lines of the same thing.
+     * Deliberately one line per change and not per pass: this runs every 1.2 seconds, and a log that has to be read
+     * through a window of a few minutes is worth nothing if it is a hundred lines of the same thing.
      */
     private fun logState(hidingFor: String?) {
-        val state = Signal.entries.joinToString(" ") { signal ->
-            when {
-                !Hiding.isSignalEnabled(signal) -> "${signal.name}=off"
-                Hiding.appsFor(signal).isEmpty() -> "${signal.name}=off-list"
-                Hiding.isHidden(signal) -> "${signal.name}=HIDDEN"
-                else -> "${signal.name}=visible"
+        val state =
+            Signal.entries.joinToString(" ") { signal ->
+                when {
+                    !Hiding.isSignalEnabled(signal) -> "${signal.name}=off"
+                    Hiding.appsFor(signal).isEmpty() -> "${signal.name}=off-list"
+                    Hiding.isHidden(signal) -> "${signal.name}=HIDDEN"
+                    else -> "${signal.name}=visible"
+                }
             }
-        }
         if (state == lastLoggedState) return
         lastLoggedState = state
         Diag.info(TAG, "hiding for ${hidingFor ?: "nothing"} | $state")
@@ -426,15 +421,14 @@ class HidingWatchService : Service() {
     /**
      * The one piece of the server's own recovery this watch has to add.
      *
-     * A list that hides the transport Shizuku is running on kills the server every time the
-     * target app is opened. That part is not avoidable - the setting being hidden is the
-     * connection - and the watchdog does notice and arm a retry. What it then waits for is
-     * `ACTION_USER_PRESENT`: a screen unlock, which does not come, because nobody locks a phone
-     * they are holding. Measured on the device: the server stayed down after the transport had
-     * been put back, and the only line about it was "leaving the retry armed".
+     * A list that hides the transport Shizuku is running on kills the server every time the target app is opened. That
+     * part is not avoidable - the setting being hidden is the connection - and the watchdog does notice and arm a
+     * retry. What it then waits for is `ACTION_USER_PRESENT`: a screen unlock, which does not come, because nobody
+     * locks a phone they are holding. Measured on the device: the server stayed down after the transport had been put
+     * back, and the only line about it was "leaving the retry armed".
      *
-     * This service is the one thing that knows the moment the target app is closed, which is the
-     * moment the transport is back and a start can work. So it asks.
+     * This service is the one thing that knows the moment the target app is closed, which is the moment the transport
+     * is back and a start can work. So it asks.
      */
     private fun askForTheServerBack(hidingFor: String?) {
         if (hidingFor != null) return
@@ -459,35 +453,38 @@ class HidingWatchService : Service() {
     }
 
     private fun channel() {
-        getSystemService(NotificationManager::class.java).createChannelCompat(
-            CHANNEL_ID,
-            getString(R.string.hiding_notification_channel),
-            NotificationManager.IMPORTANCE_LOW,
-            showBadge = false
-        )
+        getSystemService(NotificationManager::class.java)
+            .createChannelCompat(
+                CHANNEL_ID,
+                getString(R.string.hiding_notification_channel),
+                NotificationManager.IMPORTANCE_LOW,
+                showBadge = false,
+            )
     }
 
     /**
-     * One notification for both states, because it is the same fact: whether the settings are
-     * hidden right now, and the one action that changes that.
+     * One notification for both states, because it is the same fact: whether the settings are hidden right now, and the
+     * one action that changes that.
      */
     private fun notification(
         hidingFor: String?,
         paused: Boolean,
         unavailable: Boolean = false,
-        forcingDark: Boolean = false
+        forcingDark: Boolean = false,
     ): Notification {
-        val open = PendingIntent.getActivity(
-            this,
-            0,
-            Intent(this, MainActivity::class.java),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
+        val open =
+            PendingIntent.getActivity(
+                this,
+                0,
+                Intent(this, MainActivity::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
 
-        val builder = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_system_icon)
-            .setContentIntent(open)
-            .setOngoing(true)
+        val builder =
+            NotificationCompat.Builder(this, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_system_icon)
+                .setContentIntent(open)
+                .setOngoing(true)
 
         if (unavailable) {
             builder
@@ -499,7 +496,7 @@ class HidingWatchService : Service() {
                 .addAction(
                     0,
                     getString(R.string.hiding_start_again),
-                    broadcast(Hiding.ACTION_RESUME_HIDING, 1)
+                    broadcast(Hiding.ACTION_RESUME_HIDING, 1),
                 )
             return builder.build()
         }
@@ -511,7 +508,7 @@ class HidingWatchService : Service() {
                 .addAction(
                     0,
                     getString(R.string.hiding_resume),
-                    broadcast(Hiding.ACTION_RESUME_HIDING, 1)
+                    broadcast(Hiding.ACTION_RESUME_HIDING, 1),
                 )
             return builder.build()
         }
@@ -530,25 +527,26 @@ class HidingWatchService : Service() {
             val hiding = Hiding.isActive()
             val rotating = RotationOverride.applied()
             val rotationWaiting = RotationOverride.hasForceWork()
-            val title = when {
-                hiding -> R.string.hiding_notification_idle_title
-                rotating != null -> R.string.rotation_notification_title
-                rotationWaiting -> R.string.rotation_notification_watching_title
-                else -> R.string.force_dark_notification_title
-            }
-            val text = when {
-                hiding -> getString(R.string.hiding_notification_watching)
-                rotating != null -> getString(
-                    R.string.rotation_notification_text,
-                    rotating.packageName
-                )
-                rotationWaiting -> getString(R.string.rotation_notification_watching)
-                forcingDark -> getString(R.string.force_dark_notification_text)
-                else -> getString(R.string.force_dark_notification_watching)
-            }
-            builder
-                .setContentTitle(getString(title))
-                .setContentText(text)
+            val title =
+                when {
+                    hiding -> R.string.hiding_notification_idle_title
+                    rotating != null -> R.string.rotation_notification_title
+                    rotationWaiting -> R.string.rotation_notification_watching_title
+                    else -> R.string.force_dark_notification_title
+                }
+            val text =
+                when {
+                    hiding -> getString(R.string.hiding_notification_watching)
+                    rotating != null ->
+                        getString(
+                            R.string.rotation_notification_text,
+                            rotating.packageName,
+                        )
+                    rotationWaiting -> getString(R.string.rotation_notification_watching)
+                    forcingDark -> getString(R.string.force_dark_notification_text)
+                    else -> getString(R.string.force_dark_notification_watching)
+                }
+            builder.setContentTitle(getString(title)).setContentText(text)
             return builder.build()
         }
 
@@ -558,7 +556,7 @@ class HidingWatchService : Service() {
             .addAction(
                 0,
                 getString(R.string.hiding_restore),
-                broadcast(Hiding.ACTION_RESTORE_HIDING, 0)
+                broadcast(Hiding.ACTION_RESTORE_HIDING, 0),
             )
 
         return builder.build()
@@ -569,7 +567,6 @@ class HidingWatchService : Service() {
             this,
             requestCode,
             Intent(this, HidingRestoreReceiver::class.java).setAction(action),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
-
 }

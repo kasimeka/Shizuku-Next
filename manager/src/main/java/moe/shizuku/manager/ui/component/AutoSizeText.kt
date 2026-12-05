@@ -21,13 +21,12 @@ import androidx.compose.ui.unit.sp
 /**
  * Text that shrinks to fit the width its parent gives it.
  *
- * The alternative is wrapping, which is what turns a one-word label into a column of
- * letters when the font is wide. The font size is reduced from the actual text layout
- * feedback, not from a guess, so a custom system font and a large font scale are handled
- * too. Existing line breaks are kept; only an extra line beyond [maxLines] shrinks it.
+ * The alternative is wrapping, which is what turns a one-word label into a column of letters when the font is wide. The
+ * font size is reduced from the actual text layout feedback, not from a guess, so a custom system font and a large font
+ * scale are handled too. Existing line breaks are kept; only an extra line beyond [maxLines] shrinks it.
  *
- * [maxFontScale] caps how much a large system font can grow the label, so a fixed layout
- * keeps the same number of lines instead of leaving each label at a different size.
+ * [maxFontScale] caps how much a large system font can grow the label, so a fixed layout keeps the same number of lines
+ * instead of leaving each label at a different size.
  */
 @Composable
 fun AutoSizeText(
@@ -39,21 +38,23 @@ fun AutoSizeText(
     maxLines: Int = 1,
     minFontSize: TextUnit = 8.sp,
     maxFontScale: Float = 1.2f,
-    fillWidth: Boolean = true
+    fillWidth: Boolean = true,
 ) {
     BoxWithConstraints(modifier = modifier) {
         val density = LocalDensity.current
         val widthPx = with(density) { maxWidth.toPx() }
         val fontScale = density.fontScale
         val baseSize = if (style.fontSize != TextUnit.Unspecified) style.fontSize.value else 16f
-        val cappedBaseSize = if (fontScale > maxFontScale) {
-            baseSize * maxFontScale / fontScale
-        } else {
-            baseSize
-        }
-        var fittedSize by remember(text, style, maxLines, widthPx, maxFontScale, fontScale) {
-            mutableStateOf(cappedBaseSize.coerceAtLeast(minFontSize.value).sp)
-        }
+        val cappedBaseSize =
+            if (fontScale > maxFontScale) {
+                baseSize * maxFontScale / fontScale
+            } else {
+                baseSize
+            }
+        var fittedSize by
+            remember(text, style, maxLines, widthPx, maxFontScale, fontScale) {
+                mutableStateOf(cappedBaseSize.coerceAtLeast(minFontSize.value).sp)
+            }
 
         Text(
             text = text,
@@ -66,11 +67,9 @@ fun AutoSizeText(
             overflow = TextOverflow.Clip,
             onTextLayout = { layout ->
                 if (layout.hasVisualOverflow && fittedSize.value > minFontSize.value) {
-                    fittedSize = (fittedSize.value - 1f)
-                        .coerceAtLeast(minFontSize.value)
-                        .sp
+                    fittedSize = (fittedSize.value - 1f).coerceAtLeast(minFontSize.value).sp
                 }
-            }
+            },
         )
     }
 }

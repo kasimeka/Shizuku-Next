@@ -2,18 +2,17 @@ package moe.shizuku.manager.authorization
 
 import android.app.Dialog
 import android.content.pm.ApplicationInfo
-import android.content.pm.PackageManager
 import android.os.Bundle
 import android.text.method.LinkMovementMethod
 import android.widget.TextView
 import androidx.appcompat.app.AlertDialog
 import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.TimeoutCancellationException
 import moe.shizuku.manager.Helps
 import moe.shizuku.manager.R
 import moe.shizuku.manager.app.AppActivity
@@ -57,26 +56,30 @@ class RequestPermissionActivity : AppActivity() {
         val icon = getDrawable(R.drawable.ic_system_icon)
         icon?.setTint(theme.resolveColor(android.R.attr.colorAccent))
 
-        val dialog = MaterialAlertDialogBuilder(this)
+        val dialog =
+            MaterialAlertDialogBuilder(this)
                 .setIcon(icon)
                 .setTitle("Shizuku: ${getString(R.string.app_management_dialog_adb_is_limited_title)}")
-                .setMessage(getString(R.string.app_management_dialog_adb_is_limited_message, Helps.ADB.get()).toHtml(HtmlCompat.FROM_HTML_OPTION_TRIM_WHITESPACE))
+                .setMessage(
+                    getString(R.string.app_management_dialog_adb_is_limited_message, Helps.ADB.get())
+                        .toHtml(HtmlCompat.FROM_HTML_OPTION_TRIM_WHITESPACE)
+                )
                 .setPositiveButton(android.R.string.ok, null)
                 .setOnDismissListener { finish() }
                 .create()
         dialog.setOnShowListener {
-            (it as AlertDialog).findViewById<TextView>(android.R.id.message)?.movementMethod = LinkMovementMethod.getInstance()
+            (it as AlertDialog).findViewById<TextView>(android.R.id.message)?.movementMethod =
+                LinkMovementMethod.getInstance()
         }
         try {
             dialog.show()
-        } catch (ignored: Throwable) {
-        }
+        } catch (ignored: Throwable) {}
         return false
     }
 
     private fun waitForBinder(): Boolean {
         return runBlocking {
-            try { 
+            try {
                 withTimeout(5000) {
                     ShizukuStateMachine.asFlow().first { it == ShizukuStateMachine.State.RUNNING }
                 }
@@ -109,41 +112,50 @@ class RequestPermissionActivity : AppActivity() {
             return
         }
 
-        val label = try {
-            ai.loadLabel(packageManager)
-        } catch (e: Exception) {
-            ai.packageName
-        }
+        val label =
+            try {
+                ai.loadLabel(packageManager)
+            } catch (e: Exception) {
+                ai.packageName
+            }
 
-        val binding = ConfirmationDialogBinding.inflate(layoutInflater).apply {
-            button1.setOnClickListener {
-                lifecycleScope.launch {
-                    if (GrantAuthenticator.authenticate(this@RequestPermissionActivity)) {
-                        setResult(uid, pid, requestCode, allowed = true, onetime = false)
-                        dialog.dismiss()
+        val binding =
+            ConfirmationDialogBinding.inflate(layoutInflater).apply {
+                button1.setOnClickListener {
+                    lifecycleScope.launch {
+                        if (GrantAuthenticator.authenticate(this@RequestPermissionActivity)) {
+                            setResult(uid, pid, requestCode, allowed = true, onetime = false)
+                            dialog.dismiss()
+                        }
                     }
                 }
-            }
-            button2.setOnClickListener {
-                // This grant lasts only as long as the requesting process, but it still lets
-                // another app borrow the shell, so it asks for the same confirmation as a
-                // permanent grant. A failed prompt leaves the dialog open to try again.
-                lifecycleScope.launch {
-                    if (GrantAuthenticator.authenticate(this@RequestPermissionActivity)) {
-                        setResult(uid, pid, requestCode, allowed = true, onetime = true)
-                        dialog.dismiss()
+                button2.setOnClickListener {
+                    // This grant lasts only as long as the requesting process, but it still lets
+                    // another app borrow the shell, so it asks for the same confirmation as a
+                    // permanent grant. A failed prompt leaves the dialog open to try again.
+                    lifecycleScope.launch {
+                        if (GrantAuthenticator.authenticate(this@RequestPermissionActivity)) {
+                            setResult(uid, pid, requestCode, allowed = true, onetime = true)
+                            dialog.dismiss()
+                        }
                     }
                 }
+                button3.setOnClickListener {
+                    setResult(uid, pid, requestCode, allowed = false, onetime = true)
+                    dialog.dismiss()
+                }
+                title.text =
+                    HtmlCompat.fromHtml(
+                        getString(
+                            R.string.permission_warning_template,
+                            label,
+                            getString(R.string.permission_group_description),
+                        )
+                    )
             }
-            button3.setOnClickListener {
-                setResult(uid, pid, requestCode, allowed = false, onetime = true)
-                dialog.dismiss()
-            }
-            title.text = HtmlCompat.fromHtml(getString(R.string.permission_warning_template,
-                    label, getString(R.string.permission_group_description)))
-        }
 
-        dialog = MaterialAlertDialogBuilder(this)
+        dialog =
+            MaterialAlertDialogBuilder(this)
                 .setView(binding.root)
                 .setCancelable(false)
                 .setOnDismissListener { finish() }

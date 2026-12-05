@@ -29,8 +29,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.BatterySaver
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.Numbers
 import androidx.compose.material.icons.rounded.Notifications
+import androidx.compose.material.icons.rounded.Numbers
 import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Icon
@@ -70,22 +70,20 @@ import moe.shizuku.manager.utils.SettingsHelper
 import moe.shizuku.manager.utils.SettingsPage
 
 /**
- * The first thing a fresh install shows, and the only screen in the app that is allowed to ask
- * for things before the person has asked for anything.
+ * The first thing a fresh install shows, and the only screen in the app that is allowed to ask for things before the
+ * person has asked for anything.
  *
- * The order is the argument: what this is, how it will start, what it needs, and then the home
- * screen, where starting already lives. Starting from here was the wrong end of a wizard: a
- * wireless start needs a pairing that has not happened yet on a fresh install, so the page could
- * only ever show a failure. The home screen is where that start belongs, with its own Pair action
- * beside it.
- * Every page is skippable, because a setup a person cannot leave is a setup they resent, and
- * nothing here is required for the app to open: anything left undone is still on the home screen
+ * The order is the argument: what this is, how it will start, what it needs, and then the home screen, where starting
+ * already lives. Starting from here was the wrong end of a wizard: a wireless start needs a pairing that has not
+ * happened yet on a fresh install, so the page could only ever show a failure. The home screen is where that start
+ * belongs, with its own Pair action beside it. Every page is skippable, because a setup a person cannot leave is a
+ * setup they resent, and nothing here is required for the app to open: anything left undone is still on the home screen
  * afterwards, where it was before.
  *
- * One decision per page, and each page written to be understood on its own - the notification
- * permission is asked here with the sentence that says what it is for, which is the whole reason
- * this screen exists. It used to be asked from `MainActivity.onCreate`, before anything had been
- * drawn, and the first thing the app then showed was a battery warning in error colours.
+ * One decision per page, and each page written to be understood on its own - the notification permission is asked here
+ * with the sentence that says what it is for, which is the whole reason this screen exists. It used to be asked from
+ * `MainActivity.onCreate`, before anything had been drawn, and the first thing the app then showed was a battery
+ * warning in error colours.
  */
 @Composable
 fun SetupScreen(onFinish: () -> Unit) {
@@ -101,8 +99,7 @@ fun SetupScreen(onFinish: () -> Unit) {
     var method by remember {
         mutableIntStateOf(
             when {
-                ShizukuSettings.getStartMethod() == ShizukuSettings.StartMethod.ROOT ->
-                    ShizukuSettings.StartMethod.ROOT
+                ShizukuSettings.getStartMethod() == ShizukuSettings.StartMethod.ROOT -> ShizukuSettings.StartMethod.ROOT
 
                 wirelessSupported -> ShizukuSettings.StartMethod.WIRELESS
                 else -> ShizukuSettings.StartMethod.USB
@@ -129,18 +126,17 @@ fun SetupScreen(onFinish: () -> Unit) {
     // twice: remember the state rather than the question.
     var stuck by remember { mutableStateOf(emptySet<String>()) }
     var pendingPermission by remember { mutableStateOf<String?>(null) }
-    val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestPermission()
-    ) { granted ->
-        // A denial with no rationale left means the system dialog will never come back, so the
-        // row stops offering a request that cannot appear and says where the switch is instead.
-        val permission = pendingPermission
-        pendingPermission = null
-        if (!granted && permission != null && context.isPermissionPermanentlyDenied(permission)) {
-            stuck = stuck + permission
+    val permissionLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            // A denial with no rationale left means the system dialog will never come back, so the
+            // row stops offering a request that cannot appear and says where the switch is instead.
+            val permission = pendingPermission
+            pendingPermission = null
+            if (!granted && permission != null && context.isPermissionPermanentlyDenied(permission)) {
+                stuck = stuck + permission
+            }
+            refresh()
         }
-        refresh()
-    }
 
     fun ask(permission: String) {
         if (permission in stuck) {
@@ -161,26 +157,21 @@ fun SetupScreen(onFinish: () -> Unit) {
     }
 
     Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(WindowInsets.safeDrawing.asPaddingValues())
-        ) {
+        Column(modifier = Modifier.fillMaxSize().padding(WindowInsets.safeDrawing.asPaddingValues())) {
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 24.dp, end = 12.dp, top = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
+                modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 12.dp, top = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = stringResource(
-                        R.string.setup_step,
-                        pager.currentPage + 1,
-                        PAGES
-                    ),
+                    text =
+                        stringResource(
+                            R.string.setup_step,
+                            pager.currentPage + 1,
+                            PAGES,
+                        ),
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f),
                 )
                 // Skip is on every page and means the same thing on all of them: this will not
                 // come back, and the home screen keeps saying what is missing.
@@ -191,54 +182,54 @@ fun SetupScreen(onFinish: () -> Unit) {
 
             HorizontalPager(
                 state = pager,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
             ) { page ->
                 when (page) {
                     0 -> WelcomePage()
-                    1 -> StartMethodPage(
-                        method = method,
-                        wirelessSupported = wirelessSupported,
-                        onMethod = { method = it }
-                    )
+                    1 ->
+                        StartMethodPage(
+                            method = method,
+                            wirelessSupported = wirelessSupported,
+                            onMethod = { method = it },
+                        )
 
-                    2 -> PermissionsPage(
-                        wireless = wireless,
-                        notifications = notifications,
-                        battery = battery,
-                        nearby = nearby,
-                        notificationsStuck = POST_NOTIFICATIONS in stuck,
-                        nearbyStuck = localNetworkPermission() in stuck,
-                        onNotifications = { ask(POST_NOTIFICATIONS) },
-                        onBattery = {
-                            SettingsHelper.requestIgnoreBatteryOptimizationsPrivileged(context) {
-                                battery = SettingsHelper.isIgnoringBatteryOptimizations(context)
-                            }
-                        },
-                        onNearby = {
-                            localNetworkPermission()?.let { ask(it) }
-                        }
-                    )
+                    2 ->
+                        PermissionsPage(
+                            wireless = wireless,
+                            notifications = notifications,
+                            battery = battery,
+                            nearby = nearby,
+                            notificationsStuck = POST_NOTIFICATIONS in stuck,
+                            nearbyStuck = localNetworkPermission() in stuck,
+                            onNotifications = { ask(POST_NOTIFICATIONS) },
+                            onBattery = {
+                                SettingsHelper.requestIgnoreBatteryOptimizationsPrivileged(context) {
+                                    battery = SettingsHelper.isIgnoringBatteryOptimizations(context)
+                                }
+                            },
+                            onNearby = {
+                                localNetworkPermission()?.let { ask(it) }
+                            },
+                        )
                 }
             }
 
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.Center
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.Center,
             ) {
                 repeat(PAGES) { index ->
                     val selected = index == pager.currentPage
                     Box(
-                        modifier = Modifier
-                            .padding(horizontal = 4.dp)
-                            .height(8.dp)
-                            .width(if (selected) 24.dp else 8.dp)
-                            .clip(CircleShape)
-                            .background(
-                                if (selected) MaterialTheme.colorScheme.primary
-                                else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
-                            )
+                        modifier =
+                            Modifier.padding(horizontal = 4.dp)
+                                .height(8.dp)
+                                .width(if (selected) 24.dp else 8.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (selected) MaterialTheme.colorScheme.primary
+                                    else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.3f)
+                                )
                     )
                 }
             }
@@ -259,16 +250,15 @@ fun SetupScreen(onFinish: () -> Unit) {
                         else -> scope.launch { pager.animateScrollToPage(pager.currentPage + 1) }
                     }
                 },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 24.dp, end = 24.dp, bottom = 16.dp)
+                modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 16.dp),
             ) {
                 Text(
-                    text = if (pager.currentPage < PAGES - 1) {
-                        stringResource(R.string.setup_action_continue)
-                    } else {
-                        stringResource(R.string.setup_action_done)
-                    }
+                    text =
+                        if (pager.currentPage < PAGES - 1) {
+                            stringResource(R.string.setup_action_continue)
+                        } else {
+                            stringResource(R.string.setup_action_done)
+                        }
                 )
             }
         }
@@ -290,15 +280,14 @@ private fun WelcomePage() {
 /**
  * The one fork that decides everything after it.
  *
- * The cards stay tappable whatever the setting says, because the setting knows how the last
- * start went, not what this device is: a phone that has just been rooted still reads as wireless
- * until a root start has worked once.
+ * The cards stay tappable whatever the setting says, because the setting knows how the last start went, not what this
+ * device is: a phone that has just been rooted still reads as wireless until a root start has worked once.
  */
 @Composable
 private fun StartMethodPage(
     method: Int,
     wirelessSupported: Boolean,
-    onMethod: (Int) -> Unit
+    onMethod: (Int) -> Unit,
 ) {
     SetupPage {
         SetupTitle(stringResource(R.string.setup_start_title))
@@ -314,10 +303,10 @@ private fun StartMethodPage(
                     Icon(
                         Icons.Rounded.CheckCircle,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
+                        tint = MaterialTheme.colorScheme.primary,
                     )
                 }
-            }
+            },
         )
 
         if (wirelessSupported) {
@@ -331,10 +320,10 @@ private fun StartMethodPage(
                         Icon(
                             Icons.Rounded.CheckCircle,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
+                            tint = MaterialTheme.colorScheme.primary,
                         )
                     }
-                }
+                },
             )
         } else {
             // Android 10 and older have no wireless debugging, so USB is the method that can
@@ -349,10 +338,10 @@ private fun StartMethodPage(
                         Icon(
                             Icons.Rounded.CheckCircle,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
+                            tint = MaterialTheme.colorScheme.primary,
                         )
                     }
-                }
+                },
             )
         }
     }
@@ -361,9 +350,9 @@ private fun StartMethodPage(
 /**
  * The page that ends the setup.
  *
- * It does not start anything. A wireless start on a fresh install has no pairing behind it, so a
- * start offered here could only fail; the home screen is where a start belongs, with its own
- * action for pairing beside the failure it can report.
+ * It does not start anything. A wireless start on a fresh install has no pairing behind it, so a start offered here
+ * could only fail; the home screen is where a start belongs, with its own action for pairing beside the failure it can
+ * report.
  */
 @Composable
 private fun PermissionsPage(
@@ -375,7 +364,7 @@ private fun PermissionsPage(
     nearbyStuck: Boolean,
     onNotifications: () -> Unit,
     onBattery: () -> Unit,
-    onNearby: () -> Unit
+    onNearby: () -> Unit,
 ) {
     val context = LocalContext.current
 
@@ -394,9 +383,7 @@ private fun PermissionsPage(
     // entry has appeared by then.
     var visitedAccessibility by rememberSaveable { mutableStateOf(false) }
     val sideloaded = remember { context.isSideloaded() }
-    val offerRestricted = wireless &&
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-        sideloaded
+    val offerRestricted = wireless && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && sideloaded
 
     SetupPage {
         SetupTitle(stringResource(R.string.setup_permissions_title))
@@ -407,11 +394,11 @@ private fun PermissionsPage(
             headline = stringResource(R.string.permissions_notifications),
             reason = stringResource(R.string.permissions_notifications_summary),
             granted = notifications,
-            actionLabel = stringResource(
-                if (notificationsStuck) R.string.permissions_action_settings
-                else R.string.permissions_action_allow
-            ),
-            onAction = onNotifications
+            actionLabel =
+                stringResource(
+                    if (notificationsStuck) R.string.permissions_action_settings else R.string.permissions_action_allow
+                ),
+            onAction = onNotifications,
         )
 
         PermissionRow(
@@ -420,7 +407,7 @@ private fun PermissionsPage(
             reason = stringResource(R.string.permissions_battery_summary),
             granted = battery,
             actionLabel = stringResource(R.string.permissions_action_allow),
-            onAction = onBattery
+            onAction = onBattery,
         )
 
         // Only for the method that needs it: discovery on Android 16 finds the wireless
@@ -431,11 +418,11 @@ private fun PermissionsPage(
                 headline = stringResource(R.string.permissions_nearby),
                 reason = stringResource(R.string.permissions_nearby_summary),
                 granted = nearby,
-                actionLabel = stringResource(
-                    if (nearbyStuck) R.string.permissions_action_settings
-                    else R.string.permissions_action_allow
-                ),
-                onAction = onNearby
+                actionLabel =
+                    stringResource(
+                        if (nearbyStuck) R.string.permissions_action_settings else R.string.permissions_action_allow
+                    ),
+                onAction = onNearby,
             )
         }
 
@@ -448,18 +435,20 @@ private fun PermissionsPage(
                 headline = stringResource(R.string.permissions_pairing_service),
                 // One line, like every other row here. Android's own screen explains the
                 // restriction; the second line only says where the way out is.
-                reason = stringResource(
-                    if (visitedAccessibility && !accessibilityOn) {
-                        R.string.permissions_pairing_service_restricted
-                    } else {
-                        R.string.permissions_pairing_service_reason
-                    }
-                ),
+                reason =
+                    stringResource(
+                        if (visitedAccessibility && !accessibilityOn) {
+                            R.string.permissions_pairing_service_restricted
+                        } else {
+                            R.string.permissions_pairing_service_reason
+                        }
+                    ),
                 granted = accessibilityOn,
-                actionLabel = stringResource(
-                    if (visitedAccessibility) R.string.permissions_action_settings
-                    else R.string.permissions_action_allow
-                ),
+                actionLabel =
+                    stringResource(
+                        if (visitedAccessibility) R.string.permissions_action_settings
+                        else R.string.permissions_action_allow
+                    ),
                 onAction = {
                     if (visitedAccessibility) {
                         SettingsPage.ApplicationDetails.launch(context)
@@ -467,26 +456,26 @@ private fun PermissionsPage(
                         visitedAccessibility = true
                         SettingsPage.Accessibility.launch(context)
                     }
-                }
+                },
             )
         }
     }
 }
 
 /**
- * Whether this copy came from a store, which is the one thing Android's restricted settings are
- * about: a package installed by adb or a browser has the accessibility switch blocked until the
- * user allows it by hand.
+ * Whether this copy came from a store, which is the one thing Android's restricted settings are about: a package
+ * installed by adb or a browser has the accessibility switch blocked until the user allows it by hand.
  */
 private fun Context.isSideloaded(): Boolean {
-    val installer = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-        runCatching {
-            packageManager.getInstallSourceInfo(packageName).installingPackageName
-        }.getOrNull()
-    } else {
-        @Suppress("DEPRECATION")
-        packageManager.getInstallerPackageName(packageName)
-    }
+    val installer =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            runCatching {
+                    packageManager.getInstallSourceInfo(packageName).installingPackageName
+                }
+                .getOrNull()
+        } else {
+            @Suppress("DEPRECATION") packageManager.getInstallerPackageName(packageName)
+        }
     return installer != "com.android.vending"
 }
 
@@ -494,11 +483,9 @@ private fun Context.isSideloaded(): Boolean {
 @Composable
 private fun SetupPage(content: @Composable () -> Unit) {
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 24.dp, vertical = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+        modifier =
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         content()
     }
@@ -508,17 +495,17 @@ private fun SetupPage(content: @Composable () -> Unit) {
 @Composable
 private fun SetupHero(icon: ImageVector) {
     Box(
-        modifier = Modifier
-            .size(72.dp)
-            .clip(MaterialTheme.shapes.extraLarge)
-            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
-        contentAlignment = Alignment.Center
+        modifier =
+            Modifier.size(72.dp)
+                .clip(MaterialTheme.shapes.extraLarge)
+                .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)),
+        contentAlignment = Alignment.Center,
     ) {
         Icon(
             icon,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.primary,
-            modifier = Modifier.size(36.dp)
+            modifier = Modifier.size(36.dp),
         )
     }
 }
@@ -533,7 +520,6 @@ private fun SetupBody(text: String) {
     Text(
         text = text,
         style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
     )
 }
-

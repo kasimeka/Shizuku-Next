@@ -3,10 +3,11 @@ package moe.shizuku.manager.utils
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.util.Log
-import androidx.activity.result.ActivityResultLauncher
 import android.os.PowerManager
 import android.provider.Settings
+import android.util.Log
+import android.widget.Toast
+import androidx.activity.result.ActivityResultLauncher
 import com.topjohnwu.superuser.Shell
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -14,8 +15,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.shizuku.manager.R
 import moe.shizuku.manager.start.isDeveloperOptionsEnabled
-import moe.shizuku.manager.utils.SettingsPage
-import android.widget.Toast
 import rikka.shizuku.Shizuku
 
 private const val TAG = "SettingsHelper"
@@ -28,10 +27,11 @@ object SettingsHelper {
         // what has to change instead.
         if (!context.isDeveloperOptionsEnabled()) {
             Toast.makeText(
-                context,
-                context.getString(R.string.toast_developer_options_required),
-                Toast.LENGTH_LONG
-            ).show()
+                    context,
+                    context.getString(R.string.toast_developer_options_required),
+                    Toast.LENGTH_LONG,
+                )
+                .show()
             return
         }
 
@@ -47,9 +47,10 @@ object SettingsHelper {
     }
 
     fun requestIgnoreBatteryOptimizations(context: Context, launcher: ActivityResultLauncher<Intent>? = null) {
-        val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
-            setData(Uri.parse("package:" + context.packageName))
-        }
+        val intent =
+            Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
+                setData(Uri.parse("package:" + context.packageName))
+            }
         if (launcher != null) {
             launcher.launch(intent)
         } else {
@@ -58,24 +59,24 @@ object SettingsHelper {
     }
 
     /**
-     * Whitelists this app for battery optimization directly through Shizuku (or
-     * root) rather than only opening the system dialog. Falls back to the dialog
-     * when neither is available or every command fails.
+     * Whitelists this app for battery optimization directly through Shizuku (or root) rather than only opening the
+     * system dialog. Falls back to the dialog when neither is available or every command fails.
      */
     fun requestIgnoreBatteryOptimizationsPrivileged(
         context: Context,
         launcher: ActivityResultLauncher<Intent>? = null,
-        onComplete: ((Boolean) -> Unit)? = null
+        onComplete: ((Boolean) -> Unit)? = null,
     ) {
         val pkg = context.packageName
-        val cmds = listOf(
-            "cmd deviceidle whitelist +$pkg",
-            "dumpsys deviceidle whitelist +$pkg",
-            "cmd appops set $pkg RUN_IN_BACKGROUND allow",
-            "cmd appops set $pkg RUN_ANY_IN_BACKGROUND allow",
-            "cmd appops set $pkg REQUEST_IGNORE_BATTERY_OPTIMIZATIONS allow",
-            "cmd appops set $pkg AUTO_START allow"
-        )
+        val cmds =
+            listOf(
+                "cmd deviceidle whitelist +$pkg",
+                "dumpsys deviceidle whitelist +$pkg",
+                "cmd appops set $pkg RUN_IN_BACKGROUND allow",
+                "cmd appops set $pkg RUN_ANY_IN_BACKGROUND allow",
+                "cmd appops set $pkg REQUEST_IGNORE_BATTERY_OPTIMIZATIONS allow",
+                "cmd appops set $pkg AUTO_START allow",
+            )
 
         CoroutineScope(Dispatchers.IO).launch {
             var success = false
@@ -111,5 +112,4 @@ object SettingsHelper {
             }
         }
     }
-
 }

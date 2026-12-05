@@ -6,8 +6,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The library's placeholders, which are what makes a list of commands usable rather than
- * readable: `pm grant <package> <permission>` has to become a command before it can run.
+ * The library's placeholders, which are what makes a list of commands usable rather than readable: `pm grant <package>
+ * <permission>` has to become a command before it can run.
  */
 class ShellCommandsTest {
 
@@ -15,15 +15,15 @@ class ShellCommandsTest {
     fun `placeholders are found in order and once each`() {
         assertEquals(
             listOf("width", "height"),
-            ShellCommands.variablesOf("wm size <width>x<height>")
+            ShellCommands.variablesOf("wm size <width>x<height>"),
         )
         assertEquals(
             listOf("x1", "y1", "x2", "y2"),
-            ShellCommands.variablesOf("input swipe <x1> <y1> <x2> <y2>")
+            ShellCommands.variablesOf("input swipe <x1> <y1> <x2> <y2>"),
         )
         assertEquals(
             listOf("package"),
-            ShellCommands.variablesOf("pm grant <package> <package>")
+            ShellCommands.variablesOf("pm grant <package> <package>"),
         )
     }
 
@@ -38,8 +38,8 @@ class ShellCommandsTest {
             "pm grant com.foo android.permission.CAMERA",
             ShellCommands.filled(
                 "pm grant <package> <permission>",
-                mapOf("package" to "com.foo", "permission" to "android.permission.CAMERA")
-            )
+                mapOf("package" to "com.foo", "permission" to "android.permission.CAMERA"),
+            ),
         )
     }
 
@@ -48,14 +48,14 @@ class ShellCommandsTest {
         // Better a command that says what it is still missing than one with a silent gap in it.
         assertEquals(
             "pm grant com.foo <permission>",
-            ShellCommands.filled("pm grant <package> <permission>", mapOf("package" to "com.foo"))
+            ShellCommands.filled("pm grant <package> <permission>", mapOf("package" to "com.foo")),
         )
         assertEquals(
             "pm grant <package> <permission>",
             ShellCommands.filled(
                 "pm grant <package> <permission>",
-                mapOf("package" to "  ")
-            )
+                mapOf("package" to "  "),
+            ),
         )
     }
 
@@ -82,7 +82,7 @@ class ShellCommandsTest {
         assertEquals("no command is listed twice", commands.size, commands.distinct().size)
         assertTrue(
             "every entry is described",
-            ShellCommands.LIBRARY.all { it.description.isNotBlank() && it.tags.isNotEmpty() }
+            ShellCommands.LIBRARY.all { it.description.isNotBlank() && it.tags.isNotEmpty() },
         )
         // Every placeholder has to be one the filling can find again, which is what the regex
         // and the library have to agree on: filling them all in leaves no angle brackets.

@@ -17,18 +17,30 @@ import java.util.TimeZone
 /**
  * Minimal pure-JDK DER encoder for self-signed X.509 v3 RSA certificates (RFC 5280).
  *
- * Replaces `org.bouncycastle:bcpkix-jdk18on` (7,234 classes / 10 MB) whose only callers in this
- * app were `AdbKey` and `ApkSigner`, both of which only need a self-signed `CN=...` certificate
- * signed with `SHA256withRSA`.
+ * Replaces `org.bouncycastle:bcpkix-jdk18on` (7,234 classes / 10 MB) whose only callers in this app were `AdbKey` and
+ * `ApkSigner`, both of which only need a self-signed `CN=...` certificate signed with `SHA256withRSA`.
  */
 object SelfSignedX509 {
 
     // AlgorithmIdentifier ::= SEQUENCE { sha256WithRSAEncryption (1.2.840.113549.1.1.11), NULL }
-    private val SHA256_WITH_RSA_ALG_ID = byteArrayOf(
-        0x30, 0x0d,
-        0x06, 0x09, 0x2a, 0x86.toByte(), 0x48, 0x86.toByte(), 0xf7.toByte(), 0x0d, 0x01, 0x01, 0x0b,
-        0x05, 0x00,
-    )
+    private val SHA256_WITH_RSA_ALG_ID =
+        byteArrayOf(
+            0x30,
+            0x0d,
+            0x06,
+            0x09,
+            0x2a,
+            0x86.toByte(),
+            0x48,
+            0x86.toByte(),
+            0xf7.toByte(),
+            0x0d,
+            0x01,
+            0x01,
+            0x0b,
+            0x05,
+            0x00,
+        )
 
     // OID 2.5.4.3 (id-at-commonName)
     private val OID_COMMON_NAME = byteArrayOf(0x06, 0x03, 0x55, 0x04, 0x03)
@@ -45,8 +57,7 @@ object SelfSignedX509 {
         privateKey: PrivateKey,
     ): X509Certificate {
         val der = encodeDer(commonName, serialNumber, notBefore, notAfter, publicKey, privateKey)
-        return CertificateFactory.getInstance("X.509")
-            .generateCertificate(ByteArrayInputStream(der)) as X509Certificate
+        return CertificateFactory.getInstance("X.509").generateCertificate(ByteArrayInputStream(der)) as X509Certificate
     }
 
     internal fun encodeDer(
@@ -59,21 +70,23 @@ object SelfSignedX509 {
     ): ByteArray {
         val name = encodeCommonName(commonName)
         val validity = sequence(encodeTime(notBefore), encodeTime(notAfter))
-        val tbsCertificate = sequence(
-            VERSION_V3,
-            integer(serialNumber),
-            SHA256_WITH_RSA_ALG_ID,
-            name,
-            validity,
-            name,
-            publicKey.encoded, // Already a DER-encoded SubjectPublicKeyInfo
-        )
+        val tbsCertificate =
+            sequence(
+                VERSION_V3,
+                integer(serialNumber),
+                SHA256_WITH_RSA_ALG_ID,
+                name,
+                validity,
+                name,
+                publicKey.encoded, // Already a DER-encoded SubjectPublicKeyInfo
+            )
 
-        val signatureBytes = Signature.getInstance("SHA256withRSA").run {
-            initSign(privateKey)
-            update(tbsCertificate)
-            sign()
-        }
+        val signatureBytes =
+            Signature.getInstance("SHA256withRSA").run {
+                initSign(privateKey)
+                update(tbsCertificate)
+                sign()
+            }
 
         return sequence(
             tbsCertificate,

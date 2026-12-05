@@ -6,13 +6,11 @@ import android.provider.DocumentsContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
@@ -46,9 +44,10 @@ private const val DEX_NAME = "kish.dex"
 fun TerminalScreen(onBack: () -> Unit) {
     val context = LocalContext.current
 
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
-        if (tree != null) writeKish(context, tree)
-    }
+    val picker =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { tree ->
+            if (tree != null) writeKish(context, tree)
+        }
 
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
@@ -58,88 +57,87 @@ fun TerminalScreen(onBack: () -> Unit) {
                 IconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
                 }
-            }
+            },
         )
 
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-        ) {
+        Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
             val listState = rememberLazyListState()
             LazyColumn(
                 state = listState,
                 contentPadding = PaddingValues(16.dp),
-                verticalArrangement = Arrangement.spacedBy(13.dp)
+                verticalArrangement = Arrangement.spacedBy(13.dp),
             ) {
-            // What kish is lives on the settings row; the screen goes straight to
-            // the steps.
-            item {
-                SegmentedColumn(modifier = Modifier.fillMaxWidth()) {
-                    item {
-                        SegmentedListItem(
-                            headlineContent = { Text(stringResource(R.string.terminal_kish_export)) },
-                            supportingContent = { Text(stringResource(R.string.terminal_kish_export_description, SH_NAME, DEX_NAME)) },
-                            onClick = { picker.launch(null) }
-                        )
-                    }
-                    item {
-                        SegmentedListItem(
-                            headlineContent = { Text(stringResource(R.string.terminal_kish_install)) },
-                            supportingContent = {
-                                Text(
-                                    text = "cd /sdcard/chosen-folder && install -m 400 $DEX_NAME \$PREFIX/lib/ && install -m 700 $SH_NAME \$PREFIX/bin/",
-                                    fontFamily = FontFamily.Monospace,
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                            }
-                        )
-                    }
-                    item {
-                        SegmentedListItem(
-                            headlineContent = { Text(stringResource(R.string.terminal_kish_by_hand)) },
-                            supportingContent = {
-                                Text(
-                                    text = kishLine(context),
-                                    fontFamily = FontFamily.Monospace,
-                                    style = MaterialTheme.typography.bodySmall
-                                )
-                            }
-                        )
-                    }
-                    item {
-                        SegmentedListItem(
-                            headlineContent = { Text(stringResource(R.string.settings_help)) },
-                            onClick = {
-                                CustomTabsHelper.launchUrlOrCopy(context, Helps.KISH.get())
-                            }
-                        )
-                    }
-                }
-            }
-
-            if (runCatching { DeviceCompatibility.isMiui() }.getOrDefault(false)) {
+                // What kish is lives on the settings row; the screen goes straight to
+                // the steps.
                 item {
-                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        Text(
-                            text = stringResource(R.string.terminal_tutorial_miui),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = stringResource(R.string.terminal_tutorial_miui_2),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    SegmentedColumn(modifier = Modifier.fillMaxWidth()) {
+                        item {
+                            SegmentedListItem(
+                                headlineContent = { Text(stringResource(R.string.terminal_kish_export)) },
+                                supportingContent = {
+                                    Text(stringResource(R.string.terminal_kish_export_description, SH_NAME, DEX_NAME))
+                                },
+                                onClick = { picker.launch(null) },
+                            )
+                        }
+                        item {
+                            SegmentedListItem(
+                                headlineContent = { Text(stringResource(R.string.terminal_kish_install)) },
+                                supportingContent = {
+                                    Text(
+                                        text =
+                                            "cd /sdcard/chosen-folder && install -m 400 $DEX_NAME \$PREFIX/lib/ && install -m 700 $SH_NAME \$PREFIX/bin/",
+                                        fontFamily = FontFamily.Monospace,
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                },
+                            )
+                        }
+                        item {
+                            SegmentedListItem(
+                                headlineContent = { Text(stringResource(R.string.terminal_kish_by_hand)) },
+                                supportingContent = {
+                                    Text(
+                                        text = kishLine(context),
+                                        fontFamily = FontFamily.Monospace,
+                                        style = MaterialTheme.typography.bodySmall,
+                                    )
+                                },
+                            )
+                        }
+                        item {
+                            SegmentedListItem(
+                                headlineContent = { Text(stringResource(R.string.settings_help)) },
+                                onClick = {
+                                    CustomTabsHelper.launchUrlOrCopy(context, Helps.KISH.get())
+                                },
+                            )
+                        }
                     }
                 }
-            }
+
+                if (runCatching { DeviceCompatibility.isMiui() }.getOrDefault(false)) {
+                    item {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                text = stringResource(R.string.terminal_tutorial_miui),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                            Text(
+                                text = stringResource(R.string.terminal_tutorial_miui_2),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
             }
 
             ScrollToTopButton(
                 listState = listState,
                 bottomPadding = 16.dp,
-                modifier = Modifier.align(Alignment.BottomEnd)
+                modifier = Modifier.align(Alignment.BottomEnd),
             )
         }
     }
@@ -147,7 +145,10 @@ fun TerminalScreen(onBack: () -> Unit) {
 
 /** The kish script's one command line (assets/kish), naming this app as installed. */
 private fun kishLine(context: Context) =
-    context.assets.open(SH_NAME).bufferedReader().useLines { lines -> lines.last { it.isNotBlank() } }
+    context.assets
+        .open(SH_NAME)
+        .bufferedReader()
+        .useLines { lines -> lines.last { it.isNotBlank() } }
         .replace("MANAGER_PKG", context.packageName)
 
 private fun writeKish(context: Context, tree: Uri) {
@@ -157,26 +158,29 @@ private fun writeKish(context: Context, tree: Uri) {
 
     runCatching {
         cr.query(
-            child,
-            arrayOf(
-                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                DocumentsContract.Document.COLUMN_DISPLAY_NAME
-            ),
-            null, null, null
-        )?.use { cursor ->
-            while (cursor.moveToNext()) {
-                val id = cursor.getString(0)
-                val name = cursor.getString(1)
-                if (name == SH_NAME || name == DEX_NAME) {
-                    runCatching {
-                        DocumentsContract.deleteDocument(
-                            cr,
-                            DocumentsContract.buildDocumentUriUsingTree(tree, id)
-                        )
+                child,
+                arrayOf(
+                    DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                    DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                ),
+                null,
+                null,
+                null,
+            )
+            ?.use { cursor ->
+                while (cursor.moveToNext()) {
+                    val id = cursor.getString(0)
+                    val name = cursor.getString(1)
+                    if (name == SH_NAME || name == DEX_NAME) {
+                        runCatching {
+                            DocumentsContract.deleteDocument(
+                                cr,
+                                DocumentsContract.buildDocumentUriUsingTree(tree, id),
+                            )
+                        }
                     }
                 }
             }
-        }
     }
 
     fun writeToDocument(name: String) {

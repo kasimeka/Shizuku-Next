@@ -25,17 +25,22 @@ fun CharSequence.toHtml(flags: Int, tagHandler: HtmlCompat.TagHandler): Spanned 
 
 fun String.asLink(url: String): CharSequence {
     return SpannableString(this).apply {
-        setSpan(object : ClickableSpan() {
-            override fun onClick(v: View) {
-                CustomTabsHelper.launchUrlOrCopy(v.context, url)
-            }
+        setSpan(
+            object : ClickableSpan() {
+                override fun onClick(v: View) {
+                    CustomTabsHelper.launchUrlOrCopy(v.context, url)
+                }
 
-            override fun updateDrawState(ds: TextPaint) {
-                super.updateDrawState(ds)
-                ds.isUnderlineText = true
-                ds.color = ds.linkColor
-            }
-        }, 0, length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                override fun updateDrawState(ds: TextPaint) {
+                    super.updateDrawState(ds)
+                    ds.isUnderlineText = true
+                    ds.color = ds.linkColor
+                }
+            },
+            0,
+            length,
+            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+        )
     }
 }
 

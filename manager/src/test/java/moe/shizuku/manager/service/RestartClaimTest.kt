@@ -6,10 +6,9 @@ import org.junit.Test
 /**
  * The one thing that must never happen to a restart claim: staying taken with nobody behind it.
  *
- * The watchdog takes it before every restart and gives it back when the restart ends. One that was
- * taken and never given back made every later poll report a restart in flight while none was ever
- * made, and the server stayed down from the evening until the app was force stopped the next
- * morning.
+ * The watchdog takes it before every restart and gives it back when the restart ends. One that was taken and never
+ * given back made every later poll report a restart in flight while none was ever made, and the server stayed down from
+ * the evening until the app was force stopped the next morning.
  */
 class RestartClaimTest {
 

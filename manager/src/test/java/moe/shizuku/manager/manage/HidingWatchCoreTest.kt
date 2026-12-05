@@ -18,8 +18,8 @@ class HidingWatchCoreTest {
                 hasAccessibility = true,
                 accessibilityHidden = false,
                 hasUsageAccess = true,
-                hasShell = true
-            )
+                hasShell = true,
+            ),
         )
     }
 
@@ -31,8 +31,8 @@ class HidingWatchCoreTest {
                 hasAccessibility = true,
                 accessibilityHidden = true,
                 hasUsageAccess = true,
-                hasShell = true
-            )
+                hasShell = true,
+            ),
         )
     }
 
@@ -44,8 +44,8 @@ class HidingWatchCoreTest {
                 hasAccessibility = false,
                 accessibilityHidden = false,
                 hasUsageAccess = false,
-                hasShell = true
-            )
+                hasShell = true,
+            ),
         )
     }
 
@@ -56,7 +56,7 @@ class HidingWatchCoreTest {
                 hasAccessibility = false,
                 accessibilityHidden = false,
                 hasUsageAccess = false,
-                hasShell = false
+                hasShell = false,
             )
         )
     }
@@ -69,8 +69,8 @@ class HidingWatchCoreTest {
                 holding = false,
                 hasFastHideHook = true,
                 hasAuxWork = false,
-                trigger = RestoreTrigger.UsagePoll(HidingWatchCore.RESTORE_POLL_MS)
-            )
+                trigger = RestoreTrigger.UsagePoll(HidingWatchCore.RESTORE_POLL_MS),
+            ),
         )
     }
 
@@ -82,8 +82,8 @@ class HidingWatchCoreTest {
                 holding = true,
                 hasFastHideHook = false,
                 hasAuxWork = false,
-                trigger = RestoreTrigger.Accessibility
-            )
+                trigger = RestoreTrigger.Accessibility,
+            ),
         )
     }
 
@@ -95,8 +95,8 @@ class HidingWatchCoreTest {
                 holding = true,
                 hasFastHideHook = false,
                 hasAuxWork = false,
-                trigger = RestoreTrigger.UsagePoll(HidingWatchCore.RESTORE_POLL_MS)
-            )
+                trigger = RestoreTrigger.UsagePoll(HidingWatchCore.RESTORE_POLL_MS),
+            ),
         )
     }
 
@@ -108,8 +108,8 @@ class HidingWatchCoreTest {
                 holding = false,
                 hasFastHideHook = true,
                 hasAuxWork = true,
-                trigger = RestoreTrigger.UsagePoll(HidingWatchCore.RESTORE_POLL_MS)
-            )
+                trigger = RestoreTrigger.UsagePoll(HidingWatchCore.RESTORE_POLL_MS),
+            ),
         )
     }
 

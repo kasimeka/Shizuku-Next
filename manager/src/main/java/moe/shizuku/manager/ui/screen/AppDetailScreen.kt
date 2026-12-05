@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,18 +26,14 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
-import moe.shizuku.manager.ui.component.AppAlertDialog
-import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.LoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import moe.shizuku.manager.ui.component.PillButton
-import moe.shizuku.manager.ui.component.PillButtonQuiet
-import moe.shizuku.manager.ui.component.ExpressiveSwitch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
@@ -70,24 +65,28 @@ import moe.shizuku.manager.manage.AppOp
 import moe.shizuku.manager.manage.AppPermission
 import moe.shizuku.manager.manage.OpMode
 import moe.shizuku.manager.manage.PackageTools
+import moe.shizuku.manager.manage.PermissionKind
 import moe.shizuku.manager.manage.RotationMode
 import moe.shizuku.manager.manage.RotationOverride
-import moe.shizuku.manager.manage.PermissionKind
 import moe.shizuku.manager.manage.StandbyBucket
+import moe.shizuku.manager.service.HidingWatchService
+import moe.shizuku.manager.ui.component.AppAlertDialog
 import moe.shizuku.manager.ui.component.AppIcon
 import moe.shizuku.manager.ui.component.AppStatusLabels
 import moe.shizuku.manager.ui.component.CenteredMessage
 import moe.shizuku.manager.ui.component.ChipEmphasis
 import moe.shizuku.manager.ui.component.ChoiceRow
-import moe.shizuku.manager.ui.component.SegmentedCard
+import moe.shizuku.manager.ui.component.ExpressiveSwitch
+import moe.shizuku.manager.ui.component.PillButton
+import moe.shizuku.manager.ui.component.PillButtonQuiet
 import moe.shizuku.manager.ui.component.ScrollToTopButton
+import moe.shizuku.manager.ui.component.SegmentedCard
 import moe.shizuku.manager.ui.component.SegmentedColumn
 import moe.shizuku.manager.ui.component.SegmentedListItem
 import moe.shizuku.manager.ui.component.StatusChip
 import moe.shizuku.manager.ui.component.WatchDialogPanel
 import moe.shizuku.manager.ui.component.statusChipMinWidth
 import moe.shizuku.manager.ui.theme.LocalWatch
-import moe.shizuku.manager.service.HidingWatchService
 import moe.shizuku.manager.utils.ShizukuStateMachine
 
 /** A destructive action waiting for a yes. */
@@ -96,22 +95,22 @@ private class PendingConfirm(
     @StringRes val message: Int,
     val name: String,
     @StringRes val done: Int,
-    val action: () -> Boolean
+    val action: () -> Boolean,
 )
 
 /** An app-data archive being written or unpacked, with the last thing it touched. */
 private data class DataJob(
     val export: Boolean,
-    val progress: FileOperations.Progress?
+    val progress: FileOperations.Progress?,
 )
 
 /**
- * One app, and everything about it that normally needs a computer: its system permissions,
- * the app ops the platform runs on, whether it is running, and its battery policy.
+ * One app, and everything about it that normally needs a computer: its system permissions, the app ops the platform
+ * runs on, whether it is running, and its battery policy.
  *
- * Every row that changes something says so honestly when it cannot: rows are dimmed while
- * Shizuku is stopped, permissions the platform will not let adb change are read-only, and a
- * change that did not take is reported instead of being shown as done.
+ * Every row that changes something says so honestly when it cannot: rows are dimmed while Shizuku is stopped,
+ * permissions the platform will not let adb change are read-only, and a change that did not take is reported instead of
+ * being shown as done.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -119,7 +118,7 @@ fun AppDetailScreen(
     packageName: String,
     bottomPadding: Dp,
     onBack: () -> Unit,
-    onChanged: () -> Unit
+    onChanged: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -152,15 +151,13 @@ fun AppDetailScreen(
 
     fun report(ok: Boolean, @StringRes success: Int) {
         scope.launch {
-            snackbarHostState.showSnackbar(
-                context.getString(if (ok) success else R.string.app_action_failed)
-            )
+            snackbarHostState.showSnackbar(context.getString(if (ok) success else R.string.app_action_failed))
         }
     }
 
     /**
-     * Runs something that changes the device, then re-reads the app: the screen shows the
-     * state the platform reports afterwards rather than the state we asked for.
+     * Runs something that changes the device, then re-reads the app: the screen shows the state the platform reports
+     * afterwards rather than the state we asked for.
      */
     fun runAction(@StringRes done: Int, block: () -> Boolean) {
         scope.launch {
@@ -183,10 +180,10 @@ fun AppDetailScreen(
     fun changeRotationMode(mode: RotationMode) {
         scope.launch {
             busy = true
-            val changed = withContext(Dispatchers.IO) {
-                runCatching { RotationOverride.setMode(packageName, mode) }
-                    .getOrDefault(false)
-            }
+            val changed =
+                withContext(Dispatchers.IO) {
+                    runCatching { RotationOverride.setMode(packageName, mode) }.getOrDefault(false)
+                }
             withContext(Dispatchers.IO) { HidingWatchService.refresh(context) }
             busy = false
             version++
@@ -198,10 +195,9 @@ fun AppDetailScreen(
     /**
      * Runs one archive out of the way of the screen, and reports the result in the snackbar.
      *
-     * The progress is kept in state rather than in a local: a large OBB takes long enough that
-     * the dialog has to be redrawn while the bytes are moving. The cancel flag is read by the
-     * archive code between chunks, so cancelling stops at a safe boundary rather than killing
-     * the coroutine in the middle of a zip entry.
+     * The progress is kept in state rather than in a local: a large OBB takes long enough that the dialog has to be
+     * redrawn while the bytes are moving. The cancel flag is read by the archive code between chunks, so cancelling
+     * stops at a safe boundary rather than killing the coroutine in the middle of a zip entry.
      */
     fun startDataJob(export: Boolean, uri: Uri) {
         if (busy) return
@@ -209,60 +205,61 @@ fun AppDetailScreen(
         cancelData = false
         dataJob = DataJob(export, null)
         scope.launch {
-            val outcome = if (export) {
-                AppDataArchive.export(
-                    context,
-                    packageName,
-                    uri,
-                    onProgress = { progress -> dataJob = dataJob?.copy(progress = progress) },
-                    cancelled = { cancelData }
-                )
-            } else {
-                AppDataArchive.import(
-                    context,
-                    packageName,
-                    uri,
-                    onProgress = { progress -> dataJob = dataJob?.copy(progress = progress) },
-                    cancelled = { cancelData }
-                )
-            }
+            val outcome =
+                if (export) {
+                    AppDataArchive.export(
+                        context,
+                        packageName,
+                        uri,
+                        onProgress = { progress -> dataJob = dataJob?.copy(progress = progress) },
+                        cancelled = { cancelData },
+                    )
+                } else {
+                    AppDataArchive.import(
+                        context,
+                        packageName,
+                        uri,
+                        onProgress = { progress -> dataJob = dataJob?.copy(progress = progress) },
+                        cancelled = { cancelData },
+                    )
+                }
             busy = false
             dataJob = null
             cancelData = false
 
-            val message = when (outcome) {
-                is AppDataArchive.Outcome.Done -> context.getString(
-                    if (export) R.string.app_data_exported else R.string.app_data_imported
-                )
-                is AppDataArchive.Outcome.Failed -> context.getString(
-                    if (export) R.string.app_data_export_failed else R.string.app_data_import_failed,
-                    outcome.message
-                )
-                AppDataArchive.Outcome.Cancelled -> context.getString(R.string.app_data_cancelled)
-            }
+            val message =
+                when (outcome) {
+                    is AppDataArchive.Outcome.Done ->
+                        context.getString(if (export) R.string.app_data_exported else R.string.app_data_imported)
+                    is AppDataArchive.Outcome.Failed ->
+                        context.getString(
+                            if (export) R.string.app_data_export_failed else R.string.app_data_import_failed,
+                            outcome.message,
+                        )
+                    AppDataArchive.Outcome.Cancelled -> context.getString(R.string.app_data_cancelled)
+                }
             snackbarHostState.showSnackbar(message)
         }
     }
 
-    val exportLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/zip")
-    ) { uri ->
-        if (uri != null) startDataJob(export = true, uri)
-    }
+    val exportLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+            if (uri != null) startDataJob(export = true, uri)
+        }
 
-    val importLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri != null) pendingImport = uri
-    }
+    val importLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri != null) pendingImport = uri
+        }
 
     fun beginExport() {
         if (busy) return
         scope.launch {
             busy = true
-            val sections = withContext(Dispatchers.IO) {
-                AppDataArchive.availableSections(packageName)
-            }
+            val sections =
+                withContext(Dispatchers.IO) {
+                    AppDataArchive.availableSections(packageName)
+                }
             busy = false
             if (sections.isEmpty()) {
                 snackbarHostState.showSnackbar(context.getString(R.string.app_data_none))
@@ -295,11 +292,11 @@ fun AppDetailScreen(
                     IconButton(onClick = { openAppInfo(context, packageName) }) {
                         Icon(
                             Icons.AutoMirrored.Filled.OpenInNew,
-                            contentDescription = stringResource(R.string.app_open_info)
+                            contentDescription = stringResource(R.string.app_open_info),
                         )
                     }
                 }
-            }
+            },
         )
 
         if (loaded == null) {
@@ -310,7 +307,7 @@ fun AppDetailScreen(
                     Text(
                         stringResource(R.string.app_detail_missing),
                         style = MaterialTheme.typography.bodyMedium,
-                        textAlign = TextAlign.Center
+                        textAlign = TextAlign.Center,
                     )
                 }
             }
@@ -326,18 +323,19 @@ fun AppDetailScreen(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(start = 16.dp, top = 4.dp, end = 16.dp, bottom = bottomPadding),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 item {
                     SegmentedColumn {
                         item {
-                            val status = when {
-                                app.uninstalled -> stringResource(R.string.manage_status_removed)
-                                app.suspended -> stringResource(R.string.manage_status_suspended)
-                                !app.enabled -> stringResource(R.string.manage_status_disabled)
-                                app.systemApp -> stringResource(R.string.manage_status_system)
-                                else -> null
-                            }
+                            val status =
+                                when {
+                                    app.uninstalled -> stringResource(R.string.manage_status_removed)
+                                    app.suspended -> stringResource(R.string.manage_status_suspended)
+                                    !app.enabled -> stringResource(R.string.manage_status_disabled)
+                                    app.systemApp -> stringResource(R.string.manage_status_system)
+                                    else -> null
+                                }
                             SegmentedListItem(
                                 leadingContent = { AppIcon(app.packageName) },
                                 headlineContent = { Text(app.label) },
@@ -353,15 +351,16 @@ fun AppDetailScreen(
                                             // The same width the list rows use, so the chip does
                                             // not change size as the screen it is on does.
                                             minWidth = statusChipMinWidth(AppStatusLabels),
-                                            emphasis = when {
-                                                app.uninstalled -> ChipEmphasis.WARN
-                                                app.suspended || !app.enabled -> ChipEmphasis.SOFT
-                                                else -> ChipEmphasis.NONE
-                                            }
+                                            emphasis =
+                                                when {
+                                                    app.uninstalled -> ChipEmphasis.WARN
+                                                    app.suspended || !app.enabled -> ChipEmphasis.SOFT
+                                                    else -> ChipEmphasis.NONE
+                                                },
                                         )
                                     }
                                 },
-                                centerSlots = true
+                                centerSlots = true,
                             )
                         }
                     }
@@ -432,31 +431,33 @@ fun AppDetailScreen(
                                         // describes are translated, and an op it does not
                                         // describe is named the way the platform names it.
                                         headlineContent = { Text(op.label) },
-                                        supportingContent = op.note?.let { note ->
-                                            { Text(note) }
-                                        },
+                                        supportingContent =
+                                            op.note?.let { note ->
+                                                { Text(note) }
+                                            },
                                         trailingContent = {
                                             Row(verticalAlignment = Alignment.CenterVertically) {
                                                 Text(
                                                     modeLabel(op.mode),
                                                     style = MaterialTheme.typography.labelLarge,
-                                                    color = if (op.mode == OpMode.DEFAULT) {
-                                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                                    } else {
-                                                        MaterialTheme.colorScheme.primary
-                                                    }
+                                                    color =
+                                                        if (op.mode == OpMode.DEFAULT) {
+                                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                                        } else {
+                                                            MaterialTheme.colorScheme.primary
+                                                        },
                                                 )
                                                 Spacer(modifier = Modifier.width(4.dp))
                                                 Icon(
                                                     Icons.AutoMirrored.Filled.KeyboardArrowRight,
                                                     contentDescription = null,
-                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                                 )
                                             }
                                         },
                                         onClick = { opPicker = op },
                                         enabled = !busy,
-                                        centerSlots = true
+                                        centerSlots = true,
                                     )
                                 }
                             }
@@ -491,23 +492,24 @@ fun AppDetailScreen(
                                             Text(
                                                 stringResource(rotationMode.labelRes),
                                                 style = MaterialTheme.typography.labelLarge,
-                                                color = if (rotationMode == RotationMode.OFF) {
-                                                    MaterialTheme.colorScheme.onSurfaceVariant
-                                                } else {
-                                                    MaterialTheme.colorScheme.primary
-                                                }
+                                                color =
+                                                    if (rotationMode == RotationMode.OFF) {
+                                                        MaterialTheme.colorScheme.onSurfaceVariant
+                                                    } else {
+                                                        MaterialTheme.colorScheme.primary
+                                                    },
                                             )
                                             Spacer(modifier = Modifier.width(4.dp))
                                             Icon(
                                                 Icons.AutoMirrored.Filled.KeyboardArrowRight,
                                                 contentDescription = null,
-                                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                             )
                                         }
                                     },
                                     onClick = { rotationPicker = true },
                                     enabled = running && !busy && rotationOn,
-                                    centerSlots = true
+                                    centerSlots = true,
                                 )
                             }
                         }
@@ -526,7 +528,7 @@ fun AppDetailScreen(
                                 ActionRow(
                                     label = R.string.app_action_restore,
                                     note = R.string.app_action_restore_note,
-                                    enabled = running && !busy
+                                    enabled = running && !busy,
                                 ) {
                                     runAction(R.string.app_action_restore) {
                                         PackageTools.restoreSystemApp(context, packageName)
@@ -538,7 +540,7 @@ fun AppDetailScreen(
                                 ActionRow(
                                     label = R.string.app_action_force_stop,
                                     note = R.string.app_action_force_stop_note,
-                                    enabled = running && !busy
+                                    enabled = running && !busy,
                                 ) {
                                     runAction(R.string.app_action_force_stop) {
                                         PackageTools.forceStop(context, packageName)
@@ -547,10 +549,11 @@ fun AppDetailScreen(
                             }
                             item {
                                 ActionRow(
-                                    label = if (app.suspended) R.string.app_action_unsuspend
-                                    else R.string.app_action_suspend,
+                                    label =
+                                        if (app.suspended) R.string.app_action_unsuspend
+                                        else R.string.app_action_suspend,
                                     note = R.string.app_action_suspend_note,
-                                    enabled = running && !busy
+                                    enabled = running && !busy,
                                 ) {
                                     runAction(
                                         if (app.suspended) R.string.app_action_unsuspend
@@ -565,20 +568,22 @@ fun AppDetailScreen(
                             if (!app.systemApp || !app.enabled) {
                                 item {
                                     ActionRow(
-                                        label = if (app.enabled) R.string.app_action_disable
-                                        else R.string.app_action_enable,
+                                        label =
+                                            if (app.enabled) R.string.app_action_disable
+                                            else R.string.app_action_enable,
                                         note = R.string.app_action_disable_note,
-                                        enabled = running && !busy
+                                        enabled = running && !busy,
                                     ) {
                                         if (app.enabled) {
-                                            confirm = PendingConfirm(
-                                                title = R.string.app_confirm_title,
-                                                message = R.string.app_confirm_disable,
-                                                name = app.label,
-                                                done = R.string.app_action_disable
-                                            ) {
-                                                PackageTools.setDisabled(context, packageName, true)
-                                            }
+                                            confirm =
+                                                PendingConfirm(
+                                                    title = R.string.app_confirm_title,
+                                                    message = R.string.app_confirm_disable,
+                                                    name = app.label,
+                                                    done = R.string.app_action_disable,
+                                                ) {
+                                                    PackageTools.setDisabled(context, packageName, true)
+                                                }
                                         } else {
                                             runAction(R.string.app_action_enable) {
                                                 PackageTools.setDisabled(context, packageName, false)
@@ -591,32 +596,34 @@ fun AppDetailScreen(
                                 ActionRow(
                                     label = R.string.app_action_clear_data,
                                     note = R.string.app_action_clear_data_note,
-                                    enabled = running && !busy
+                                    enabled = running && !busy,
                                 ) {
-                                    confirm = PendingConfirm(
-                                        title = R.string.app_confirm_title,
-                                        message = R.string.app_confirm_clear_data,
-                                        name = app.label,
-                                        done = R.string.app_action_clear_data
-                                    ) {
-                                        PackageTools.clearData(context, packageName)
-                                    }
+                                    confirm =
+                                        PendingConfirm(
+                                            title = R.string.app_confirm_title,
+                                            message = R.string.app_confirm_clear_data,
+                                            name = app.label,
+                                            done = R.string.app_action_clear_data,
+                                        ) {
+                                            PackageTools.clearData(context, packageName)
+                                        }
                                 }
                             }
                             item {
                                 ActionRow(
                                     label = R.string.app_action_uninstall,
                                     note = R.string.app_action_uninstall_note,
-                                    enabled = running && !busy
+                                    enabled = running && !busy,
                                 ) {
-                                    confirm = PendingConfirm(
-                                        title = R.string.app_confirm_title,
-                                        message = R.string.app_confirm_uninstall,
-                                        name = app.label,
-                                        done = R.string.app_action_uninstall
-                                    ) {
-                                        PackageTools.uninstallForUser(context, packageName)
-                                    }
+                                    confirm =
+                                        PendingConfirm(
+                                            title = R.string.app_confirm_title,
+                                            message = R.string.app_confirm_uninstall,
+                                            name = app.label,
+                                            done = R.string.app_action_uninstall,
+                                        ) {
+                                            PackageTools.uninstallForUser(context, packageName)
+                                        }
                                 }
                             }
                         }
@@ -636,7 +643,7 @@ fun AppDetailScreen(
                                     ActionRow(
                                         label = R.string.app_data_export,
                                         note = R.string.app_data_export_note,
-                                        enabled = !busy
+                                        enabled = !busy,
                                     ) {
                                         beginExport()
                                     }
@@ -645,14 +652,14 @@ fun AppDetailScreen(
                                     ActionRow(
                                         label = R.string.app_data_import,
                                         note = R.string.app_data_import_note,
-                                        enabled = !busy
+                                        enabled = !busy,
                                     ) {
                                         importLauncher.launch(
                                             arrayOf(
                                                 "application/zip",
                                                 "application/x-zip-compressed",
                                                 "application/octet-stream",
-                                                "*/*"
+                                                "*/*",
                                             )
                                         )
                                     }
@@ -683,12 +690,12 @@ fun AppDetailScreen(
                                         Icon(
                                             Icons.AutoMirrored.Filled.KeyboardArrowRight,
                                             contentDescription = null,
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                         )
                                     },
                                     onClick = { bucketPicker = true },
                                     enabled = !busy,
-                                    centerSlots = true
+                                    centerSlots = true,
                                 )
                             }
                             item {
@@ -696,7 +703,9 @@ fun AppDetailScreen(
                                     // The switch is the stop on a TV, not the row around it.
                                     focusableOnTelevision = false,
                                     headlineContent = { Text(stringResource(R.string.app_battery_unrestricted)) },
-                                    supportingContent = { Text(stringResource(R.string.app_battery_unrestricted_note)) },
+                                    supportingContent = {
+                                        Text(stringResource(R.string.app_battery_unrestricted_note))
+                                    },
                                     trailingContent = {
                                         ExpressiveSwitch(
                                             // Keeps a TV's focus while busy or locked.
@@ -707,10 +716,10 @@ fun AppDetailScreen(
                                                 runAction(R.string.app_battery_unrestricted) {
                                                     PackageTools.setBatteryUnrestricted(context, packageName, checked)
                                                 }
-                                            }
+                                            },
                                         )
                                     },
-                                    centerSlots = true
+                                    centerSlots = true,
                                 )
                             }
                         }
@@ -744,10 +753,10 @@ fun AppDetailScreen(
                                                 runAction(R.string.app_network_block) {
                                                     PackageTools.setNetworkBlocked(context, packageName, checked)
                                                 }
-                                            }
+                                            },
                                         )
                                     },
-                                    centerSlots = true
+                                    centerSlots = true,
                                 )
                             }
                         }
@@ -764,7 +773,7 @@ fun AppDetailScreen(
                             item {
                                 SegmentedListItem(
                                     headlineContent = { Text(stringResource(label)) },
-                                    supportingContent = { Text(value) }
+                                    supportingContent = { Text(value) },
                                 )
                             }
                         }
@@ -774,15 +783,15 @@ fun AppDetailScreen(
 
             SnackbarHost(
                 hostState = snackbarHostState,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(start = 16.dp, end = 16.dp, bottom = bottomPadding + 16.dp)
+                modifier =
+                    Modifier.align(Alignment.BottomCenter)
+                        .padding(start = 16.dp, end = 16.dp, bottom = bottomPadding + 16.dp),
             )
 
             ScrollToTopButton(
                 listState = listState,
                 bottomPadding = bottomPadding,
-                modifier = Modifier.align(Alignment.BottomEnd)
+                modifier = Modifier.align(Alignment.BottomEnd),
             )
         }
     }
@@ -795,16 +804,20 @@ fun AppDetailScreen(
             },
             text = { Text(stringResource(R.string.app_grant_confirm_message)) },
             confirmButton = {
-                PillButton(onClick = {
-                    confirmGrant = null
-                    changePermission(permission, true)
-                }) { Text(stringResource(R.string.app_grant_confirm_ok)) }
+                PillButton(
+                    onClick = {
+                        confirmGrant = null
+                        changePermission(permission, true)
+                    }
+                ) {
+                    Text(stringResource(R.string.app_grant_confirm_ok))
+                }
             },
             dismissButton = {
                 PillButtonQuiet(onClick = { confirmGrant = null }) {
                     Text(stringResource(android.R.string.cancel))
                 }
-            }
+            },
         )
     }
 
@@ -813,7 +826,7 @@ fun AppDetailScreen(
             title = op.label,
             note = op.note.orEmpty(),
             current = op.mode,
-            onDismiss = { opPicker = null }
+            onDismiss = { opPicker = null },
         ) { mode ->
             opPicker = null
             runAction(R.string.app_op_set) { PackageTools.setOp(context, packageName, op.name, mode) }
@@ -835,7 +848,7 @@ fun AppDetailScreen(
                             onClick = {
                                 rotationPicker = false
                                 changeRotationMode(option)
-                            }
+                            },
                         )
                     }
                 }
@@ -844,14 +857,14 @@ fun AppDetailScreen(
                 PillButtonQuiet(onClick = { rotationPicker = false }) {
                     Text(stringResource(android.R.string.cancel))
                 }
-            }
+            },
         )
     }
 
     if (bucketPicker) {
         BucketDialog(
             current = loaded?.bucket,
-            onDismiss = { bucketPicker = false }
+            onDismiss = { bucketPicker = false },
         ) { bucket ->
             bucketPicker = false
             runAction(R.string.app_battery_bucket) {
@@ -866,16 +879,20 @@ fun AppDetailScreen(
             title = { Text(stringResource(pending.title)) },
             text = { Text(stringResource(pending.message, pending.name)) },
             confirmButton = {
-                PillButton(onClick = {
-                    confirm = null
-                    runAction(pending.done, pending.action)
-                }) { Text(stringResource(android.R.string.ok)) }
+                PillButton(
+                    onClick = {
+                        confirm = null
+                        runAction(pending.done, pending.action)
+                    }
+                ) {
+                    Text(stringResource(android.R.string.ok))
+                }
             },
             dismissButton = {
                 PillButtonQuiet(onClick = { confirm = null }) {
                     Text(stringResource(android.R.string.cancel))
                 }
-            }
+            },
         )
     }
 
@@ -885,16 +902,20 @@ fun AppDetailScreen(
             title = { Text(stringResource(R.string.app_data_import_title)) },
             text = { Text(stringResource(R.string.app_data_import_message, label)) },
             confirmButton = {
-                PillButton(onClick = {
-                    pendingImport = null
-                    startDataJob(export = false, uri)
-                }) { Text(stringResource(R.string.app_data_import_action)) }
+                PillButton(
+                    onClick = {
+                        pendingImport = null
+                        startDataJob(export = false, uri)
+                    }
+                ) {
+                    Text(stringResource(R.string.app_data_import_action))
+                }
             },
             dismissButton = {
                 PillButtonQuiet(onClick = { pendingImport = null }) {
                     Text(stringResource(android.R.string.cancel))
                 }
-            }
+            },
         )
     }
 
@@ -902,19 +923,14 @@ fun AppDetailScreen(
         AppAlertDialog(
             onDismissRequest = {},
             title = {
-                Text(
-                    stringResource(
-                        if (job.export) R.string.app_data_exporting else R.string.app_data_importing
-                    )
-                )
+                Text(stringResource(if (job.export) R.string.app_data_exporting else R.string.app_data_importing))
             },
             text = {
                 Column {
                     Text(
-                        job.progress?.name?.takeIf { it.isNotEmpty() }
-                            ?: stringResource(R.string.app_data_preparing),
+                        job.progress?.name?.takeIf { it.isNotEmpty() } ?: stringResource(R.string.app_data_preparing),
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                     val fraction = job.progress?.fraction
@@ -923,9 +939,7 @@ fun AppDetailScreen(
                     } else {
                         LinearProgressIndicator(
                             progress = { fraction },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(8.dp)
+                            modifier = Modifier.fillMaxWidth().height(8.dp),
                         )
                     }
                 }
@@ -934,7 +948,7 @@ fun AppDetailScreen(
                 PillButton(onClick = { cancelData = true }) {
                     Text(stringResource(android.R.string.cancel))
                 }
-            }
+            },
         )
     }
 }
@@ -947,7 +961,7 @@ private fun SectionHeader(@StringRes title: Int) {
         text = stringResource(title),
         style = MaterialTheme.typography.labelLarge,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 4.dp, end = 16.dp)
+        modifier = Modifier.padding(start = 16.dp, top = 20.dp, bottom = 4.dp, end = 16.dp),
     )
 }
 
@@ -958,7 +972,7 @@ private fun NoteCard(@StringRes text: Int) {
             text = stringResource(text),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(16.dp)
+            modifier = Modifier.padding(16.dp),
         )
     }
 }
@@ -967,7 +981,7 @@ private fun NoteCard(@StringRes text: Int) {
 private fun PermissionRow(
     permission: AppPermission,
     enabled: Boolean,
-    onToggle: (Boolean) -> Unit
+    onToggle: (Boolean) -> Unit,
 ) {
     // Both lines matter: the short name is what reads, and the full name is what decides
     // which permission this actually is a row reading WRITE could be any of several.
@@ -993,12 +1007,12 @@ private fun PermissionRow(
                 // A permission adb cannot change stays readable but not switchable; the
                 // row says why, so it does not look like a bug.
                 enabled = enabled && permission.changeable,
-                onCheckedChange = onToggle
+                onCheckedChange = onToggle,
             )
         },
         // The protection string can wrap, and a switch level with the headline looks
         // broken rather than deliberate.
-        centerSlots = true
+        centerSlots = true,
     )
 }
 
@@ -1007,13 +1021,13 @@ private fun ActionRow(
     @StringRes label: Int,
     @StringRes note: Int,
     enabled: Boolean,
-    onClick: () -> Unit
+    onClick: () -> Unit,
 ) {
     SegmentedListItem(
         headlineContent = { Text(stringResource(label)) },
         supportingContent = { Text(stringResource(note)) },
         onClick = onClick,
-        enabled = enabled
+        enabled = enabled,
     )
 }
 
@@ -1044,30 +1058,32 @@ private fun facts(app: AppDetail, yes: String, no: String): List<Pair<Int, Strin
 
 /** Opens the system page for [packageName], which is where the platform keeps the rest. */
 private fun openAppInfo(context: Context, packageName: String) {
-    val intent = Intent(
-        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-        Uri.fromParts("package", packageName, null)
-    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    val intent =
+        Intent(
+                Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", packageName, null),
+            )
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     runCatching { context.startActivity(intent) }
 }
 
 private fun date(millis: Long): String? =
-    if (millis <= 0) null
-    else DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(millis))
+    if (millis <= 0) null else DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT).format(Date(millis))
 
 @Composable
-private fun modeLabel(mode: OpMode): String = stringResource(
-    when (mode) {
-        OpMode.DEFAULT -> R.string.app_op_mode_default
-        OpMode.ALLOW -> R.string.app_op_mode_allow
-        OpMode.IGNORE -> R.string.app_op_mode_ignore
-        OpMode.DENY -> R.string.app_op_mode_deny
-    }
-)
+private fun modeLabel(mode: OpMode): String =
+    stringResource(
+        when (mode) {
+            OpMode.DEFAULT -> R.string.app_op_mode_default
+            OpMode.ALLOW -> R.string.app_op_mode_allow
+            OpMode.IGNORE -> R.string.app_op_mode_ignore
+            OpMode.DENY -> R.string.app_op_mode_deny
+        }
+    )
 
 /**
- * A picker with radio buttons rather than ticks: these are alternatives where exactly one is
- * in force, which a tick reads as a set and a radio reads as a choice.
+ * A picker with radio buttons rather than ticks: these are alternatives where exactly one is in force, which a tick
+ * reads as a set and a radio reads as a choice.
  */
 @Composable
 private fun ModeDialog(
@@ -1075,7 +1091,7 @@ private fun ModeDialog(
     note: String,
     current: OpMode,
     onDismiss: () -> Unit,
-    onPick: (OpMode) -> Unit
+    onPick: (OpMode) -> Unit,
 ) {
     var selected by remember { mutableStateOf(current) }
     if (LocalWatch.current) {
@@ -1091,7 +1107,7 @@ private fun ModeDialog(
                 PillButtonQuiet(onClick = onDismiss) {
                     Text(stringResource(android.R.string.cancel))
                 }
-            }
+            },
         ) {
             Text(note, style = MaterialTheme.typography.bodySmall)
             Spacer(modifier = Modifier.height(8.dp))
@@ -1099,7 +1115,7 @@ private fun ModeDialog(
                 ChoiceRow(
                     selected = selected == mode,
                     label = modeLabel(mode),
-                    onClick = { selected = mode }
+                    onClick = { selected = mode },
                 )
             }
         }
@@ -1116,7 +1132,7 @@ private fun ModeDialog(
                     ChoiceRow(
                         selected = selected == mode,
                         label = modeLabel(mode),
-                        onClick = { selected = mode }
+                        onClick = { selected = mode },
                     )
                 }
             }
@@ -1126,7 +1142,7 @@ private fun ModeDialog(
         },
         dismissButton = {
             PillButtonQuiet(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) }
-        }
+        },
     )
 }
 
@@ -1134,7 +1150,7 @@ private fun ModeDialog(
 private fun BucketDialog(
     current: StandbyBucket?,
     onDismiss: () -> Unit,
-    onPick: (StandbyBucket) -> Unit
+    onPick: (StandbyBucket) -> Unit,
 ) {
     // Only the buckets adb can assign are offered. An exempted app starts with nothing
     // selected and OK disabled, with the reason above, instead of quietly claiming the
@@ -1148,19 +1164,21 @@ private fun BucketDialog(
             confirmButton = {
                 PillButton(
                     onClick = { selected?.let(onPick) },
-                    enabled = selected != null
-                ) { Text(stringResource(android.R.string.ok)) }
+                    enabled = selected != null,
+                ) {
+                    Text(stringResource(android.R.string.ok))
+                }
             },
             dismissButton = {
                 PillButtonQuiet(onClick = onDismiss) {
                     Text(stringResource(android.R.string.cancel))
                 }
-            }
+            },
         ) {
             if (current == StandbyBucket.EXEMPTED) {
                 Text(
                     stringResource(R.string.app_bucket_exempted_note),
-                    style = MaterialTheme.typography.bodySmall
+                    style = MaterialTheme.typography.bodySmall,
                 )
                 Spacer(modifier = Modifier.height(8.dp))
             }
@@ -1169,7 +1187,7 @@ private fun BucketDialog(
                     selected = selected == bucket,
                     label = stringResource(bucket.label),
                     supporting = stringResource(bucket.note),
-                    onClick = { selected = bucket }
+                    onClick = { selected = bucket },
                 )
             }
         }
@@ -1183,7 +1201,7 @@ private fun BucketDialog(
                 if (current == StandbyBucket.EXEMPTED) {
                     Text(
                         stringResource(R.string.app_bucket_exempted_note),
-                        style = MaterialTheme.typography.bodySmall
+                        style = MaterialTheme.typography.bodySmall,
                     )
                     Spacer(modifier = Modifier.height(12.dp))
                 }
@@ -1192,7 +1210,7 @@ private fun BucketDialog(
                         selected = selected == bucket,
                         label = stringResource(bucket.label),
                         supporting = stringResource(bucket.note),
-                        onClick = { selected = bucket }
+                        onClick = { selected = bucket },
                     )
                 }
             }
@@ -1200,11 +1218,13 @@ private fun BucketDialog(
         confirmButton = {
             PillButton(
                 onClick = { selected?.let(onPick) },
-                enabled = selected != null
-            ) { Text(stringResource(android.R.string.ok)) }
+                enabled = selected != null,
+            ) {
+                Text(stringResource(android.R.string.ok))
+            }
         },
         dismissButton = {
             PillButtonQuiet(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) }
-        }
+        },
     )
 }

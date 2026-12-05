@@ -11,9 +11,9 @@ import java.net.URL
 /**
  * Lightweight `HttpURLConnection` wrapper for plain GET requests.
  *
- * Replaces `com.squareup.okhttp3:okhttp` + `okio` (424 classes / 1.1 MB) whose only callers were
- * `UpdateHelper` and `ModuleCatalog`. Handles 301/302/303/307/308 redirects explicitly (including
- * cross-host / 307 / 308 which `HttpURLConnection` does not follow automatically).
+ * Replaces `com.squareup.okhttp3:okhttp` + `okio` (424 classes / 1.1 MB) whose only callers were `UpdateHelper` and
+ * `ModuleCatalog`. Handles 301/302/303/307/308 redirects explicitly (including cross-host / 307 / 308 which
+ * `HttpURLConnection` does not follow automatically).
  */
 internal object SimpleHttp {
 
@@ -23,13 +23,13 @@ internal object SimpleHttp {
         private val connection: HttpURLConnection,
         val code: Int,
     ) : Closeable {
-        val isSuccessful: Boolean get() = code in 200..299
+        val isSuccessful: Boolean
+            get() = code in 200..299
 
         fun header(name: String): String? = connection.getHeaderField(name)
 
         fun byteStream(): InputStream =
-            if (isSuccessful) connection.inputStream
-            else connection.errorStream ?: ByteArrayInputStream(ByteArray(0))
+            if (isSuccessful) connection.inputStream else connection.errorStream ?: ByteArrayInputStream(ByteArray(0))
 
         fun string(): String = byteStream().bufferedReader(Charsets.UTF_8).use { it.readText() }
 
@@ -50,19 +50,21 @@ internal object SimpleHttp {
     ): Response {
         var current = url
         repeat(MAX_REDIRECTS + 1) { hop ->
-            val conn = (URL(current).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"
-                instanceFollowRedirects = false
-                connectTimeout = connectTimeoutMs
-                readTimeout = readTimeoutMs
-                for ((k, v) in headers) setRequestProperty(k, v)
-            }
-            val code = try {
-                conn.responseCode
-            } catch (e: IOException) {
-                conn.disconnect()
-                throw e
-            }
+            val conn =
+                (URL(current).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    instanceFollowRedirects = false
+                    connectTimeout = connectTimeoutMs
+                    readTimeout = readTimeoutMs
+                    for ((k, v) in headers) setRequestProperty(k, v)
+                }
+            val code =
+                try {
+                    conn.responseCode
+                } catch (e: IOException) {
+                    conn.disconnect()
+                    throw e
+                }
             if (code in setOf(301, 302, 303, 307, 308)) {
                 val location = conn.getHeaderField("Location")
                 conn.disconnect()

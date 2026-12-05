@@ -1,5 +1,6 @@
 package moe.shizuku.manager.module
 
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -7,31 +8,31 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.io.File
 
 /**
  * Reading a module back off disk.
  *
- * Nothing about a module is stored anywhere else, so what it is has to be answerable from its
- * directory: what it says, what it shipped, and whether it is switched on - the last of which is one
- * marker file, and so is something a user can also do by hand.
+ * Nothing about a module is stored anywhere else, so what it is has to be answerable from its directory: what it says,
+ * what it shipped, and whether it is switched on - the last of which is one marker file, and so is something a user can
+ * also do by hand.
  */
 class AdbModuleTest {
 
-    @get:Rule
-    val folder = TemporaryFolder()
+    @get:Rule val folder = TemporaryFolder()
 
     private fun moduleDir(
         id: String = "my-module",
-        prop: String = "id=$id\nname=My Module\nversion=1.0\n"
-    ): File = folder.newFolder(id).apply {
-        File(this, ModuleProp.FILE_NAME).writeText(prop)
-    }
+        prop: String = "id=$id\nname=My Module\nversion=1.0\n",
+    ): File =
+        folder.newFolder(id).apply {
+            File(this, ModuleProp.FILE_NAME).writeText(prop)
+        }
 
     /** The modules root, with [dirs] already moved into it under their own names. */
-    private fun rootWith(vararg dirs: File): File = folder.newFolder("adb_modules").apply {
-        dirs.forEach { it.renameTo(File(this, it.name)) }
-    }
+    private fun rootWith(vararg dirs: File): File =
+        folder.newFolder("adb_modules").apply {
+            dirs.forEach { it.renameTo(File(this, it.name)) }
+        }
 
     /** The same, for a test that moves more in afterwards. */
     private fun newRoot(): File = folder.newFolder("adb_modules")
@@ -75,9 +76,7 @@ class AdbModuleTest {
 
     @Test
     fun `a module that names its own files is taken at its word`() {
-        val dir = moduleDir(
-            prop = "id=my-module\nname=My Module\nbanner=art.webp\nwebui=ui\naction=start.sh\n"
-        )
+        val dir = moduleDir(prop = "id=my-module\nname=My Module\nbanner=art.webp\nwebui=ui\naction=start.sh\n")
         File(dir, "art.webp").writeBytes(ByteArray(8))
         File(dir, "ui").mkdirs()
         File(dir, "ui/index.html").writeText("<html/>")

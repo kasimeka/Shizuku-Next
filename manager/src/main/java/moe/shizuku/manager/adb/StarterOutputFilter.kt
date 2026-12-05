@@ -3,21 +3,21 @@ package moe.shizuku.manager.adb
 /**
  * The lines of the native starter's output worth keeping in the log of a background start.
  *
- * A start from the start screen shows all of it; a start with no screen used to throw it away, and
- * with it the only account of what the starter found and did: whether it met a server already
- * running, and whether it killed one. Only the lines that say so are kept, because the rest is
- * progress chatter and the log is read by people.
+ * A start from the start screen shows all of it; a start with no screen used to throw it away, and with it the only
+ * account of what the starter found and did: whether it met a server already running, and whether it killed one. Only
+ * the lines that say so are kept, because the rest is progress chatter and the log is read by people.
  */
-private val KEPT_MARKERS = listOf(
-    "found active server process",
-    "killed process",
-    "shizuku_server pid is",
-    "the server was killed by signal",
-    "the server exited with",
-    "the server is still running",
-    "fatal:",
-    "warn:"
-)
+private val KEPT_MARKERS =
+    listOf(
+        "found active server process",
+        "killed process",
+        "shizuku_server pid is",
+        "the server was killed by signal",
+        "the server exited with",
+        "the server is still running",
+        "fatal:",
+        "warn:",
+    )
 
 internal fun isStarterLineWorthLogging(line: String): Boolean {
     val text = line.trim()
@@ -25,8 +25,8 @@ internal fun isStarterLineWorthLogging(line: String): Boolean {
 }
 
 /**
- * The starter's output arrives in whatever pieces the connection delivers, not in lines, so a
- * line can be split across two chunks. Collects them and hands over only the complete lines.
+ * The starter's output arrives in whatever pieces the connection delivers, not in lines, so a line can be split across
+ * two chunks. Collects them and hands over only the complete lines.
  */
 internal class StarterLineBuffer(private val onLine: (String) -> Unit) {
     private val pending = StringBuilder()

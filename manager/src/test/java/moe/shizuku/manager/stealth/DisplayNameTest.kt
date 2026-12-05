@@ -13,11 +13,10 @@ import org.junit.Test
 /**
  * The name a hidden copy is listed under.
  *
- * Two things have to hold. A copy with an empty field has to keep this app's own label, which the
- * manifest holds as a reference to a string resource - so "no name" means leaving that reference
- * alone, not writing an empty string over it. And a name that is given has to be written as itself:
- * not through that resource, which the app's own screens read, and not through the package rename
- * that runs just before it.
+ * Two things have to hold. A copy with an empty field has to keep this app's own label, which the manifest holds as a
+ * reference to a string resource - so "no name" means leaving that reference alone, not writing an empty string over
+ * it. And a name that is given has to be written as itself: not through that resource, which the app's own screens
+ * read, and not through the package rename that runs just before it.
  */
 class DisplayNameTest {
 
@@ -70,7 +69,7 @@ class DisplayNameTest {
 
         assertEquals(
             R.string.stealth_error_display_name_too_long,
-            "a".repeat(MAX_DISPLAY_NAME_LENGTH + 1).validateDisplayName()
+            "a".repeat(MAX_DISPLAY_NAME_LENGTH + 1).validateDisplayName(),
         )
     }
 

@@ -1,16 +1,8 @@
 package moe.shizuku.manager.ui.screen
 
-import moe.shizuku.manager.utils.findActivity
-import moe.shizuku.manager.start.liveAdbEnvironment
-import moe.shizuku.manager.start.AdbEnvironment
-import androidx.compose.runtime.DisposableEffect
-import androidx.lifecycle.repeatOnLifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import moe.shizuku.manager.manage.LabSwitch
-import moe.shizuku.manager.start.liveServerKind
 import android.content.Context
 import android.content.Intent
-import android.os.Build
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -18,21 +10,20 @@ import androidx.annotation.StringRes
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -40,7 +31,6 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.BugReport
-import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Code
 import androidx.compose.material.icons.outlined.Contrast
 import androidx.compose.material.icons.outlined.DarkMode
@@ -63,89 +53,92 @@ import androidx.compose.material.icons.outlined.RocketLaunch
 import androidx.compose.material.icons.outlined.SaveAlt
 import androidx.compose.material.icons.outlined.SystemUpdate
 import androidx.compose.material.icons.outlined.Terminal
-import androidx.compose.material.icons.outlined.Translate
-import androidx.compose.material.icons.outlined.Usb
 import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.outlined.Usb
 import androidx.compose.material.icons.outlined.VerifiedUser
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.Wifi
-import androidx.compose.material.icons.outlined.WifiTethering
-import moe.shizuku.manager.ui.component.AppAlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import moe.shizuku.manager.ui.component.PillButton
-import moe.shizuku.manager.ui.component.PillButtonQuiet
-import moe.shizuku.manager.ui.component.ChoiceRow
-import moe.shizuku.manager.ui.component.ExpressiveSwitch
-import moe.shizuku.manager.ui.component.SegmentedCard
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import android.widget.Toast
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.produceState
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import com.materialkolor.PaletteStyle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import moe.shizuku.manager.BuildConfig
 import moe.shizuku.manager.R
 import moe.shizuku.manager.ShizukuSettings
+import moe.shizuku.manager.adb.AdbStarter
+import moe.shizuku.manager.manage.LabSwitch
+import moe.shizuku.manager.receiver.ShizukuReceiverStarter
 import moe.shizuku.manager.settings.BugReportDialogActivity
 import moe.shizuku.manager.settings.SettingsBackup
-import moe.shizuku.manager.ui.Detail
-import moe.shizuku.manager.ui.televisionReturnFocus
-import moe.shizuku.manager.ui.component.ScrollToTopButton
-import moe.shizuku.manager.ui.component.SegmentedColumn
-import moe.shizuku.manager.ui.theme.DEFAULT_ACCENT_COLOR
-import moe.shizuku.manager.ui.theme.ThemeState
-import moe.shizuku.manager.ui.theme.LocalWatch
-import moe.shizuku.manager.ui.component.SegmentedListItem
-import moe.shizuku.manager.ui.component.stripHtmlTags
-import moe.shizuku.manager.adb.AdbStarter
-import moe.shizuku.manager.receiver.ShizukuReceiverStarter
-import moe.shizuku.manager.start.StartMethodGuard
-import moe.shizuku.manager.start.canWriteSecureSettings
+import moe.shizuku.manager.start.AdbEnvironment
 import moe.shizuku.manager.start.AdbPortPersistence
 import moe.shizuku.manager.start.StartConfigPolicy
+import moe.shizuku.manager.start.StartMethodGuard
 import moe.shizuku.manager.start.applyAdbWithoutDeveloperOptions
+import moe.shizuku.manager.start.canWriteSecureSettings
+import moe.shizuku.manager.start.liveAdbEnvironment
+import moe.shizuku.manager.start.liveServerKind
 import moe.shizuku.manager.start.restoreDeveloperOptions
 import moe.shizuku.manager.start.startMethodLabelRes
+import moe.shizuku.manager.ui.Detail
+import moe.shizuku.manager.ui.component.AppAlertDialog
+import moe.shizuku.manager.ui.component.ChoiceRow
+import moe.shizuku.manager.ui.component.PillButton
+import moe.shizuku.manager.ui.component.PillButtonQuiet
+import moe.shizuku.manager.ui.component.ScrollToTopButton
+import moe.shizuku.manager.ui.component.SegmentedColumn
+import moe.shizuku.manager.ui.component.SegmentedListItem
+import moe.shizuku.manager.ui.component.stripHtmlTags
+import moe.shizuku.manager.ui.televisionReturnFocus
+import moe.shizuku.manager.ui.theme.DEFAULT_ACCENT_COLOR
+import moe.shizuku.manager.ui.theme.LocalWatch
+import moe.shizuku.manager.ui.theme.ThemeState
 import moe.shizuku.manager.utils.CustomTabsHelper
 import moe.shizuku.manager.utils.EnvironmentUtils
 import moe.shizuku.manager.utils.SelinuxMode
 import moe.shizuku.manager.utils.SettingsHelper
 import moe.shizuku.manager.utils.ShizukuStateMachine
 import moe.shizuku.manager.utils.UpdateHelper
+import moe.shizuku.manager.utils.findActivity
 import moe.shizuku.manager.utils.readSelinuxMode
 import moe.shizuku.manager.worker.UpdateCheckWorker
-import androidx.compose.runtime.rememberCoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 /** The agent a system uid start goes through, checked for when it is not running yet. */
 private const val FOTA_AGENT_PACKAGE = "com.sdet.fotaagent"
@@ -154,15 +147,16 @@ private const val FOTA_AGENT_PACKAGE = "com.sdet.fotaagent"
 private const val CUSTOM_ACCENT = "custom"
 
 /** The seeds offered when the system palette is off. */
-private val AccentChoices = listOf(
-    DEFAULT_ACCENT_COLOR to R.string.settings_accent_indigo,
-    "#6750A4" to R.string.settings_accent_purple,
-    "#1565C0" to R.string.settings_accent_blue,
-    "#006A6A" to R.string.settings_accent_teal,
-    "#2E6B30" to R.string.settings_accent_green,
-    "#8B5000" to R.string.settings_accent_orange,
-    "#8E4585" to R.string.settings_accent_pink,
-)
+private val AccentChoices =
+    listOf(
+        DEFAULT_ACCENT_COLOR to R.string.settings_accent_indigo,
+        "#6750A4" to R.string.settings_accent_purple,
+        "#1565C0" to R.string.settings_accent_blue,
+        "#006A6A" to R.string.settings_accent_teal,
+        "#2E6B30" to R.string.settings_accent_green,
+        "#8B5000" to R.string.settings_accent_orange,
+        "#8E4585" to R.string.settings_accent_pink,
+    )
 
 /** A six-digit HEX colour in the form the theme stores, or null when it is not one. */
 private fun normalizedAccentHex(value: String): String? {
@@ -174,47 +168,49 @@ private fun normalizedAccentHex(value: String): String? {
 }
 
 /** The material-kolor styles offered with a custom accent. */
-private val PaletteStyles = listOf(
-    PaletteStyle.TonalSpot,
-    PaletteStyle.Vibrant,
-    PaletteStyle.Expressive,
-    PaletteStyle.Monochrome,
-)
+private val PaletteStyles =
+    listOf(
+        PaletteStyle.TonalSpot,
+        PaletteStyle.Vibrant,
+        PaletteStyle.Expressive,
+        PaletteStyle.Monochrome,
+    )
 
 @StringRes
-private fun paletteLabelRes(style: PaletteStyle): Int = when (style) {
-    PaletteStyle.Vibrant -> R.string.settings_palette_vibrant
-    PaletteStyle.Expressive -> R.string.settings_palette_expressive
-    PaletteStyle.Monochrome -> R.string.settings_palette_monochrome
-    else -> R.string.settings_palette_tonal_spot
-}
+private fun paletteLabelRes(style: PaletteStyle): Int =
+    when (style) {
+        PaletteStyle.Vibrant -> R.string.settings_palette_vibrant
+        PaletteStyle.Expressive -> R.string.settings_palette_expressive
+        PaletteStyle.Monochrome -> R.string.settings_palette_monochrome
+        else -> R.string.settings_palette_tonal_spot
+    }
 
 /** The settings categories. The tab lists these and opens one at a time. */
 private enum class SettingsSection(
     @StringRes val titleRes: Int,
     @StringRes val summaryRes: Int,
-    val icon: ImageVector
+    val icon: ImageVector,
 ) {
     STARTUP(
         R.string.settings_section_startup,
         R.string.settings_section_startup_summary,
-        Icons.Outlined.PowerSettingsNew
+        Icons.Outlined.PowerSettingsNew,
     ),
     WIRELESS(
         R.string.settings_section_wireless,
         R.string.settings_section_wireless_summary,
-        Icons.Outlined.Wifi
+        Icons.Outlined.Wifi,
     ),
     TOOLS(
         R.string.settings_section_tools,
         R.string.settings_section_tools_summary,
-        Icons.Outlined.Tune
+        Icons.Outlined.Tune,
     ),
     APPEARANCE(
         R.string.settings_section_appearance,
         R.string.settings_section_appearance_summary,
-        Icons.Outlined.Palette
-    )
+        Icons.Outlined.Palette,
+    ),
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -225,7 +221,7 @@ fun SettingsScreen(
     onRunSetup: () -> Unit,
     showNavigationBarSetting: Boolean = false,
     alwaysShowNavigationBar: Boolean = false,
-    onAlwaysShowNavigationBarChange: (Boolean) -> Unit = {}
+    onAlwaysShowNavigationBarChange: (Boolean) -> Unit = {},
 ) {
     val context = LocalContext.current
 
@@ -251,13 +247,17 @@ fun SettingsScreen(
     val overLoopback = wirelessSupported && startMethod == ShizukuSettings.StartMethod.LOOPBACK
     var persistAdbPort by remember { mutableStateOf(ShizukuSettings.getPersistAdbPort()) }
     // Read off the main thread: finding out runs commands.
-    val selinuxPermissive by produceState(initialValue = false) {
-        value = withContext(Dispatchers.IO) {
-            runCatching { readSelinuxMode() }.getOrNull().let {
-                it == SelinuxMode.PERMISSIVE || it == SelinuxMode.DISABLED
-            }
+    val selinuxPermissive by
+        produceState(initialValue = false) {
+            value =
+                withContext(Dispatchers.IO) {
+                    runCatching { readSelinuxMode() }
+                        .getOrNull()
+                        .let {
+                            it == SelinuxMode.PERMISSIVE || it == SelinuxMode.DISABLED
+                        }
+                }
         }
-    }
     var tcpMode by remember { mutableStateOf(ShizukuSettings.getTcpMode()) }
     // The persistent ADB port follows the start method and TCP mode as they change: written where
     // the start without Wi-Fi needs it (switching to that method while the server runs must not wait
@@ -284,28 +284,31 @@ fun SettingsScreen(
     }
     var blackNightBackgroundOnly by remember {
         mutableStateOf(
-            ShizukuSettings.getPreferences().getBoolean(
-                ShizukuSettings.Keys.KEY_AMOLED_BACKGROUND_ONLY,
-                false
-            )
+            ShizukuSettings.getPreferences()
+                .getBoolean(
+                    ShizukuSettings.Keys.KEY_AMOLED_BACKGROUND_ONLY,
+                    false,
+                )
         )
     }
     var highContrast by remember {
         mutableStateOf(
-            ShizukuSettings.getPreferences().getBoolean(
-                ShizukuSettings.Keys.KEY_HIGH_CONTRAST,
-                false
-            )
+            ShizukuSettings.getPreferences()
+                .getBoolean(
+                    ShizukuSettings.Keys.KEY_HIGH_CONTRAST,
+                    false,
+                )
         )
     }
     var showScrollToTop by remember { mutableStateOf(ShizukuSettings.getShowScrollToTop()) }
     var accentColor by remember {
         mutableStateOf(
             normalizedAccentHex(
-                ShizukuSettings.getPreferences().getString(
-                    ShizukuSettings.Keys.KEY_ACCENT_COLOR,
-                    DEFAULT_ACCENT_COLOR
-                ) ?: DEFAULT_ACCENT_COLOR
+                ShizukuSettings.getPreferences()
+                    .getString(
+                        ShizukuSettings.Keys.KEY_ACCENT_COLOR,
+                        DEFAULT_ACCENT_COLOR,
+                    ) ?: DEFAULT_ACCENT_COLOR
             ) ?: DEFAULT_ACCENT_COLOR
         )
     }
@@ -315,27 +318,27 @@ fun SettingsScreen(
     var paletteStyle by remember {
         mutableStateOf(
             runCatching {
-                PaletteStyle.valueOf(
-                    ShizukuSettings.getPreferences().getString(
-                        ShizukuSettings.Keys.KEY_PALETTE_STYLE,
-                        PaletteStyle.TonalSpot.name
-                    ) ?: PaletteStyle.TonalSpot.name
-                )
-            }.getOrDefault(PaletteStyle.TonalSpot)
+                    PaletteStyle.valueOf(
+                        ShizukuSettings.getPreferences()
+                            .getString(
+                                ShizukuSettings.Keys.KEY_PALETTE_STYLE,
+                                PaletteStyle.TonalSpot.name,
+                            ) ?: PaletteStyle.TonalSpot.name
+                    )
+                }
+                .getOrDefault(PaletteStyle.TonalSpot)
         )
     }
     var paletteDialog by remember { mutableStateOf(false) }
 
     fun setAccentColor(value: String) {
-        ShizukuSettings.getPreferences().edit()
-            .putString(ShizukuSettings.Keys.KEY_ACCENT_COLOR, value).apply()
+        ShizukuSettings.getPreferences().edit().putString(ShizukuSettings.Keys.KEY_ACCENT_COLOR, value).apply()
         accentColor = value
         ThemeState.refresh()
     }
 
     fun setPaletteStyle(value: PaletteStyle) {
-        ShizukuSettings.getPreferences().edit()
-            .putString(ShizukuSettings.Keys.KEY_PALETTE_STYLE, value.name).apply()
+        ShizukuSettings.getPreferences().edit().putString(ShizukuSettings.Keys.KEY_PALETTE_STYLE, value.name).apply()
         paletteStyle = value
         ThemeState.refresh()
     }
@@ -356,23 +359,24 @@ fun SettingsScreen(
     /**
      * Whether the persistent ADB port can be written here at all.
      *
-     * The property belongs to adbd, so root or a server running as the system uid is the
-     * only thing allowed to write it, and on a shell-only server the platform refuses it
-     * outright. Offering a switch that can only fail is worse than not offering it, so the
-     * row appears when one of those is running, or when the device has what it takes to
+     * The property belongs to adbd, so root or a server running as the system uid is the only thing allowed to write
+     * it, and on a shell-only server the platform refuses it outright. Offering a switch that can only fail is worse
+     * than not offering it, so the row appears when one of those is running, or when the device has what it takes to
      * reach one: root as the chosen start method, or the agent a system start goes through.
      *
-     * Nothing here prompts for root the way checking for a root shell would, and the row
-     * stays visible while the setting is on, so it can always be turned off again.
+     * Nothing here prompts for root the way checking for a root shell would, and the row stays visible while the
+     * setting is on, so it can always be turned off again.
      *
-     * A policy that is not enforced lets the shell write it too (the FYT 7870 head unit runs
-     * SELinux permissive), so the row is offered there as well: [selinuxPermissive] below.
+     * A policy that is not enforced lets the shell write it too (the FYT 7870 head unit runs SELinux permissive), so
+     * the row is offered there as well: [selinuxPermissive] below.
      */
     val canPersistAdbPort = remember {
         val running = liveServerKind()
-        val agent = runCatching {
-            context.packageManager.getPackageInfo(FOTA_AGENT_PACKAGE, 0)
-        }.isSuccess
+        val agent =
+            runCatching {
+                    context.packageManager.getPackageInfo(FOTA_AGENT_PACKAGE, 0)
+                }
+                .isSuccess
 
         startMethod == ShizukuSettings.StartMethod.ROOT ||
             running == StartConfigPolicy.ServerKind.ROOT ||
@@ -381,29 +385,30 @@ fun SettingsScreen(
     }
 
     /**
-     * Applies the setting and keeps the switch honest: if the writes were refused (no
-     * WRITE_SECURE_SETTINGS yet) the setting is put back rather than left showing on for
-     * something that did not happen.
+     * Applies the setting and keeps the switch honest: if the writes were refused (no WRITE_SECURE_SETTINGS yet) the
+     * setting is put back rather than left showing on for something that did not happen.
      */
     fun setAdbWithoutDeveloperOptions(enable: Boolean) {
-        val applied = if (enable) {
-            applyAdbWithoutDeveloperOptions(context)
-        } else {
-            // The way back is a write as well, and the permission can be gone since the
-            // setting was switched on - a reinstall under a new key loses it - so this is
-            // the one place where being refused would otherwise leave Developer options
-            // hidden and the switch claiming they are not. A refusal keeps the setting as
-            // it was, which is what the device is actually in.
-            restoreDeveloperOptions(context)
-        }
+        val applied =
+            if (enable) {
+                applyAdbWithoutDeveloperOptions(context)
+            } else {
+                // The way back is a write as well, and the permission can be gone since the
+                // setting was switched on - a reinstall under a new key loses it - so this is
+                // the one place where being refused would otherwise leave Developer options
+                // hidden and the switch claiming they are not. A refusal keeps the setting as
+                // it was, which is what the device is actually in.
+                restoreDeveloperOptions(context)
+            }
         ShizukuSettings.setAdbWithoutDeveloperOptions(context, if (applied) enable else !enable)
         adbWithoutDeveloperOptions = ShizukuSettings.getAdbWithoutDeveloperOptions()
         if (!applied) {
             Toast.makeText(
-                context,
-                context.getString(R.string.settings_adb_without_developer_options_failed),
-                Toast.LENGTH_LONG
-            ).show()
+                    context,
+                    context.getString(R.string.settings_adb_without_developer_options_failed),
+                    Toast.LENGTH_LONG,
+                )
+                .show()
         }
     }
 
@@ -414,41 +419,41 @@ fun SettingsScreen(
     var restorePending by remember { mutableStateOf<SettingsBackup.Backup?>(null) }
     val scope = rememberCoroutineScope()
 
-    val exportLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument("application/json")
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            val count = withContext(Dispatchers.IO) { SettingsBackup.export(context, uri) }
-            Toast.makeText(
-                context,
-                if (count != null) {
-                    context.getString(R.string.settings_backup_exported, count)
-                } else {
-                    context.getString(R.string.settings_backup_export_failed)
-                },
-                Toast.LENGTH_LONG
-            ).show()
-        }
-    }
-
-    val restoreLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            val backup = withContext(Dispatchers.IO) { SettingsBackup.read(context, uri) }
-            if (backup == null) {
+    val exportLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+            if (uri == null) return@rememberLauncherForActivityResult
+            scope.launch {
+                val count = withContext(Dispatchers.IO) { SettingsBackup.export(context, uri) }
                 Toast.makeText(
-                    context,
-                    R.string.settings_backup_unreadable,
-                    Toast.LENGTH_LONG
-                ).show()
-            } else {
-                restorePending = backup
+                        context,
+                        if (count != null) {
+                            context.getString(R.string.settings_backup_exported, count)
+                        } else {
+                            context.getString(R.string.settings_backup_export_failed)
+                        },
+                        Toast.LENGTH_LONG,
+                    )
+                    .show()
             }
         }
-    }
+
+    val restoreLauncher =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri == null) return@rememberLauncherForActivityResult
+            scope.launch {
+                val backup = withContext(Dispatchers.IO) { SettingsBackup.read(context, uri) }
+                if (backup == null) {
+                    Toast.makeText(
+                            context,
+                            R.string.settings_backup_unreadable,
+                            Toast.LENGTH_LONG,
+                        )
+                        .show()
+                } else {
+                    restorePending = backup
+                }
+            }
+        }
 
     var startMethodDialog by remember { mutableStateOf(false) }
     var tcpPortDialog by remember { mutableStateOf(false) }
@@ -505,15 +510,15 @@ fun SettingsScreen(
     // rather than when the screen is next opened.
     LaunchedEffect(adbFallback) {
         withContext(Dispatchers.IO) {
-            StartMethodGuard.isAvailable(ShizukuSettings.StartMethod.ROOT) to
-                StartMethodGuard.resolve()
-        }.let { (available, resolved) ->
-            rootAvailable = available
-            // Read after resolving: the drop may have happened on the home screen
-            // already, and it is still worth explaining here.
-            rootMethodDropped = StartMethodGuard.droppedRoot
-            startMethod = resolved
-        }
+                StartMethodGuard.isAvailable(ShizukuSettings.StartMethod.ROOT) to StartMethodGuard.resolve()
+            }
+            .let { (available, resolved) ->
+                rootAvailable = available
+                // Read after resolving: the drop may have happened on the home screen
+                // already, and it is still worth explaining here.
+                rootMethodDropped = StartMethodGuard.droppedRoot
+                startMethod = resolved
+            }
     }
 
     val currentSection = section
@@ -539,882 +544,911 @@ fun SettingsScreen(
             windowInsets = watchTopAppBarInsets(),
         )
 
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-        ) {
+        Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
             val listState = rememberLazyListState()
             LazyColumn(
                 state = listState,
                 contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = bottomPadding),
-                verticalArrangement = Arrangement.spacedBy(13.dp)
+                verticalArrangement = Arrangement.spacedBy(13.dp),
             ) {
-            if (currentSection == null) {
-                item {
-                    SegmentedColumn(modifier = Modifier.fillMaxWidth()) {
-                        SettingsSection.entries.forEach { target ->
+                if (currentSection == null) {
+                    item {
+                        SegmentedColumn(modifier = Modifier.fillMaxWidth()) {
+                            SettingsSection.entries.forEach { target ->
+                                item {
+                                    SegmentedListItem(
+                                        centerSlots = true,
+                                        leadingContent = { SettingsIcon(target.icon) },
+                                        headlineContent = { Text(stringResource(target.titleRes)) },
+                                        supportingContent = { Text(stringResource(target.summaryRes)) },
+                                        trailingContent = {
+                                            Icon(
+                                                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                                contentDescription = null,
+                                            )
+                                        },
+                                        onClick = { section = target },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (currentSection == SettingsSection.STARTUP) {
+                    item {
+                        SegmentedColumn(modifier = Modifier.fillMaxWidth()) {
                             item {
                                 SegmentedListItem(
                                     centerSlots = true,
-                                    leadingContent = { SettingsIcon(target.icon) },
-                                    headlineContent = { Text(stringResource(target.titleRes)) },
-                                    supportingContent = { Text(stringResource(target.summaryRes)) },
-                                    trailingContent = {
-                                        Icon(
-                                            Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                            contentDescription = null
+                                    leadingContent = { SettingsIcon(Icons.Outlined.PowerSettingsNew) },
+                                    headlineContent = { Text(stringResource(R.string.settings_start_on_boot)) },
+                                    switchState = startOnBoot,
+                                    onSwitchChange = { checked ->
+                                        if (checked && needsBatteryPrompt(context)) {
+                                            batteryPrompt = {
+                                                ShizukuSettings.setStartOnBoot(context, true)
+                                                startOnBoot = ShizukuSettings.getStartOnBoot(context)
+                                            }
+                                            startOnBoot = false
+                                        } else {
+                                            ShizukuSettings.setStartOnBoot(context, checked)
+                                            startOnBoot = ShizukuSettings.getStartOnBoot(context)
+                                        }
+                                    },
+                                )
+                            }
+                            item {
+                                SegmentedListItem(
+                                    centerSlots = true,
+                                    leadingContent = { SettingsIcon(Icons.Outlined.MonitorHeart) },
+                                    headlineContent = { Text(stringResource(R.string.settings_watchdog)) },
+                                    supportingContent = { Text(stringResource(R.string.settings_watchdog_summary)) },
+                                    switchState = watchdog,
+                                    onSwitchChange = { checked ->
+                                        if (checked && needsBatteryPrompt(context)) {
+                                            batteryPrompt = {
+                                                ShizukuSettings.setWatchdog(context, true)
+                                                watchdog = true
+                                            }
+                                        } else {
+                                            ShizukuSettings.setWatchdog(context, checked)
+                                            watchdog = checked
+                                        }
+                                    },
+                                )
+                            }
+                            item {
+                                // A switch whose whole effect is one write to the settings provider,
+                                // so it is offered only while that write can be made - see
+                                // writeSecureSettings above. On stays on offer, because a device that
+                                // is already in the state has to be able to leave it.
+                                SegmentedListItem(
+                                    centerSlots = true,
+                                    leadingContent = { SettingsIcon(Icons.Outlined.Usb) },
+                                    headlineContent = {
+                                        Text(stringResource(R.string.settings_auto_disable_usb_debugging))
+                                    },
+                                    supportingContent = {
+                                        Text(
+                                            stringResource(
+                                                if (writeSecureSettings)
+                                                    R.string.settings_auto_disable_usb_debugging_summary
+                                                else R.string.settings_needs_write_secure_settings
+                                            )
                                         )
                                     },
-                                    onClick = { section = target }
+                                    switchState = autoDisableUsb,
+                                    switchEnabled = autoDisableUsb || writeSecureSettings,
+                                    onSwitchChange = {
+                                        ShizukuSettings.getPreferences()
+                                            .edit()
+                                            .putBoolean(ShizukuSettings.Keys.KEY_AUTO_DISABLE_USB_DEBUGGING, it)
+                                            .apply()
+                                        autoDisableUsb = it
+                                    },
+                                )
+                            }
+                            if (autoDisableUsb) {
+                                item {
+                                    SegmentedListItem(
+                                        centerSlots = true,
+                                        leadingContent = { SettingsIcon(Icons.Outlined.Restore) },
+                                        headlineContent = { Text(stringResource(R.string.settings_after_start)) },
+                                        supportingContent = {
+                                            Text(
+                                                stringResource(
+                                                    if (
+                                                        cutsRunningServer(AdbEnvironment.Event.UsbDebugging(on = false))
+                                                    )
+                                                        R.string.settings_after_start_cuts_usb
+                                                    else R.string.settings_auto_disable_usb_after_start_summary
+                                                )
+                                            )
+                                        },
+                                        switchState = autoDisableUsbAfterStart,
+                                        // On stays operable, so a setting that would cut the server now can still be
+                                        // turned off.
+                                        switchEnabled =
+                                            autoDisableUsbAfterStart ||
+                                                !cutsRunningServer(AdbEnvironment.Event.UsbDebugging(on = false)),
+                                        onSwitchChange = {
+                                            ShizukuSettings.getPreferences()
+                                                .edit()
+                                                .putBoolean(
+                                                    ShizukuSettings.Keys.KEY_AUTO_DISABLE_USB_DEBUGGING_AFTER_START,
+                                                    it,
+                                                )
+                                                .apply()
+                                            autoDisableUsbAfterStart = it
+                                        },
+                                    )
+                                }
+                            }
+                            if (wirelessSupported) {
+                                item {
+                                    SegmentedListItem(
+                                        centerSlots = true,
+                                        leadingContent = { SettingsIcon(Icons.Outlined.Wifi) },
+                                        headlineContent = {
+                                            Text(stringResource(R.string.settings_auto_disable_wireless_debugging))
+                                        },
+                                        supportingContent = {
+                                            Text(
+                                                stringResource(
+                                                    when {
+                                                        !writeSecureSettings ->
+                                                            R.string.settings_needs_write_secure_settings
+
+                                                        else ->
+                                                            R.string.settings_auto_disable_wireless_debugging_summary
+                                                    }
+                                                )
+                                            )
+                                        },
+                                        switchState = autoDisableWireless,
+                                        switchEnabled = autoDisableWireless || writeSecureSettings,
+                                        onSwitchChange = {
+                                            ShizukuSettings.getPreferences()
+                                                .edit()
+                                                .putBoolean(
+                                                    ShizukuSettings.Keys.KEY_AUTO_DISABLE_WIRELESS_DEBUGGING,
+                                                    it,
+                                                )
+                                                .apply()
+                                            autoDisableWireless = it
+                                        },
+                                    )
+                                }
+                                if (autoDisableWireless) {
+                                    item {
+                                        SegmentedListItem(
+                                            centerSlots = true,
+                                            leadingContent = { SettingsIcon(Icons.Outlined.Restore) },
+                                            headlineContent = { Text(stringResource(R.string.settings_after_start)) },
+                                            supportingContent = {
+                                                Text(
+                                                    stringResource(
+                                                        if (
+                                                            cutsRunningServer(
+                                                                AdbEnvironment.Event.WirelessDebugging(on = false)
+                                                            )
+                                                        ) {
+                                                            R.string.settings_after_start_cuts_wireless
+                                                        } else {
+                                                            R.string.settings_auto_disable_wireless_after_start_summary
+                                                        }
+                                                    )
+                                                )
+                                            },
+                                            switchState = autoDisableWirelessAfterStart,
+                                            // On stays operable, so a setting that would cut the server now can still
+                                            // be turned off.
+                                            switchEnabled =
+                                                autoDisableWirelessAfterStart ||
+                                                    !cutsRunningServer(
+                                                        AdbEnvironment.Event.WirelessDebugging(on = false)
+                                                    ),
+                                            onSwitchChange = {
+                                                ShizukuSettings.getPreferences()
+                                                    .edit()
+                                                    .putBoolean(
+                                                        ShizukuSettings.Keys
+                                                            .KEY_AUTO_DISABLE_WIRELESS_DEBUGGING_AFTER_START,
+                                                        it,
+                                                    )
+                                                    .apply()
+                                                autoDisableWirelessAfterStart = it
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                            item {
+                                SegmentedListItem(
+                                    centerSlots = true,
+                                    leadingContent = { SettingsIcon(Icons.Outlined.RocketLaunch) },
+                                    headlineContent = { Text(stringResource(R.string.settings_start_method)) },
+                                    supportingContent = {
+                                        // Say why the row no longer reads Root, rather than changing
+                                        // the setting behind the user's back without a word.
+                                        Text(
+                                            stringResource(startMethodLabelRes(startMethod)) +
+                                                if (rootMethodDropped) {
+                                                    "\n" +
+                                                        stringResource(
+                                                            if (wirelessSupported) {
+                                                                R.string.settings_start_method_root_unavailable
+                                                            } else {
+                                                                R.string.settings_start_method_root_unavailable_usb
+                                                            }
+                                                        )
+                                                } else {
+                                                    ""
+                                                }
+                                        )
+                                    },
+                                    trailingContent = {
+                                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                                    },
+                                    onClick = { startMethodDialog = true },
+                                )
+                            }
+                            item {
+                                // A Root start normally stops at "no root"; this is the one switch that
+                                // lets it become an ADB start, which is also the only way that start
+                                // switches the debugging settings on.
+                                SegmentedListItem(
+                                    centerSlots = true,
+                                    leadingContent = { SettingsIcon(Icons.Outlined.Usb) },
+                                    headlineContent = { Text(stringResource(R.string.settings_adb_fallback)) },
+                                    supportingContent = {
+                                        Text(stringResource(R.string.settings_adb_fallback_summary))
+                                    },
+                                    switchState = adbFallback,
+                                    onSwitchChange = {
+                                        ShizukuSettings.setAdbFallback(it)
+                                        adbFallback = it
+                                    },
+                                )
+                            }
+                            item {
+                                SegmentedListItem(
+                                    centerSlots = true,
+                                    leadingContent = { SettingsIcon(Icons.Outlined.DeveloperMode) },
+                                    headlineContent = {
+                                        Text(stringResource(R.string.settings_adb_without_developer_options))
+                                    },
+                                    supportingContent = {
+                                        Text(
+                                            stringResource(
+                                                if (writeSecureSettings)
+                                                    R.string.settings_adb_without_developer_options_summary
+                                                else R.string.settings_needs_write_secure_settings
+                                            )
+                                        )
+                                    },
+                                    switchState = adbWithoutDeveloperOptions,
+                                    switchEnabled = adbWithoutDeveloperOptions || writeSecureSettings,
+                                    onSwitchChange = { checked ->
+                                        // Hiding Developer options is not something to do to
+                                        // someone on a stray tap, so it asks first, with what
+                                        // it costs spelled out. Putting it back is the safe
+                                        // direction and needs no ceremony.
+                                        if (checked) {
+                                            adbWithoutDeveloperOptionsPrompt = true
+                                        } else {
+                                            setAdbWithoutDeveloperOptions(false)
+                                        }
+                                    },
+                                )
+                            }
+                            if (adbWithoutDeveloperOptions) {
+                                item {
+                                    SegmentedListItem(
+                                        centerSlots = true,
+                                        leadingContent = { SettingsIcon(Icons.Outlined.Restore) },
+                                        headlineContent = { Text(stringResource(R.string.settings_after_start)) },
+                                        supportingContent = {
+                                            Text(
+                                                stringResource(
+                                                    R.string.settings_adb_without_developer_options_after_start_summary
+                                                )
+                                            )
+                                        },
+                                        switchState = adbWithoutDeveloperOptionsAfterStart,
+                                        onSwitchChange = {
+                                            ShizukuSettings.getPreferences()
+                                                .edit()
+                                                .putBoolean(
+                                                    ShizukuSettings.Keys.KEY_ADB_WITHOUT_DEVELOPER_OPTIONS_AFTER_START,
+                                                    it,
+                                                )
+                                                .apply()
+                                            adbWithoutDeveloperOptionsAfterStart = it
+                                        },
+                                    )
+                                }
+                            }
+                            item {
+                                SegmentedListItem(
+                                    centerSlots = true,
+                                    leadingContent = { SettingsIcon(Icons.Outlined.NetworkCheck) },
+                                    headlineContent = { Text(stringResource(R.string.settings_wait_for_wifi)) },
+                                    supportingContent = {
+                                        Text(stringResource(R.string.settings_wait_for_wifi_summary))
+                                    },
+                                    switchState = waitForWifi,
+                                    onSwitchChange = {
+                                        ShizukuSettings.setWaitForWifi(it)
+                                        waitForWifi = it
+                                    },
+                                )
+                            }
+                            item {
+                                SegmentedListItem(
+                                    centerSlots = true,
+                                    leadingContent = { SettingsIcon(Icons.Outlined.AdminPanelSettings) },
+                                    headlineContent = { Text(stringResource(R.string.settings_system_start_method)) },
+                                    supportingContent = {
+                                        Text(
+                                            stringResource(
+                                                if (systemStartMethod == ShizukuSettings.SYSTEM_START_EXPLOIT)
+                                                    R.string.settings_system_start_method_exploit
+                                                else R.string.settings_system_start_method_custom
+                                            )
+                                        )
+                                    },
+                                    trailingContent = {
+                                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                                    },
+                                    onClick = { systemStartDialog = true },
                                 )
                             }
                         }
                     }
                 }
-            }
 
-            if (currentSection == SettingsSection.STARTUP) {
-            item {
-                SegmentedColumn(modifier = Modifier.fillMaxWidth()) {
+                if (currentSection == SettingsSection.WIRELESS) {
                     item {
-                        SegmentedListItem(
-                            centerSlots = true,
-                            leadingContent = { SettingsIcon(Icons.Outlined.PowerSettingsNew) },
-                            headlineContent = { Text(stringResource(R.string.settings_start_on_boot)) },
-                            switchState = startOnBoot,
-                            onSwitchChange =
-                                { checked ->
-                                    if (checked && needsBatteryPrompt(context)) {
-                                        batteryPrompt = {
-                                            ShizukuSettings.setStartOnBoot(context, true)
-                                            startOnBoot = ShizukuSettings.getStartOnBoot(context)
-                                        }
-                                        startOnBoot = false
-                                    } else {
-                                        ShizukuSettings.setStartOnBoot(context, checked)
-                                        startOnBoot = ShizukuSettings.getStartOnBoot(context)
-                                    }
-                                }
-                        )
-                    }
-                    item {
-                        SegmentedListItem(
-                            centerSlots = true,
-                            leadingContent = { SettingsIcon(Icons.Outlined.MonitorHeart) },
-                            headlineContent = { Text(stringResource(R.string.settings_watchdog)) },
-                            supportingContent = { Text(stringResource(R.string.settings_watchdog_summary)) },
-                            switchState = watchdog,
-                            onSwitchChange =
-                                { checked ->
-                                    if (checked && needsBatteryPrompt(context)) {
-                                        batteryPrompt = {
-                                            ShizukuSettings.setWatchdog(context, true)
-                                            watchdog = true
-                                        }
-                                    } else {
-                                        ShizukuSettings.setWatchdog(context, checked)
-                                        watchdog = checked
-                                    }
-                                }
-                        )
-                    }
-                    item {
-                        // A switch whose whole effect is one write to the settings provider,
-                        // so it is offered only while that write can be made - see
-                        // writeSecureSettings above. On stays on offer, because a device that
-                        // is already in the state has to be able to leave it.
-                        SegmentedListItem(
-                            centerSlots = true,
-                            leadingContent = { SettingsIcon(Icons.Outlined.Usb) },
-                            headlineContent = { Text(stringResource(R.string.settings_auto_disable_usb_debugging)) },
-                            supportingContent = {
-                                Text(
-                                    stringResource(
-                                        if (writeSecureSettings)
-                                            R.string.settings_auto_disable_usb_debugging_summary
-                                        else R.string.settings_needs_write_secure_settings
-                                    )
-                                )
-                            },
-                            switchState = autoDisableUsb,
-                            switchEnabled = autoDisableUsb || writeSecureSettings,
-                            onSwitchChange =
-                                {
-                                    ShizukuSettings.getPreferences().edit()
-                                        .putBoolean(ShizukuSettings.Keys.KEY_AUTO_DISABLE_USB_DEBUGGING, it).apply()
-                                    autoDisableUsb = it
-                                }
-                        )
-                    }
-                    if (autoDisableUsb) {
-                        item {
-                            SegmentedListItem(
-                                centerSlots = true,
-                                leadingContent = { SettingsIcon(Icons.Outlined.Restore) },
-                                headlineContent = { Text(stringResource(R.string.settings_after_start)) },
-                                supportingContent = {
-                                    Text(
-                                        stringResource(
-                                            if (cutsRunningServer(AdbEnvironment.Event.UsbDebugging(on = false))) R.string.settings_after_start_cuts_usb
-                                            else R.string.settings_auto_disable_usb_after_start_summary
-                                        )
-                                    )
-                                },
-                                switchState = autoDisableUsbAfterStart,
-                                // On stays operable, so a setting that would cut the server now can still be turned off.
-                                switchEnabled = autoDisableUsbAfterStart ||
-                                    !cutsRunningServer(AdbEnvironment.Event.UsbDebugging(on = false)),
-                                onSwitchChange =
-                                    {
-                                        ShizukuSettings.getPreferences().edit()
-                                            .putBoolean(
-                                                ShizukuSettings.Keys.KEY_AUTO_DISABLE_USB_DEBUGGING_AFTER_START,
-                                                it
-                                            ).apply()
-                                        autoDisableUsbAfterStart = it
-                                    }
-                            )
-                        }
-                    }
-                    if (wirelessSupported) {
-                        item {
-                            SegmentedListItem(
-                                centerSlots = true,
-                                leadingContent = { SettingsIcon(Icons.Outlined.Wifi) },
-                                headlineContent = { Text(stringResource(R.string.settings_auto_disable_wireless_debugging)) },
-                                supportingContent = {
-                                    Text(
-                                        stringResource(
-                                            when {
-                                                !writeSecureSettings ->
-                                                    R.string.settings_needs_write_secure_settings
+                        SegmentedColumn(modifier = Modifier.fillMaxWidth()) {
+                            item {
+                                SegmentedListItem(
+                                    centerSlots = true,
+                                    leadingContent = { SettingsIcon(Icons.Outlined.Link) },
+                                    headlineContent = { Text(stringResource(R.string.settings_tcp_mode)) },
+                                    supportingContent = {
+                                        Text(stringResource(R.string.settings_tcp_mode_summary))
+                                    },
+                                    switchState = tcpMode,
+                                    onSwitchChange = { checked ->
+                                        when {
+                                            !checked && EnvironmentUtils.getAdbTcpPort() > 0 -> closeTcpDialog = true
 
-                                                else -> R.string.settings_auto_disable_wireless_debugging_summary
+                                            ShizukuStateMachine.isRunning() &&
+                                                needsRestart(ShizukuSettings.Keys.KEY_TCP_MODE, checked) -> {
+                                                restartAction = {
+                                                    ShizukuSettings.setTcpMode(checked)
+                                                    tcpMode = checked
+                                                }
+                                                restartWifiNote = true
                                             }
-                                        )
+
+                                            else -> {
+                                                ShizukuSettings.setTcpMode(checked)
+                                                tcpMode = checked
+                                            }
+                                        }
+                                    },
+                                )
+                            }
+                            if (persistAdbPort || canPersistAdbPort || selinuxPermissive)
+                                item {
+                                    SegmentedListItem(
+                                        centerSlots = true,
+                                        leadingContent = { SettingsIcon(Icons.Outlined.PushPin) },
+                                        headlineContent = { Text(stringResource(R.string.settings_persist_adb_port)) },
+                                        supportingContent = {
+                                            Text(stringResource(R.string.settings_persist_adb_port_summary))
+                                        },
+                                        switchState = persistAdbPort,
+                                        onSwitchChange = { checked ->
+                                            // The write is the platform's to allow or refuse, so the
+                                            // switch follows what actually happened rather than
+                                            // what was asked for.
+                                            scope.launch {
+                                                val outcome = AdbPortPersistence.setByUser(checked)
+                                                persistAdbPort = ShizukuSettings.getPersistAdbPort()
+                                                val message =
+                                                    when (outcome) {
+                                                        // Switched off and done: the switch says so itself,
+                                                        // and "will stay open" would be the opposite.
+                                                        AdbPortPersistence.Outcome.APPLIED ->
+                                                            if (checked) R.string.settings_persist_adb_port_ok else null
+
+                                                        AdbPortPersistence.Outcome.REFUSED ->
+                                                            R.string.settings_persist_adb_port_refused
+
+                                                        AdbPortPersistence.Outcome.UNKNOWN,
+                                                        AdbPortPersistence.Outcome.UNAVAILABLE ->
+                                                            R.string.settings_persist_adb_port_unavailable
+                                                    }
+                                                message?.let {
+                                                    Toast.makeText(context, it, Toast.LENGTH_LONG).show()
+                                                }
+                                            }
+                                        },
                                     )
-                                },
-                                switchState = autoDisableWireless,
-                                switchEnabled = autoDisableWireless || writeSecureSettings,
-                                onSwitchChange =
-                                    {
-                                        ShizukuSettings.getPreferences().edit()
-                                            .putBoolean(ShizukuSettings.Keys.KEY_AUTO_DISABLE_WIRELESS_DEBUGGING, it).apply()
-                                        autoDisableWireless = it
-                                    }
-                            )
+                                }
+                            item {
+                                SegmentedListItem(
+                                    centerSlots = true,
+                                    leadingContent = { SettingsIcon(Icons.Outlined.Numbers) },
+                                    headlineContent = { Text(stringResource(R.string.settings_tcp_port)) },
+                                    supportingContent = { Text(tcpPort) },
+                                    trailingContent = {
+                                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                                    },
+                                    onClick = { tcpPortDialog = true },
+                                )
+                            }
+                            item {
+                                SegmentedListItem(
+                                    centerSlots = true,
+                                    leadingContent = { SettingsIcon(Icons.Outlined.Devices) },
+                                    headlineContent = { Text(stringResource(R.string.settings_legacy_pairing)) },
+                                    supportingContent = {
+                                        Text(stringResource(R.string.settings_legacy_pairing_summary))
+                                    },
+                                    switchState = legacyPairing,
+                                    onSwitchChange = {
+                                        ShizukuSettings.getPreferences()
+                                            .edit()
+                                            .putBoolean(ShizukuSettings.Keys.KEY_LEGACY_PAIRING, it)
+                                            .apply()
+                                        legacyPairing = it
+                                    },
+                                )
+                            }
                         }
-                        if (autoDisableWireless) {
+                    }
+                }
+
+                if (currentSection == SettingsSection.TOOLS) {
+                    item {
+                        SegmentedColumn(modifier = Modifier.fillMaxWidth()) {
+                            item {
+                                SegmentedListItem(
+                                    centerSlots = true,
+                                    leadingContent = { SettingsIcon(Icons.Outlined.Lock) },
+                                    headlineContent = { Text(stringResource(R.string.settings_secure_quick_tiles)) },
+                                    supportingContent = {
+                                        Text(stringResource(R.string.settings_secure_quick_tiles_summary))
+                                    },
+                                    switchState = secureQuickTiles,
+                                    onSwitchChange = {
+                                        ShizukuSettings.setSecureQuickTiles(it)
+                                        secureQuickTiles = it
+                                    },
+                                )
+                            }
+                            item {
+                                SegmentedListItem(
+                                    centerSlots = true,
+                                    leadingContent = { SettingsIcon(Icons.Outlined.Lock) },
+                                    headlineContent = {
+                                        Text(stringResource(R.string.settings_require_grant_authentication))
+                                    },
+                                    supportingContent = {
+                                        Text(stringResource(R.string.settings_require_grant_authentication_summary))
+                                    },
+                                    switchState = requireGrantAuthentication,
+                                    onSwitchChange = {
+                                        ShizukuSettings.setRequireGrantAuthentication(it)
+                                        requireGrantAuthentication = it
+                                    },
+                                )
+                            }
+                            // Battery optimisation moved onto the permissions page: it answers the
+                            // same question as the rest of that page (may this app do its job?)
+                            item {
+                                SegmentedListItem(
+                                    modifier = Modifier.televisionReturnFocus(Detail.PERMISSIONS),
+                                    centerSlots = true,
+                                    leadingContent = { SettingsIcon(Icons.Outlined.VerifiedUser) },
+                                    headlineContent = { Text(stringResource(R.string.settings_permissions)) },
+                                    supportingContent = { Text(stringResource(R.string.settings_permissions_summary)) },
+                                    trailingContent = {
+                                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                                    },
+                                    onClick = { onOpenDetail(Detail.PERMISSIONS) },
+                                )
+                            }
+                            // The setup is not a permission and not a setting, but this is where
+                            // somebody goes looking for a thing they have already seen once: the same
+                            // pages, on demand, with the answers already filled in.
+                            item {
+                                SegmentedListItem(
+                                    centerSlots = true,
+                                    leadingContent = { SettingsIcon(Icons.Outlined.Tune) },
+                                    headlineContent = { Text(stringResource(R.string.settings_run_setup)) },
+                                    supportingContent = { Text(stringResource(R.string.settings_run_setup_summary)) },
+                                    trailingContent = {
+                                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                                    },
+                                    onClick = onRunSetup,
+                                )
+                            }
+                            item {
+                                SegmentedListItem(
+                                    modifier = Modifier.televisionReturnFocus(Detail.STEALTH),
+                                    centerSlots = true,
+                                    leadingContent = { SettingsIcon(Icons.Outlined.VisibilityOff) },
+                                    headlineContent = { Text(stringResource(R.string.tools_stealth)) },
+                                    supportingContent = { Text(stringResource(R.string.stealth_description)) },
+                                    trailingContent = {
+                                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                                    },
+                                    onClick = { onOpenDetail(Detail.STEALTH) },
+                                )
+                            }
+                            item {
+                                SegmentedListItem(
+                                    modifier = Modifier.televisionReturnFocus(Detail.TERMINAL),
+                                    centerSlots = true,
+                                    leadingContent = { SettingsIcon(Icons.Outlined.Terminal) },
+                                    headlineContent = { Text(stringResource(R.string.tools_terminal)) },
+                                    supportingContent = { Text(stringResource(R.string.tools_terminal_summary)) },
+                                    trailingContent = {
+                                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                                    },
+                                    onClick = { onOpenDetail(Detail.TERMINAL) },
+                                )
+                            }
+                            item {
+                                SegmentedListItem(
+                                    modifier = Modifier.televisionReturnFocus(Detail.INTENTS),
+                                    centerSlots = true,
+                                    leadingContent = { SettingsIcon(Icons.Outlined.Bolt) },
+                                    headlineContent = { Text(stringResource(R.string.intents_title)) },
+                                    supportingContent = { Text(stringResource(R.string.intents_description)) },
+                                    trailingContent = {
+                                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                                    },
+                                    onClick = { onOpenDetail(Detail.INTENTS) },
+                                )
+                            }
+                        }
+                    }
+
+                    item {
+                        SettingsSectionHeader(titleRes = R.string.settings_backup_section)
+                    }
+                    item {
+                        SegmentedColumn(modifier = Modifier.fillMaxWidth()) {
+                            item {
+                                SegmentedListItem(
+                                    centerSlots = true,
+                                    leadingContent = { SettingsIcon(Icons.Outlined.SaveAlt) },
+                                    headlineContent = { Text(stringResource(R.string.settings_backup_export)) },
+                                    supportingContent = {
+                                        Text(stringResource(R.string.settings_backup_export_summary))
+                                    },
+                                    trailingContent = {
+                                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                                    },
+                                    onClick = { exportLauncher.launch(SettingsBackup.fileName()) },
+                                )
+                            }
                             item {
                                 SegmentedListItem(
                                     centerSlots = true,
                                     leadingContent = { SettingsIcon(Icons.Outlined.Restore) },
-                                    headlineContent = { Text(stringResource(R.string.settings_after_start)) },
+                                    headlineContent = { Text(stringResource(R.string.settings_backup_restore)) },
                                     supportingContent = {
-                                        Text(
-                                            stringResource(
-                                                if (cutsRunningServer(AdbEnvironment.Event.WirelessDebugging(on = false))) {
-                                                    R.string.settings_after_start_cuts_wireless
-                                                } else {
-                                                    R.string.settings_auto_disable_wireless_after_start_summary
-                                                }
+                                        Text(stringResource(R.string.settings_backup_restore_summary))
+                                    },
+                                    trailingContent = {
+                                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                                    },
+                                    onClick = {
+                                        restoreLauncher.launch(
+                                            arrayOf(
+                                                "application/json",
+                                                "text/plain",
+                                                "application/octet-stream",
                                             )
                                         )
                                     },
-                                    switchState = autoDisableWirelessAfterStart,
-                                    // On stays operable, so a setting that would cut the server now can still be turned off.
-                                    switchEnabled = autoDisableWirelessAfterStart ||
-                                        !cutsRunningServer(AdbEnvironment.Event.WirelessDebugging(on = false)),
-                                    onSwitchChange =
-                                        {
-                                            ShizukuSettings.getPreferences().edit()
-                                                .putBoolean(
-                                                    ShizukuSettings.Keys.KEY_AUTO_DISABLE_WIRELESS_DEBUGGING_AFTER_START,
-                                                    it
-                                                ).apply()
-                                            autoDisableWirelessAfterStart = it
-                                        }
                                 )
                             }
                         }
-                    }
-                    item {
-                        SegmentedListItem(
-                            centerSlots = true,
-                            leadingContent = { SettingsIcon(Icons.Outlined.RocketLaunch) },
-                            headlineContent = { Text(stringResource(R.string.settings_start_method)) },
-                            supportingContent = {
-                                // Say why the row no longer reads Root, rather than changing
-                                // the setting behind the user's back without a word.
-                                Text(
-                                    stringResource(startMethodLabelRes(startMethod)) +
-                                        if (rootMethodDropped) {
-                                            "\n" + stringResource(
-                                                if (wirelessSupported) {
-                                                    R.string.settings_start_method_root_unavailable
-                                                } else {
-                                                    R.string.settings_start_method_root_unavailable_usb
-                                                }
-                                            )
-                                        } else {
-                                            ""
-                                        }
-                                )
-                            },
-                            trailingContent = {
-                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
-                            },
-                            onClick = { startMethodDialog = true }
-                        )
-                    }
-                    item {
-                        // A Root start normally stops at "no root"; this is the one switch that
-                        // lets it become an ADB start, which is also the only way that start
-                        // switches the debugging settings on.
-                        SegmentedListItem(
-                            centerSlots = true,
-                            leadingContent = { SettingsIcon(Icons.Outlined.Usb) },
-                            headlineContent = { Text(stringResource(R.string.settings_adb_fallback)) },
-                            supportingContent = {
-                                Text(stringResource(R.string.settings_adb_fallback_summary))
-                            },
-                            switchState = adbFallback,
-                            onSwitchChange = {
-                                ShizukuSettings.setAdbFallback(it)
-                                adbFallback = it
-                            }
-                        )
-                    }
-                    item {
-                        SegmentedListItem(
-                            centerSlots = true,
-                            leadingContent = { SettingsIcon(Icons.Outlined.DeveloperMode) },
-                            headlineContent = { Text(stringResource(R.string.settings_adb_without_developer_options)) },
-                            supportingContent = {
-                                Text(
-                                    stringResource(
-                                        if (writeSecureSettings)
-                                            R.string.settings_adb_without_developer_options_summary
-                                        else R.string.settings_needs_write_secure_settings
-                                    )
-                                )
-                            },
-                            switchState = adbWithoutDeveloperOptions,
-                            switchEnabled = adbWithoutDeveloperOptions || writeSecureSettings,
-                            onSwitchChange =
-                                { checked ->
-                                    // Hiding Developer options is not something to do to
-                                    // someone on a stray tap, so it asks first, with what
-                                    // it costs spelled out. Putting it back is the safe
-                                    // direction and needs no ceremony.
-                                    if (checked) {
-                                        adbWithoutDeveloperOptionsPrompt = true
-                                    } else {
-                                        setAdbWithoutDeveloperOptions(false)
-                                    }
-                                }
-                        )
-                    }
-                    if (adbWithoutDeveloperOptions) {
-                        item {
-                            SegmentedListItem(
-                                centerSlots = true,
-                                leadingContent = { SettingsIcon(Icons.Outlined.Restore) },
-                                headlineContent = { Text(stringResource(R.string.settings_after_start)) },
-                                supportingContent = {
-                                    Text(
-                                        stringResource(
-                                            R.string.settings_adb_without_developer_options_after_start_summary
-                                        )
-                                    )
-                                },
-                                switchState = adbWithoutDeveloperOptionsAfterStart,
-                                onSwitchChange =
-                                    {
-                                        ShizukuSettings.getPreferences().edit()
-                                            .putBoolean(
-                                                ShizukuSettings.Keys.KEY_ADB_WITHOUT_DEVELOPER_OPTIONS_AFTER_START,
-                                                it
-                                            ).apply()
-                                        adbWithoutDeveloperOptionsAfterStart = it
-                                    }
-                            )
-                        }
-                    }
-                    item {
-                        SegmentedListItem(
-                            centerSlots = true,
-                            leadingContent = { SettingsIcon(Icons.Outlined.NetworkCheck) },
-                            headlineContent = { Text(stringResource(R.string.settings_wait_for_wifi)) },
-                            supportingContent = {
-                                Text(
-                                    stringResource(
-                                        R.string.settings_wait_for_wifi_summary
-                                    )
-                                )
-                            },
-                            switchState = waitForWifi,
-                            onSwitchChange =
-                                {
-                                    ShizukuSettings.setWaitForWifi(it)
-                                    waitForWifi = it
-                                }
-                        )
-                    }
-                    item {
-                        SegmentedListItem(
-                            centerSlots = true,
-                            leadingContent = { SettingsIcon(Icons.Outlined.AdminPanelSettings) },
-                            headlineContent = { Text(stringResource(R.string.settings_system_start_method)) },
-                            supportingContent = {
-                                Text(
-                                    stringResource(
-                                        if (systemStartMethod == ShizukuSettings.SYSTEM_START_EXPLOIT)
-                                            R.string.settings_system_start_method_exploit
-                                        else R.string.settings_system_start_method_custom
-                                    )
-                                )
-                            },
-                            trailingContent = {
-                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
-                            },
-                            onClick = { systemStartDialog = true }
-                        )
                     }
                 }
-            }
-            }
 
-            if (currentSection == SettingsSection.WIRELESS) {
-            item {
-                SegmentedColumn(modifier = Modifier.fillMaxWidth()) {
+                if (currentSection == SettingsSection.APPEARANCE) {
                     item {
-                        SegmentedListItem(
-                            centerSlots = true,
-                            leadingContent = { SettingsIcon(Icons.Outlined.Link) },
-                            headlineContent = { Text(stringResource(R.string.settings_tcp_mode)) },
-                            supportingContent = {
-                                Text(
-                                    stringResource(
-                                        R.string.settings_tcp_mode_summary
-                                    )
-                                )
-                            },
-                            switchState = tcpMode,
-                            onSwitchChange =
-                                { checked ->
-                                    when {
-                                        !checked && EnvironmentUtils.getAdbTcpPort() > 0 ->
-                                            closeTcpDialog = true
-
-                                        ShizukuStateMachine.isRunning() &&
-                                            needsRestart(ShizukuSettings.Keys.KEY_TCP_MODE, checked) -> {
-                                            restartAction = {
-                                                ShizukuSettings.setTcpMode(checked)
-                                                tcpMode = checked
+                        SegmentedColumn(modifier = Modifier.fillMaxWidth()) {
+                            item {
+                                SegmentedListItem(
+                                    centerSlots = true,
+                                    leadingContent = { SettingsIcon(Icons.Outlined.DarkMode) },
+                                    headlineContent = { Text(stringResource(R.string.settings_theme)) },
+                                    supportingContent = {
+                                        Text(
+                                            when (nightMode) {
+                                                AppCompatDelegate.MODE_NIGHT_NO ->
+                                                    stringResource(R.string.settings_theme_light)
+                                                AppCompatDelegate.MODE_NIGHT_YES ->
+                                                    stringResource(R.string.settings_theme_dark)
+                                                else -> stringResource(R.string.settings_theme_system)
                                             }
-                                            restartWifiNote = true
-                                        }
-
-                                        else -> {
-                                            ShizukuSettings.setTcpMode(checked)
-                                            tcpMode = checked
-                                        }
-                                    }
-                                }
-                        )
-                    }
-                    if (persistAdbPort || canPersistAdbPort || selinuxPermissive) item {
-                        SegmentedListItem(
-                            centerSlots = true,
-                            leadingContent = { SettingsIcon(Icons.Outlined.PushPin) },
-                            headlineContent = { Text(stringResource(R.string.settings_persist_adb_port)) },
-                            supportingContent = {
-                                Text(stringResource(R.string.settings_persist_adb_port_summary))
-                            },
-                            switchState = persistAdbPort,
-                            onSwitchChange =
-                                { checked ->
-                                    // The write is the platform's to allow or refuse, so the
-                                    // switch follows what actually happened rather than
-                                    // what was asked for.
-                                    scope.launch {
-                                        val outcome = AdbPortPersistence.setByUser(checked)
-                                        persistAdbPort = ShizukuSettings.getPersistAdbPort()
-                                        val message = when (outcome) {
-                                            // Switched off and done: the switch says so itself,
-                                            // and "will stay open" would be the opposite.
-                                            AdbPortPersistence.Outcome.APPLIED ->
-                                                if (checked) R.string.settings_persist_adb_port_ok else null
-
-                                            AdbPortPersistence.Outcome.REFUSED ->
-                                                R.string.settings_persist_adb_port_refused
-
-                                            AdbPortPersistence.Outcome.UNKNOWN,
-                                            AdbPortPersistence.Outcome.UNAVAILABLE ->
-                                                R.string.settings_persist_adb_port_unavailable
-                                        }
-                                        message?.let {
-                                            Toast.makeText(context, it, Toast.LENGTH_LONG).show()
-                                        }
-                                    }
-                                }
-                        )
-                    }
-                    item {
-                        SegmentedListItem(
-                            centerSlots = true,
-                            leadingContent = { SettingsIcon(Icons.Outlined.Numbers) },
-                            headlineContent = { Text(stringResource(R.string.settings_tcp_port)) },
-                            supportingContent = { Text(tcpPort) },
-                            trailingContent = {
-                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
-                            },
-                            onClick = { tcpPortDialog = true }
-                        )
-                    }
-                    item {
-                        SegmentedListItem(
-                            centerSlots = true,
-                            leadingContent = { SettingsIcon(Icons.Outlined.Devices) },
-                            headlineContent = { Text(stringResource(R.string.settings_legacy_pairing)) },
-                            supportingContent = { Text(stringResource(R.string.settings_legacy_pairing_summary)) },
-                            switchState = legacyPairing,
-                            onSwitchChange =
-                                {
-                                    ShizukuSettings.getPreferences().edit()
-                                        .putBoolean(ShizukuSettings.Keys.KEY_LEGACY_PAIRING, it).apply()
-                                    legacyPairing = it
-                                }
-                        )
-                    }
-                }
-            }
-            }
-
-            if (currentSection == SettingsSection.TOOLS) {
-            item {
-                SegmentedColumn(modifier = Modifier.fillMaxWidth()) {
-                    item {
-                        SegmentedListItem(
-                            centerSlots = true,
-                            leadingContent = { SettingsIcon(Icons.Outlined.Lock) },
-                            headlineContent = { Text(stringResource(R.string.settings_secure_quick_tiles)) },
-                            supportingContent = {
-                                Text(stringResource(R.string.settings_secure_quick_tiles_summary))
-                            },
-                            switchState = secureQuickTiles,
-                            onSwitchChange = {
-                                ShizukuSettings.setSecureQuickTiles(it)
-                                secureQuickTiles = it
-                            }
-                        )
-                    }
-                    item {
-                        SegmentedListItem(
-                            centerSlots = true,
-                            leadingContent = { SettingsIcon(Icons.Outlined.Lock) },
-                            headlineContent = { Text(stringResource(R.string.settings_require_grant_authentication)) },
-                            supportingContent = {
-                                Text(stringResource(R.string.settings_require_grant_authentication_summary))
-                            },
-                            switchState = requireGrantAuthentication,
-                            onSwitchChange = {
-                                ShizukuSettings.setRequireGrantAuthentication(it)
-                                requireGrantAuthentication = it
-                            }
-                        )
-                    }
-                    // Battery optimisation moved onto the permissions page: it answers the
-                    // same question as the rest of that page (may this app do its job?)
-                    item {
-                        SegmentedListItem(
-                            modifier = Modifier.televisionReturnFocus(Detail.PERMISSIONS),
-                            centerSlots = true,
-                            leadingContent = { SettingsIcon(Icons.Outlined.VerifiedUser) },
-                            headlineContent = { Text(stringResource(R.string.settings_permissions)) },
-                            supportingContent = { Text(stringResource(R.string.settings_permissions_summary)) },
-                            trailingContent = {
-                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
-                            },
-                            onClick = { onOpenDetail(Detail.PERMISSIONS) }
-                        )
-                    }
-                    // The setup is not a permission and not a setting, but this is where
-                    // somebody goes looking for a thing they have already seen once: the same
-                    // pages, on demand, with the answers already filled in.
-                    item {
-                        SegmentedListItem(
-                            centerSlots = true,
-                            leadingContent = { SettingsIcon(Icons.Outlined.Tune) },
-                            headlineContent = { Text(stringResource(R.string.settings_run_setup)) },
-                            supportingContent = { Text(stringResource(R.string.settings_run_setup_summary)) },
-                            trailingContent = {
-                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
-                            },
-                            onClick = onRunSetup
-                        )
-                    }
-                    item {
-                        SegmentedListItem(
-                            modifier = Modifier.televisionReturnFocus(Detail.STEALTH),
-                            centerSlots = true,
-                            leadingContent = { SettingsIcon(Icons.Outlined.VisibilityOff) },
-                            headlineContent = { Text(stringResource(R.string.tools_stealth)) },
-                            supportingContent = { Text(stringResource(R.string.stealth_description)) },
-                            trailingContent = {
-                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
-                            },
-                            onClick = { onOpenDetail(Detail.STEALTH) }
-                        )
-                    }
-                    item {
-                        SegmentedListItem(
-                            modifier = Modifier.televisionReturnFocus(Detail.TERMINAL),
-                            centerSlots = true,
-                            leadingContent = { SettingsIcon(Icons.Outlined.Terminal) },
-                            headlineContent = { Text(stringResource(R.string.tools_terminal)) },
-                            supportingContent = { Text(stringResource(R.string.tools_terminal_summary)) },
-                            trailingContent = {
-                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
-                            },
-                            onClick = { onOpenDetail(Detail.TERMINAL) }
-                        )
-                    }
-                    item {
-                        SegmentedListItem(
-                            modifier = Modifier.televisionReturnFocus(Detail.INTENTS),
-                            centerSlots = true,
-                            leadingContent = { SettingsIcon(Icons.Outlined.Bolt) },
-                            headlineContent = { Text(stringResource(R.string.intents_title)) },
-                            supportingContent = { Text(stringResource(R.string.intents_description)) },
-                            trailingContent = {
-                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
-                            },
-                            onClick = { onOpenDetail(Detail.INTENTS) }
-                        )
-                    }
-                }
-            }
-
-            item {
-                SettingsSectionHeader(titleRes = R.string.settings_backup_section)
-            }
-            item {
-                SegmentedColumn(modifier = Modifier.fillMaxWidth()) {
-                    item {
-                        SegmentedListItem(
-                            centerSlots = true,
-                            leadingContent = { SettingsIcon(Icons.Outlined.SaveAlt) },
-                            headlineContent = { Text(stringResource(R.string.settings_backup_export)) },
-                            supportingContent = {
-                                Text(stringResource(R.string.settings_backup_export_summary))
-                            },
-                            trailingContent = {
-                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
-                            },
-                            onClick = { exportLauncher.launch(SettingsBackup.fileName()) }
-                        )
-                    }
-                    item {
-                        SegmentedListItem(
-                            centerSlots = true,
-                            leadingContent = { SettingsIcon(Icons.Outlined.Restore) },
-                            headlineContent = { Text(stringResource(R.string.settings_backup_restore)) },
-                            supportingContent = {
-                                Text(stringResource(R.string.settings_backup_restore_summary))
-                            },
-                            trailingContent = {
-                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
-                            },
-                            onClick = {
-                                restoreLauncher.launch(
-                                    arrayOf(
-                                        "application/json",
-                                        "text/plain",
-                                        "application/octet-stream"
-                                    )
+                                        )
+                                    },
+                                    trailingContent = {
+                                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                                    },
+                                    onClick = { themeDialog = true },
                                 )
                             }
-                        )
-                    }
-                }
-            }
-            }
-
-            if (currentSection == SettingsSection.APPEARANCE) {
-            item {
-                SegmentedColumn(modifier = Modifier.fillMaxWidth()) {
-                    item {
-                        SegmentedListItem(
-                            centerSlots = true,
-                            leadingContent = { SettingsIcon(Icons.Outlined.DarkMode) },
-                            headlineContent = { Text(stringResource(R.string.settings_theme)) },
-                            supportingContent = {
-                                Text(
-                                    when (nightMode) {
-                                        AppCompatDelegate.MODE_NIGHT_NO -> stringResource(R.string.settings_theme_light)
-                                        AppCompatDelegate.MODE_NIGHT_YES -> stringResource(R.string.settings_theme_dark)
-                                        else -> stringResource(R.string.settings_theme_system)
-                                    }
-                                )
-                            },
-                            trailingContent = {
-                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
-                            },
-                            onClick = { themeDialog = true }
-                        )
-                    }
-                    item {
-                        SegmentedListItem(
-                            centerSlots = true,
-                            leadingContent = { SettingsIcon(Icons.Outlined.Palette) },
-                            headlineContent = { Text(stringResource(R.string.settings_use_system_color)) },
-                            supportingContent = {
-                                Text(stringResource(R.string.settings_use_system_color_summary))
-                            },
-                            switchState = useSystemColor,
-                            onSwitchChange =
-                                {
-                                    ShizukuSettings.getPreferences().edit()
-                                        .putBoolean(ShizukuSettings.Keys.KEY_USE_SYSTEM_COLOR, it).apply()
-                                    useSystemColor = it
-                                    ThemeState.refresh()
-                                }
-                        )
-                    }
-                    if (!useSystemColor) {
-                        item {
-                            SegmentedListItem(
-                                centerSlots = true,
-                                leadingContent = { SettingsIcon(Icons.Outlined.Palette) },
-                                headlineContent = { Text(stringResource(R.string.settings_accent_color)) },
-                                supportingContent = {
-                                    Text(stringResource(R.string.settings_accent_color_summary))
-                                },
-                                trailingContent = {
-                                    Icon(
-                                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                        contentDescription = null
-                                    )
-                                },
-                                onClick = { accentDialog = true }
-                            )
-                        }
-                        item {
-                            SegmentedListItem(
-                                centerSlots = true,
-                                leadingContent = { SettingsIcon(Icons.Outlined.Palette) },
-                                headlineContent = {
-                                    Text(stringResource(R.string.settings_palette_style))
-                                },
-                                supportingContent = {
-                                    Text(stringResource(paletteLabelRes(paletteStyle)))
-                                },
-                                trailingContent = {
-                                    Icon(
-                                        Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                                        contentDescription = null
-                                    )
-                                },
-                                onClick = { paletteDialog = true }
-                            )
-                        }
-                    }
-                    item {
-                        SegmentedListItem(
-                            centerSlots = true,
-                            leadingContent = { SettingsIcon(Icons.Outlined.Contrast) },
-                            headlineContent = { Text(stringResource(R.string.settings_black_night_theme)) },
-                            supportingContent = { Text(stringResource(R.string.settings_black_night_theme_summary)) },
-                            switchState = blackNight,
-                            onSwitchChange =
-                                {
-                                    ShizukuSettings.getPreferences().edit()
-                                        .putBoolean(ShizukuSettings.Keys.KEY_BLACK_NIGHT_THEME, it).apply()
-                                    blackNight = it
-                                    ThemeState.refresh()
-                                }
-                        )
-                    }
-                    if (blackNight) {
-                        item {
-                            SegmentedListItem(
-                                centerSlots = true,
-                                leadingContent = { SettingsIcon(Icons.Outlined.DarkMode) },
-                                headlineContent = {
-                                    Text(stringResource(R.string.settings_amoled_background_only))
-                                },
-                                supportingContent = {
-                                    Text(stringResource(R.string.settings_amoled_background_only_summary))
-                                },
-                                switchState = blackNightBackgroundOnly,
-                                onSwitchChange =
-                                    {
-                                        ShizukuSettings.getPreferences().edit()
-                                            .putBoolean(
-                                                ShizukuSettings.Keys.KEY_AMOLED_BACKGROUND_ONLY,
-                                                it
-                                            ).apply()
-                                        blackNightBackgroundOnly = it
+                            item {
+                                SegmentedListItem(
+                                    centerSlots = true,
+                                    leadingContent = { SettingsIcon(Icons.Outlined.Palette) },
+                                    headlineContent = { Text(stringResource(R.string.settings_use_system_color)) },
+                                    supportingContent = {
+                                        Text(stringResource(R.string.settings_use_system_color_summary))
+                                    },
+                                    switchState = useSystemColor,
+                                    onSwitchChange = {
+                                        ShizukuSettings.getPreferences()
+                                            .edit()
+                                            .putBoolean(ShizukuSettings.Keys.KEY_USE_SYSTEM_COLOR, it)
+                                            .apply()
+                                        useSystemColor = it
                                         ThemeState.refresh()
-                                    }
-                            )
-                        }
-                    }
-                    item {
-                        SegmentedListItem(
-                            centerSlots = true,
-                            leadingContent = { SettingsIcon(Icons.Outlined.Tune) },
-                            headlineContent = { Text(stringResource(R.string.settings_high_contrast)) },
-                            supportingContent = {
-                                Text(stringResource(R.string.settings_high_contrast_summary))
-                            },
-                            switchState = highContrast,
-                            onSwitchChange =
-                                {
-                                    ShizukuSettings.getPreferences().edit()
-                                        .putBoolean(ShizukuSettings.Keys.KEY_HIGH_CONTRAST, it).apply()
-                                    highContrast = it
-                                    ThemeState.refresh()
+                                    },
+                                )
+                            }
+                            if (!useSystemColor) {
+                                item {
+                                    SegmentedListItem(
+                                        centerSlots = true,
+                                        leadingContent = { SettingsIcon(Icons.Outlined.Palette) },
+                                        headlineContent = { Text(stringResource(R.string.settings_accent_color)) },
+                                        supportingContent = {
+                                            Text(stringResource(R.string.settings_accent_color_summary))
+                                        },
+                                        trailingContent = {
+                                            Icon(
+                                                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                                contentDescription = null,
+                                            )
+                                        },
+                                        onClick = { accentDialog = true },
+                                    )
                                 }
-                        )
-                    }
-                    if (showNavigationBarSetting) {
-                        item {
-                            SegmentedListItem(
-                                centerSlots = true,
-                                leadingContent = { SettingsIcon(Icons.Outlined.Visibility) },
-                                headlineContent = { Text(stringResource(R.string.settings_always_show_navigation_bar)) },
-                                supportingContent = {
-                                    Text(stringResource(R.string.settings_always_show_navigation_bar_summary))
-                                },
-                                switchState = alwaysShowNavigationBar,
-                                onSwitchChange = onAlwaysShowNavigationBarChange
-                            )
-                        }
-                    }
-                    // The button is already left off a watch, so the switch would do
-                    // nothing there.
-                    if (!LocalWatch.current) {
-                        item {
-                            SegmentedListItem(
-                                centerSlots = true,
-                                leadingContent = { SettingsIcon(Icons.Outlined.KeyboardArrowUp) },
-                                headlineContent = {
-                                    Text(stringResource(R.string.settings_show_scroll_to_top))
-                                },
-                                supportingContent = {
-                                    Text(stringResource(R.string.settings_show_scroll_to_top_summary))
-                                },
-                                switchState = showScrollToTop,
-                                onSwitchChange = {
-                                    ShizukuSettings.setShowScrollToTop(it)
-                                    showScrollToTop = it
+                                item {
+                                    SegmentedListItem(
+                                        centerSlots = true,
+                                        leadingContent = { SettingsIcon(Icons.Outlined.Palette) },
+                                        headlineContent = {
+                                            Text(stringResource(R.string.settings_palette_style))
+                                        },
+                                        supportingContent = {
+                                            Text(stringResource(paletteLabelRes(paletteStyle)))
+                                        },
+                                        trailingContent = {
+                                            Icon(
+                                                Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                                contentDescription = null,
+                                            )
+                                        },
+                                        onClick = { paletteDialog = true },
+                                    )
                                 }
-                            )
+                            }
+                            item {
+                                SegmentedListItem(
+                                    centerSlots = true,
+                                    leadingContent = { SettingsIcon(Icons.Outlined.Contrast) },
+                                    headlineContent = { Text(stringResource(R.string.settings_black_night_theme)) },
+                                    supportingContent = {
+                                        Text(stringResource(R.string.settings_black_night_theme_summary))
+                                    },
+                                    switchState = blackNight,
+                                    onSwitchChange = {
+                                        ShizukuSettings.getPreferences()
+                                            .edit()
+                                            .putBoolean(ShizukuSettings.Keys.KEY_BLACK_NIGHT_THEME, it)
+                                            .apply()
+                                        blackNight = it
+                                        ThemeState.refresh()
+                                    },
+                                )
+                            }
+                            if (blackNight) {
+                                item {
+                                    SegmentedListItem(
+                                        centerSlots = true,
+                                        leadingContent = { SettingsIcon(Icons.Outlined.DarkMode) },
+                                        headlineContent = {
+                                            Text(stringResource(R.string.settings_amoled_background_only))
+                                        },
+                                        supportingContent = {
+                                            Text(stringResource(R.string.settings_amoled_background_only_summary))
+                                        },
+                                        switchState = blackNightBackgroundOnly,
+                                        onSwitchChange = {
+                                            ShizukuSettings.getPreferences()
+                                                .edit()
+                                                .putBoolean(
+                                                    ShizukuSettings.Keys.KEY_AMOLED_BACKGROUND_ONLY,
+                                                    it,
+                                                )
+                                                .apply()
+                                            blackNightBackgroundOnly = it
+                                            ThemeState.refresh()
+                                        },
+                                    )
+                                }
+                            }
+                            item {
+                                SegmentedListItem(
+                                    centerSlots = true,
+                                    leadingContent = { SettingsIcon(Icons.Outlined.Tune) },
+                                    headlineContent = { Text(stringResource(R.string.settings_high_contrast)) },
+                                    supportingContent = {
+                                        Text(stringResource(R.string.settings_high_contrast_summary))
+                                    },
+                                    switchState = highContrast,
+                                    onSwitchChange = {
+                                        ShizukuSettings.getPreferences()
+                                            .edit()
+                                            .putBoolean(ShizukuSettings.Keys.KEY_HIGH_CONTRAST, it)
+                                            .apply()
+                                        highContrast = it
+                                        ThemeState.refresh()
+                                    },
+                                )
+                            }
+                            if (showNavigationBarSetting) {
+                                item {
+                                    SegmentedListItem(
+                                        centerSlots = true,
+                                        leadingContent = { SettingsIcon(Icons.Outlined.Visibility) },
+                                        headlineContent = {
+                                            Text(stringResource(R.string.settings_always_show_navigation_bar))
+                                        },
+                                        supportingContent = {
+                                            Text(stringResource(R.string.settings_always_show_navigation_bar_summary))
+                                        },
+                                        switchState = alwaysShowNavigationBar,
+                                        onSwitchChange = onAlwaysShowNavigationBarChange,
+                                    )
+                                }
+                            }
+                            // The button is already left off a watch, so the switch would do
+                            // nothing there.
+                            if (!LocalWatch.current) {
+                                item {
+                                    SegmentedListItem(
+                                        centerSlots = true,
+                                        leadingContent = { SettingsIcon(Icons.Outlined.KeyboardArrowUp) },
+                                        headlineContent = {
+                                            Text(stringResource(R.string.settings_show_scroll_to_top))
+                                        },
+                                        supportingContent = {
+                                            Text(stringResource(R.string.settings_show_scroll_to_top_summary))
+                                        },
+                                        switchState = showScrollToTop,
+                                        onSwitchChange = {
+                                            ShizukuSettings.setShowScrollToTop(it)
+                                            showScrollToTop = it
+                                        },
+                                    )
+                                }
+                            }
                         }
                     }
                 }
-            }
-            }
 
-            if (currentSection == null) {
-            item {
-                SegmentedColumn(modifier = Modifier.fillMaxWidth()) {
+                if (currentSection == null) {
                     item {
-                        SegmentedListItem(
-                            centerSlots = true,
-                            leadingContent = { SettingsIcon(Icons.Outlined.Info) },
-                            headlineContent = { Text(stringResource(R.string.app_name)) },
-                            supportingContent = { Text(BuildConfig.VERSION_NAME) }
-                        )
-                    }
-                    item {
-                        SegmentedListItem(
-                            centerSlots = true,
-                            leadingContent = { SettingsIcon(Icons.Outlined.Code) },
-                            headlineContent = { Text(stringResource(R.string.about_package)) },
-                            supportingContent = { Text(context.packageName) }
-                        )
-                    }
-                    item {
-                        SegmentedListItem(
-                            centerSlots = true,
-                            leadingContent = { SettingsIcon(Icons.Outlined.SystemUpdate) },
-                            headlineContent = { Text(stringResource(R.string.check_for_updates)) },
-                            supportingContent = {
-                                Text(
-                                    when (updateMode) {
-                                        ShizukuSettings.UpdateMode.OFF -> stringResource(R.string.off)
-                                        ShizukuSettings.UpdateMode.BETA -> stringResource(R.string.settings_update_beta)
-                                        else -> stringResource(R.string.settings_update_stable)
-                                    }
-                                )
-                            },
-                            trailingContent = {
-                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
-                            },
-                            onClick = { updateDialog = true }
-                        )
-                    }
-                    item {
-                        SegmentedListItem(
-                            centerSlots = true,
-                            leadingContent = { SettingsIcon(Icons.Outlined.MenuBook) },
-                            headlineContent = { Text(stringResource(R.string.settings_help)) },
-                            trailingContent = {
-                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
-                            },
-                            onClick = {
-                                CustomTabsHelper.launchUrlOrCopy(context, context.getString(R.string.help_url))
-                            }
-                        )
-                    }
-                    item {
-                        SegmentedListItem(
-                            centerSlots = true,
-                            leadingContent = { SettingsIcon(Icons.Outlined.BugReport) },
-                            headlineContent = { Text(stringResource(R.string.settings_report_bug)) },
-                            trailingContent = {
-                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
-                            },
-                            onClick = {
-                                context.startActivity(Intent(context, BugReportDialogActivity::class.java))
-                            }
-                        )
-                    }
-                    item {
-                        SegmentedListItem(
-                            centerSlots = true,
-                            leadingContent = { SettingsIcon(Icons.Outlined.Code) },
-                            headlineContent = {
-                                Text(stringResource(R.string.settings_source_code))
-                            },
-                            supportingContent = {
-                                Text(stringResource(R.string.settings_source_code_note))
-                            },
-                            trailingContent = {
-                                Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
-                            },
-                            onClick = {
-                                CustomTabsHelper.launchUrlOrCopy(
-                                    context,
-                                    context.getString(R.string.repo_url)
+                        SegmentedColumn(modifier = Modifier.fillMaxWidth()) {
+                            item {
+                                SegmentedListItem(
+                                    centerSlots = true,
+                                    leadingContent = { SettingsIcon(Icons.Outlined.Info) },
+                                    headlineContent = { Text(stringResource(R.string.app_name)) },
+                                    supportingContent = { Text(BuildConfig.VERSION_NAME) },
                                 )
                             }
-                        )
+                            item {
+                                SegmentedListItem(
+                                    centerSlots = true,
+                                    leadingContent = { SettingsIcon(Icons.Outlined.Code) },
+                                    headlineContent = { Text(stringResource(R.string.about_package)) },
+                                    supportingContent = { Text(context.packageName) },
+                                )
+                            }
+                            item {
+                                SegmentedListItem(
+                                    centerSlots = true,
+                                    leadingContent = { SettingsIcon(Icons.Outlined.SystemUpdate) },
+                                    headlineContent = { Text(stringResource(R.string.check_for_updates)) },
+                                    supportingContent = {
+                                        Text(
+                                            when (updateMode) {
+                                                ShizukuSettings.UpdateMode.OFF -> stringResource(R.string.off)
+                                                ShizukuSettings.UpdateMode.BETA ->
+                                                    stringResource(R.string.settings_update_beta)
+                                                else -> stringResource(R.string.settings_update_stable)
+                                            }
+                                        )
+                                    },
+                                    trailingContent = {
+                                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                                    },
+                                    onClick = { updateDialog = true },
+                                )
+                            }
+                            item {
+                                SegmentedListItem(
+                                    centerSlots = true,
+                                    leadingContent = { SettingsIcon(Icons.Outlined.MenuBook) },
+                                    headlineContent = { Text(stringResource(R.string.settings_help)) },
+                                    trailingContent = {
+                                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                                    },
+                                    onClick = {
+                                        CustomTabsHelper.launchUrlOrCopy(context, context.getString(R.string.help_url))
+                                    },
+                                )
+                            }
+                            item {
+                                SegmentedListItem(
+                                    centerSlots = true,
+                                    leadingContent = { SettingsIcon(Icons.Outlined.BugReport) },
+                                    headlineContent = { Text(stringResource(R.string.settings_report_bug)) },
+                                    trailingContent = {
+                                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                                    },
+                                    onClick = {
+                                        context.startActivity(Intent(context, BugReportDialogActivity::class.java))
+                                    },
+                                )
+                            }
+                            item {
+                                SegmentedListItem(
+                                    centerSlots = true,
+                                    leadingContent = { SettingsIcon(Icons.Outlined.Code) },
+                                    headlineContent = {
+                                        Text(stringResource(R.string.settings_source_code))
+                                    },
+                                    supportingContent = {
+                                        Text(stringResource(R.string.settings_source_code_note))
+                                    },
+                                    trailingContent = {
+                                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+                                    },
+                                    onClick = {
+                                        CustomTabsHelper.launchUrlOrCopy(
+                                            context,
+                                            context.getString(R.string.repo_url),
+                                        )
+                                    },
+                                )
+                            }
+                        }
                     }
                 }
-            }
-            }
             }
 
             ScrollToTopButton(
                 listState = listState,
                 bottomPadding = bottomPadding,
-                modifier = Modifier.align(Alignment.BottomEnd)
+                modifier = Modifier.align(Alignment.BottomEnd),
             )
         }
     }
@@ -1433,25 +1467,33 @@ fun SettingsScreen(
                     Text(stringResource(R.string.settings_restart_dialog_message))
                     if (restartWifiNote) {
                         Text(
-                            stringResource(R.string.settings_restart_dialog_message_wifi_required)
-                                .stripHtmlTags(),
-                            fontWeight = FontWeight.SemiBold
+                            stringResource(R.string.settings_restart_dialog_message_wifi_required).stripHtmlTags(),
+                            fontWeight = FontWeight.SemiBold,
                         )
                     }
                 }
             },
             confirmButton = {
-                PillButton(onClick = {
-                    action()
-                    restartAction = null
-                    ShizukuReceiverStarter.start(context, forceStart = true, userInitiated = true, reason = "settings")
-                }) { Text(stringResource(android.R.string.ok)) }
+                PillButton(
+                    onClick = {
+                        action()
+                        restartAction = null
+                        ShizukuReceiverStarter.start(
+                            context,
+                            forceStart = true,
+                            userInitiated = true,
+                            reason = "settings",
+                        )
+                    }
+                ) {
+                    Text(stringResource(android.R.string.ok))
+                }
             },
             dismissButton = {
                 PillButtonQuiet(onClick = { restartAction = null }) {
                     Text(stringResource(android.R.string.cancel))
                 }
-            }
+            },
         )
     }
 
@@ -1461,31 +1503,38 @@ fun SettingsScreen(
             title = { Text(stringResource(android.R.string.dialog_alert_title)) },
             text = { Text(stringResource(R.string.settings_tcp_mode_dialog_close_port)) },
             confirmButton = {
-                PillButton(onClick = {
-                    closeTcpDialog = false
-                    scope.launch {
-                        val port = EnvironmentUtils.getAdbTcpPort()
-                        val outcome = if (port > 0) AdbStarter.stopTcp(port) else null
-                        ShizukuSettings.setTcpMode(false)
-                        tcpMode = false
+                PillButton(
+                    onClick = {
+                        closeTcpDialog = false
+                        scope.launch {
+                            val port = EnvironmentUtils.getAdbTcpPort()
+                            val outcome = if (port > 0) AdbStarter.stopTcp(port) else null
+                            ShizukuSettings.setTcpMode(false)
+                            tcpMode = false
 
-                        // Said rather than assumed: the port is not always closed, and a switch
-                        // that goes off while the port stays open has to say so.
-                        outcome?.takeIf { it != AdbStarter.CloseOutcome.CLOSED }?.let { result ->
-                            Toast.makeText(
-                                context,
-                                closePortMessage(context, result),
-                                Toast.LENGTH_LONG
-                            ).show()
+                            // Said rather than assumed: the port is not always closed, and a switch
+                            // that goes off while the port stays open has to say so.
+                            outcome
+                                ?.takeIf { it != AdbStarter.CloseOutcome.CLOSED }
+                                ?.let { result ->
+                                    Toast.makeText(
+                                            context,
+                                            closePortMessage(context, result),
+                                            Toast.LENGTH_LONG,
+                                        )
+                                        .show()
+                                }
                         }
                     }
-                }) { Text(stringResource(android.R.string.ok)) }
+                ) {
+                    Text(stringResource(android.R.string.ok))
+                }
             },
             dismissButton = {
                 PillButtonQuiet(onClick = { closeTcpDialog = false }) {
                     Text(stringResource(android.R.string.cancel))
                 }
-            }
+            },
         )
     }
 
@@ -1499,16 +1548,20 @@ fun SettingsScreen(
                 Text(stringResource(R.string.settings_adb_without_developer_options_confirm_message))
             },
             confirmButton = {
-                PillButton(onClick = {
-                    adbWithoutDeveloperOptionsPrompt = false
-                    setAdbWithoutDeveloperOptions(true)
-                }) { Text(stringResource(R.string.settings_adb_without_developer_options_confirm)) }
+                PillButton(
+                    onClick = {
+                        adbWithoutDeveloperOptionsPrompt = false
+                        setAdbWithoutDeveloperOptions(true)
+                    }
+                ) {
+                    Text(stringResource(R.string.settings_adb_without_developer_options_confirm))
+                }
             },
             dismissButton = {
                 PillButtonQuiet(onClick = { adbWithoutDeveloperOptionsPrompt = false }) {
                     Text(stringResource(android.R.string.cancel))
                 }
-            }
+            },
         )
     }
 
@@ -1518,17 +1571,21 @@ fun SettingsScreen(
             title = { Text(stringResource(R.string.tools_battery)) },
             text = { Text(stringResource(R.string.snackbar_battery_optimization_settings)) },
             confirmButton = {
-                PillButton(onClick = {
-                    SettingsHelper.requestIgnoreBatteryOptimizationsPrivileged(context)
-                    action()
-                    batteryPrompt = null
-                }) { Text(stringResource(R.string.snackbar_action_fix)) }
+                PillButton(
+                    onClick = {
+                        SettingsHelper.requestIgnoreBatteryOptimizationsPrivileged(context)
+                        action()
+                        batteryPrompt = null
+                    }
+                ) {
+                    Text(stringResource(R.string.snackbar_action_fix))
+                }
             },
             dismissButton = {
                 PillButtonQuiet(onClick = { batteryPrompt = null }) {
                     Text(stringResource(android.R.string.cancel))
                 }
-            }
+            },
         )
     }
 
@@ -1538,71 +1595,81 @@ fun SettingsScreen(
             title = { Text(stringResource(R.string.settings_backup_restore_title)) },
             text = { Text(stringResource(R.string.settings_backup_restore_message, backup.count)) },
             confirmButton = {
-                PillButton(onClick = {
-                    restorePending = null
-                    val oldNightMode = ShizukuSettings.getNightMode()
-                    scope.launch {
-                        val count = withContext(Dispatchers.IO) {
-                            SettingsBackup.apply(context, backup)
-                        }
-                        if (count == null) {
+                PillButton(
+                    onClick = {
+                        restorePending = null
+                        val oldNightMode = ShizukuSettings.getNightMode()
+                        scope.launch {
+                            val count =
+                                withContext(Dispatchers.IO) {
+                                    SettingsBackup.apply(context, backup)
+                                }
+                            if (count == null) {
+                                Toast.makeText(
+                                        context,
+                                        R.string.settings_backup_restore_failed,
+                                        Toast.LENGTH_LONG,
+                                    )
+                                    .show()
+                                return@launch
+                            }
+
                             Toast.makeText(
-                                context,
-                                R.string.settings_backup_restore_failed,
-                                Toast.LENGTH_LONG
-                            ).show()
-                            return@launch
+                                    context,
+                                    context.getString(R.string.settings_backup_restored, count),
+                                    Toast.LENGTH_LONG,
+                                )
+                                .show()
+
+                            val newNightMode = ShizukuSettings.getNightMode()
+                            AppCompatDelegate.setDefaultNightMode(newNightMode)
+                            ThemeState.refresh()
+                            // A night mode change recreates the activity itself; anything else restored needs it done
+                            // here.
+                            if (oldNightMode == newNightMode) context.findActivity()?.recreate()
                         }
-
-                        Toast.makeText(
-                            context,
-                            context.getString(R.string.settings_backup_restored, count),
-                            Toast.LENGTH_LONG
-                        ).show()
-
-                        val newNightMode = ShizukuSettings.getNightMode()
-                        AppCompatDelegate.setDefaultNightMode(newNightMode)
-                        ThemeState.refresh()
-                        // A night mode change recreates the activity itself; anything else restored needs it done here.
-                        if (oldNightMode == newNightMode) context.findActivity()?.recreate()
                     }
-                }) { Text(stringResource(R.string.settings_backup_restore_action)) }
+                ) {
+                    Text(stringResource(R.string.settings_backup_restore_action))
+                }
             },
             dismissButton = {
                 PillButtonQuiet(onClick = { restorePending = null }) {
                     Text(stringResource(android.R.string.cancel))
                 }
-            }
+            },
         )
     }
 
     if (themeDialog) {
         ChoiceDialog(
             title = stringResource(R.string.settings_theme),
-            options = listOf(
-                AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM.toString() to stringResource(R.string.settings_theme_system),
-                AppCompatDelegate.MODE_NIGHT_NO.toString() to stringResource(R.string.settings_theme_light),
-                AppCompatDelegate.MODE_NIGHT_YES.toString() to stringResource(R.string.settings_theme_dark),
-            ),
+            options =
+                listOf(
+                    AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM.toString() to
+                        stringResource(R.string.settings_theme_system),
+                    AppCompatDelegate.MODE_NIGHT_NO.toString() to stringResource(R.string.settings_theme_light),
+                    AppCompatDelegate.MODE_NIGHT_YES.toString() to stringResource(R.string.settings_theme_dark),
+                ),
             selected = nightMode.toString(),
             onDismiss = { themeDialog = false },
             onSelect = {
                 val value = it.toIntOrNull() ?: AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
-                ShizukuSettings.getPreferences().edit()
-                    .putInt(ShizukuSettings.Keys.KEY_NIGHT_MODE, value).apply()
+                ShizukuSettings.getPreferences().edit().putInt(ShizukuSettings.Keys.KEY_NIGHT_MODE, value).apply()
                 AppCompatDelegate.setDefaultNightMode(value)
                 nightMode = value
                 ThemeState.refresh()
                 themeDialog = false
-            }
+            },
         )
     }
 
     if (accentDialog) {
         ChoiceDialog(
             title = stringResource(R.string.settings_accent_color),
-            options = AccentChoices.map { (hex, label) -> hex to stringResource(label) } +
-                (CUSTOM_ACCENT to stringResource(R.string.settings_accent_custom)),
+            options =
+                AccentChoices.map { (hex, label) -> hex to stringResource(label) } +
+                    (CUSTOM_ACCENT to stringResource(R.string.settings_accent_custom)),
             selected = if (AccentChoices.any { it.first == accentColor }) accentColor else CUSTOM_ACCENT,
             onDismiss = { accentDialog = false },
             onSelect = { value ->
@@ -1614,7 +1681,7 @@ fun SettingsScreen(
                     setAccentColor(value)
                     accentDialog = false
                 }
-            }
+            },
         )
     }
 
@@ -1627,7 +1694,7 @@ fun SettingsScreen(
             onSelect = { name ->
                 runCatching { PaletteStyle.valueOf(name) }.getOrNull()?.let { setPaletteStyle(it) }
                 paletteDialog = false
-            }
+            },
         )
     }
 
@@ -1640,9 +1707,12 @@ fun SettingsScreen(
                 OutlinedTextField(
                     value = customAccentDraft,
                     onValueChange = { input ->
-                        val digits = input.filter {
-                            it.isDigit() || it in 'a'..'f' || it in 'A'..'F'
-                        }.take(6)
+                        val digits =
+                            input
+                                .filter {
+                                    it.isDigit() || it in 'a'..'f' || it in 'A'..'F'
+                                }
+                                .take(6)
                         customAccentDraft = if (digits.isEmpty()) "" else "#$digits"
                     },
                     singleLine = true,
@@ -1658,9 +1728,8 @@ fun SettingsScreen(
                             )
                         )
                     },
-                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                        keyboardType = KeyboardType.Ascii
-                    )
+                    keyboardOptions =
+                        androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Ascii),
                 )
             },
             confirmButton = {
@@ -1669,14 +1738,16 @@ fun SettingsScreen(
                     onClick = {
                         normalized?.let { setAccentColor(it) }
                         customAccentDialog = false
-                    }
-                ) { Text(stringResource(android.R.string.ok)) }
+                    },
+                ) {
+                    Text(stringResource(android.R.string.ok))
+                }
             },
             dismissButton = {
                 PillButtonQuiet(onClick = { customAccentDialog = false }) {
                     Text(stringResource(android.R.string.cancel))
                 }
-            }
+            },
         )
     }
 
@@ -1690,34 +1761,38 @@ fun SettingsScreen(
                     value = draft,
                     onValueChange = { s -> draft = s.filter { it.isDigit() }.take(5) },
                     singleLine = true,
-                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(
-                        keyboardType = KeyboardType.Number
-                    )
+                    keyboardOptions =
+                        androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Number),
                 )
             },
             confirmButton = {
-                PillButton(onClick = {
-                    val value = draft.toIntOrNull()?.takeIf { it in 1..65535 }
-                    tcpPortDialog = false
-                    if (value != null) {
-                        if (ShizukuStateMachine.isRunning() &&
-                            needsRestart(ShizukuSettings.Keys.KEY_TCP_PORT, value)
-                        ) {
-                            restartAction = {
+                PillButton(
+                    onClick = {
+                        val value = draft.toIntOrNull()?.takeIf { it in 1..65535 }
+                        tcpPortDialog = false
+                        if (value != null) {
+                            if (
+                                ShizukuStateMachine.isRunning() &&
+                                    needsRestart(ShizukuSettings.Keys.KEY_TCP_PORT, value)
+                            ) {
+                                restartAction = {
+                                    ShizukuSettings.setTcpPort(value)
+                                    tcpPort = value.toString()
+                                }
+                                restartWifiNote = false
+                            } else {
                                 ShizukuSettings.setTcpPort(value)
                                 tcpPort = value.toString()
                             }
-                            restartWifiNote = false
-                        } else {
-                            ShizukuSettings.setTcpPort(value)
-                            tcpPort = value.toString()
                         }
                     }
-                }) { Text(stringResource(android.R.string.ok)) }
+                ) {
+                    Text(stringResource(android.R.string.ok))
+                }
             },
             dismissButton = {
                 PillButtonQuiet(onClick = { tcpPortDialog = false }) { Text(stringResource(android.R.string.cancel)) }
-            }
+            },
         )
     }
 
@@ -1733,74 +1808,82 @@ fun SettingsScreen(
         val noNetworkUnavailable = !writeSecureSettings && !overLoopback
         ChoiceDialog(
             title = stringResource(R.string.settings_start_method),
-            options = buildList {
-                // Wireless debugging starts at Android 11, so the two wireless methods are
-                // offered only where the platform has something for them to connect to.
-                if (wirelessSupported) {
-                    add(ShizukuSettings.StartMethod.WIRELESS.toString() to stringResource(R.string.start_method_wireless))
-                    add(noNetworkValue to stringResource(R.string.start_method_loopback))
-                }
-                add(ShizukuSettings.StartMethod.USB.toString() to stringResource(R.string.start_method_usb))
-                add(ShizukuSettings.StartMethod.SYSTEM.toString() to stringResource(R.string.start_method_system))
-                // Offered only where it can work the same rule the home screen's root
-                // row follows.
-                if (rootAvailable || rootUnavailable) {
-                    add(rootValue to stringResource(R.string.start_method_root))
-                }
-            },
+            options =
+                buildList {
+                    // Wireless debugging starts at Android 11, so the two wireless methods are
+                    // offered only where the platform has something for them to connect to.
+                    if (wirelessSupported) {
+                        add(
+                            ShizukuSettings.StartMethod.WIRELESS.toString() to
+                                stringResource(R.string.start_method_wireless)
+                        )
+                        add(noNetworkValue to stringResource(R.string.start_method_loopback))
+                    }
+                    add(ShizukuSettings.StartMethod.USB.toString() to stringResource(R.string.start_method_usb))
+                    add(ShizukuSettings.StartMethod.SYSTEM.toString() to stringResource(R.string.start_method_system))
+                    // Offered only where it can work the same rule the home screen's root
+                    // row follows.
+                    if (rootAvailable || rootUnavailable) {
+                        add(rootValue to stringResource(R.string.start_method_root))
+                    }
+                },
             selected = startMethod.toString(),
-            unavailable = setOfNotNull(rootValue.takeIf { rootUnavailable }, noNetworkValue.takeIf { noNetworkUnavailable }),
-            supporting = buildMap {
-                if (rootUnavailable) put(rootValue, stringResource(R.string.start_method_root_unavailable_detail))
-                put(
-                    noNetworkValue,
-                    stringResource(
-                        if (noNetworkUnavailable) R.string.settings_needs_write_secure_settings
-                        else R.string.start_method_loopback_detail
+            unavailable =
+                setOfNotNull(rootValue.takeIf { rootUnavailable }, noNetworkValue.takeIf { noNetworkUnavailable }),
+            supporting =
+                buildMap {
+                    if (rootUnavailable) put(rootValue, stringResource(R.string.start_method_root_unavailable_detail))
+                    put(
+                        noNetworkValue,
+                        stringResource(
+                            if (noNetworkUnavailable) R.string.settings_needs_write_secure_settings
+                            else R.string.start_method_loopback_detail
+                        ),
                     )
-                )
-            },
+                },
             onDismiss = { startMethodDialog = false },
             onSelect = {
                 val value = it.toIntOrNull() ?: ShizukuSettings.StartMethod.USB
                 ShizukuSettings.setStartMethod(value)
                 startMethod = value
                 startMethodDialog = false
-            }
+            },
         )
     }
 
     if (systemStartDialog) {
         ChoiceDialog(
             title = stringResource(R.string.settings_system_start_method),
-            options = listOf(
-                ShizukuSettings.SYSTEM_START_EXPLOIT to stringResource(R.string.settings_system_start_method_exploit),
-                ShizukuSettings.SYSTEM_START_CUSTOM to stringResource(R.string.settings_system_start_method_custom),
-            ),
+            options =
+                listOf(
+                    ShizukuSettings.SYSTEM_START_EXPLOIT to
+                        stringResource(R.string.settings_system_start_method_exploit),
+                    ShizukuSettings.SYSTEM_START_CUSTOM to stringResource(R.string.settings_system_start_method_custom),
+                ),
             selected = systemStartMethod,
             onDismiss = { systemStartDialog = false },
             onSelect = {
                 ShizukuSettings.setSystemStartMethod(it)
                 systemStartMethod = it
                 systemStartDialog = false
-            }
+            },
         )
     }
 
     if (updateDialog) {
         ChoiceDialog(
             title = stringResource(R.string.check_for_updates),
-            options = listOf(
-                ShizukuSettings.UpdateMode.OFF.toString() to stringResource(R.string.off),
-                ShizukuSettings.UpdateMode.STABLE.toString() to stringResource(R.string.settings_update_stable),
-                ShizukuSettings.UpdateMode.BETA.toString() to stringResource(R.string.settings_update_beta),
-            ),
+            options =
+                listOf(
+                    ShizukuSettings.UpdateMode.OFF.toString() to stringResource(R.string.off),
+                    ShizukuSettings.UpdateMode.STABLE.toString() to stringResource(R.string.settings_update_stable),
+                    ShizukuSettings.UpdateMode.BETA.toString() to stringResource(R.string.settings_update_beta),
+                ),
             selected = updateMode.toString(),
             onDismiss = { updateDialog = false },
             onSelect = {
                 val value = it.toIntOrNull() ?: ShizukuSettings.UpdateMode.STABLE
-                ShizukuSettings.getPreferences().edit()
-                    .putInt(ShizukuSettings.Keys.KEY_UPDATE_MODE, value).apply()
+                ShizukuSettings.getPreferences().edit().putInt(ShizukuSettings.Keys.KEY_UPDATE_MODE, value).apply()
                 updateMode = value
                 UpdateCheckWorker.schedule(context)
                 updateDialog = false
@@ -1808,11 +1891,15 @@ fun SettingsScreen(
             // Picking a mode only says when to look; this is the "look now" that
             // the About screen used to offer.
             confirmButton = {
-                PillButton(onClick = {
-                    updateDialog = false
-                    scope.launch { runCatching { UpdateHelper.checkAndInstallUpdates() } }
-                }) { Text(stringResource(R.string.check_for_updates_now)) }
-            }
+                PillButton(
+                    onClick = {
+                        updateDialog = false
+                        scope.launch { runCatching { UpdateHelper.checkAndInstallUpdates() } }
+                    }
+                ) {
+                    Text(stringResource(R.string.check_for_updates_now))
+                }
+            },
         )
     }
 }
@@ -1820,8 +1907,7 @@ fun SettingsScreen(
 private fun needsRestart(setting: String, newValue: Any? = null): Boolean {
     val currentPort = EnvironmentUtils.getAdbTcpPort()
     return when (setting) {
-        ShizukuSettings.Keys.KEY_TCP_MODE ->
-            (currentPort > 0) != (newValue as? Boolean ?: ShizukuSettings.getTcpMode())
+        ShizukuSettings.Keys.KEY_TCP_MODE -> (currentPort > 0) != (newValue as? Boolean ?: ShizukuSettings.getTcpMode())
 
         ShizukuSettings.Keys.KEY_TCP_PORT ->
             currentPort > 0 && currentPort != (newValue as? Int ?: ShizukuSettings.getTcpPort())
@@ -1833,21 +1919,18 @@ private fun needsRestart(setting: String, newValue: Any? = null): Boolean {
 /**
  * What to say about a port that was asked to close and did not.
  *
- * Every answer names something the person can act on rather than the mechanism: the mode that is
- * in the way, or the toggle the platform wants on first.
+ * Every answer names something the person can act on rather than the mechanism: the mode that is in the way, or the
+ * toggle the platform wants on first.
  */
 private fun closePortMessage(context: Context, outcome: AdbStarter.CloseOutcome): String =
     when (outcome) {
-        AdbStarter.CloseOutcome.WIRELESS_IN_USE ->
-            context.getString(R.string.settings_tcp_mode_close_wireless)
+        AdbStarter.CloseOutcome.WIRELESS_IN_USE -> context.getString(R.string.settings_tcp_mode_close_wireless)
 
-        AdbStarter.CloseOutcome.USB_DEBUGGING_OFF ->
-            context.getString(R.string.settings_tcp_mode_close_usb_off)
+        AdbStarter.CloseOutcome.USB_DEBUGGING_OFF -> context.getString(R.string.settings_tcp_mode_close_usb_off)
 
         AdbStarter.CloseOutcome.KEY_STORE -> context.getString(R.string.adb_error_key_store)
 
-        AdbStarter.CloseOutcome.NOT_LISTENING ->
-            context.getString(R.string.settings_tcp_mode_close_nothing)
+        AdbStarter.CloseOutcome.NOT_LISTENING -> context.getString(R.string.settings_tcp_mode_close_nothing)
 
         else -> context.getString(R.string.adb_error_stop_tcp)
     }
@@ -1855,72 +1938,73 @@ private fun closePortMessage(context: Context, outcome: AdbStarter.CloseOutcome)
 /**
  * Section title above a settings card, so the list reads as deliberate groups.
  *
- * With [onClick] the title is also the control that opens the card it belongs to, and [expanded]
- * says which way it is: the two go together, because a card that is worth keeping closed has to say
- * what it is and how to open it without being drawn. The label names the action rather than the
- * state - "Collapse" while it is open is what the tap will do - so a reader who cannot see the
- * chevron still knows.
+ * With [onClick] the title is also the control that opens the card it belongs to, and [expanded] says which way it is:
+ * the two go together, because a card that is worth keeping closed has to say what it is and how to open it without
+ * being drawn. The label names the action rather than the state - "Collapse" while it is open is what the tap will do -
+ * so a reader who cannot see the chevron still knows.
  */
 @Composable
 private fun SettingsSectionHeader(
     @StringRes titleRes: Int,
     badge: String? = null,
     expanded: Boolean? = null,
-    onClick: (() -> Unit)? = null
+    onClick: (() -> Unit)? = null,
 ) {
     Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(
-                if (onClick == null) {
-                    Modifier
-                } else {
-                    Modifier.clickable(
-                        role = Role.Button,
-                        onClickLabel = stringResource(
-                            if (expanded == true) R.string.shell_collapse else R.string.shell_expand
-                        ),
-                        onClick = onClick
-                    )
-                }
-            )
-            .padding(start = 16.dp, top = 12.dp, end = 16.dp),
+        modifier =
+            Modifier.fillMaxWidth()
+                .then(
+                    if (onClick == null) {
+                        Modifier
+                    } else {
+                        Modifier.clickable(
+                            role = Role.Button,
+                            onClickLabel =
+                                stringResource(
+                                    if (expanded == true) R.string.shell_collapse else R.string.shell_expand
+                                ),
+                            onClick = onClick,
+                        )
+                    }
+                )
+                .padding(start = 16.dp, top = 12.dp, end = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
             text = stringResource(titleRes),
             style = MaterialTheme.typography.labelLarge,
             fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.primary
+            color = MaterialTheme.colorScheme.primary,
         )
         // How many people the wall is holding, beside the title, so the number is read rather than
         // counted off the faces.
         badge?.let {
             Surface(
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.surfaceContainerHighest
+                color = MaterialTheme.colorScheme.surfaceContainerHighest,
             ) {
                 Text(
                     text = it,
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
                 )
             }
         }
         if (expanded != null) {
             Spacer(Modifier.weight(1f))
             Icon(
-                imageVector = if (expanded) {
-                    Icons.Outlined.KeyboardArrowUp
-                } else {
-                    Icons.Outlined.KeyboardArrowDown
-                },
+                imageVector =
+                    if (expanded) {
+                        Icons.Outlined.KeyboardArrowUp
+                    } else {
+                        Icons.Outlined.KeyboardArrowDown
+                    },
                 // Nothing of its own to say: the label above already names the action.
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(20.dp),
             )
         }
     }
@@ -1929,9 +2013,9 @@ private fun SettingsSectionHeader(
 /**
  * The icon every settings row leads with.
  *
- * The word already says what the row is, so the icon is not there to be read: it is an
- * outline to run an eye down, which is what makes a long list of switches scannable. Tinted
- * as secondary content for the same reason, so the titles stay the first thing seen.
+ * The word already says what the row is, so the icon is not there to be read: it is an outline to run an eye down,
+ * which is what makes a long list of switches scannable. Tinted as secondary content for the same reason, so the titles
+ * stay the first thing seen.
  */
 @Composable
 private fun SettingsIcon(icon: ImageVector) {
@@ -1939,7 +2023,7 @@ private fun SettingsIcon(icon: ImageVector) {
         imageVector = icon,
         contentDescription = null,
         tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.size(24.dp)
+        modifier = Modifier.size(24.dp),
     )
 }
 
@@ -1955,12 +2039,12 @@ private fun ChoiceDialog(
     onSelect: (String) -> Unit,
     confirmButton: (@Composable () -> Unit)? = null,
     unavailable: Set<String> = emptySet(),
-    supporting: Map<String, String> = emptyMap()
+    supporting: Map<String, String> = emptyMap(),
 ) {
     if (LocalWatch.current) {
         Dialog(
             onDismissRequest = onDismiss,
-            properties = DialogProperties(usePlatformDefaultWidth = false)
+            properties = DialogProperties(usePlatformDefaultWidth = false),
         ) {
             // A full-height panel, because a watch dialog window otherwise measures itself to
             // its content: a short height left the language list showing one row. The title is
@@ -1968,25 +2052,21 @@ private fun ChoiceDialog(
             val watchHeight = LocalConfiguration.current.screenHeightDp.dp
             Surface(
                 modifier = Modifier.fillMaxWidth().height(watchHeight),
-                color = MaterialTheme.colorScheme.background
+                color = MaterialTheme.colorScheme.background,
             ) {
                 Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 16.dp)
+                    modifier = Modifier.fillMaxSize().padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 16.dp)
                 ) {
                     Text(
                         title,
                         style = MaterialTheme.typography.titleSmall,
                         modifier = Modifier.fillMaxWidth(),
-                        textAlign = TextAlign.Center
+                        textAlign = TextAlign.Center,
                     )
                     Spacer(Modifier.height(4.dp))
                     Column(
-                        modifier = Modifier
-                            .weight(1f)
-                            .verticalScroll(rememberScrollState()),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                        modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
                     ) {
                         options.forEach { (value, label) ->
                             ChoiceRow(
@@ -1994,7 +2074,7 @@ private fun ChoiceDialog(
                                 label = label,
                                 supporting = supporting[value],
                                 enabled = value !in unavailable,
-                                onClick = { onSelect(value) }
+                                onClick = { onSelect(value) },
                             )
                         }
                     }
@@ -2002,7 +2082,7 @@ private fun ChoiceDialog(
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         confirmButton?.invoke()
                         PillButtonQuiet(onClick = onDismiss) {
@@ -2028,7 +2108,7 @@ private fun ChoiceDialog(
             // the rest off with no way to reach them.
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
+                verticalArrangement = Arrangement.spacedBy(2.dp),
             ) {
                 options.forEach { (value, label) ->
                     ChoiceRow(
@@ -2036,7 +2116,7 @@ private fun ChoiceDialog(
                         label = label,
                         supporting = supporting[value],
                         enabled = value !in unavailable,
-                        onClick = { onSelect(value) }
+                        onClick = { onSelect(value) },
                     )
                 }
             }
@@ -2044,6 +2124,6 @@ private fun ChoiceDialog(
         confirmButton = { confirmButton?.invoke() },
         dismissButton = {
             PillButtonQuiet(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) }
-        }
+        },
     )
 }

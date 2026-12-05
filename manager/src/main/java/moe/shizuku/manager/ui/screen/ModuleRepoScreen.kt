@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -45,11 +44,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
-import moe.shizuku.manager.ui.component.televisionTextInput
-import moe.shizuku.manager.ui.component.RefreshBox
-import moe.shizuku.manager.ui.component.ScrollToTopButton
-import moe.shizuku.manager.ui.component.TelevisionRefreshButton
-import moe.shizuku.manager.ui.component.televisionEnterOnRight
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -78,21 +72,25 @@ import moe.shizuku.manager.module.ModuleCatalog
 import moe.shizuku.manager.module.ModuleRepo
 import moe.shizuku.manager.module.ModuleSettings
 import moe.shizuku.manager.module.Release
+import moe.shizuku.manager.ui.component.RefreshBox
+import moe.shizuku.manager.ui.component.ScrollToTopButton
+import moe.shizuku.manager.ui.component.TelevisionRefreshButton
 import moe.shizuku.manager.ui.component.cardOutlineBorder
+import moe.shizuku.manager.ui.component.televisionEnterOnRight
+import moe.shizuku.manager.ui.component.televisionTextInput
 import moe.shizuku.manager.utils.CustomTabsHelper
 
 /**
  * Where modules to install are found, drawn the way KernelSU-Next draws its Module Repo screen.
  *
- * Their shape is kept deliberately: the title turns into the search field when the magnifier is
- * pressed, the order is their four choices behind the sort icon, the list pulls to refresh, and a
- * card carries the repository's picture faintly behind its name, who wrote it, what it is, its
- * label row and a Latest version line with their cloud button beside it. Tapping a card opens the
- * repository, which is what their card does too.
+ * Their shape is kept deliberately: the title turns into the search field when the magnifier is pressed, the order is
+ * their four choices behind the sort icon, the list pulls to refresh, and a card carries the repository's picture
+ * faintly behind its name, who wrote it, what it is, its label row and a Latest version line with their cloud button
+ * beside it. Tapping a card opens the repository, which is what their card does too.
  *
- * What differs is only where the list comes from: this app finds modules by the topic their authors
- * put on them, so there is no repository JSON to manage and no repository manager dialog behind an
- * edit icon. The card still shows the same facts, because a repository gives the same ones.
+ * What differs is only where the list comes from: this app finds modules by the topic their authors put on them, so
+ * there is no repository JSON to manage and no repository manager dialog behind an edit icon. The card still shows the
+ * same facts, because a repository gives the same ones.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -116,29 +114,29 @@ fun ModuleRepoScreen(
 
     suspend fun load() {
         error = null
-        runCatching { ModuleCatalog.modules() }
-            .onSuccess { repos = it }
-            .onFailure { error = it.message }
+        runCatching { ModuleCatalog.modules() }.onSuccess { repos = it }.onFailure { error = it.message }
     }
 
     LaunchedEffect(Unit) { load() }
 
     val all = repos ?: emptyList()
 
-    val shown = remember(all, query, sort) {
-        val matched = if (query.isBlank()) {
-            all
-        } else {
-            all.filter { repo ->
-                repo.fullName.contains(query, ignoreCase = true) ||
-                    repo.name.contains(query, ignoreCase = true) ||
-                    repo.description.contains(query, ignoreCase = true) ||
-                    (repo.owner?.login?.contains(query, ignoreCase = true) == true)
-            }
-        }
+    val shown =
+        remember(all, query, sort) {
+            val matched =
+                if (query.isBlank()) {
+                    all
+                } else {
+                    all.filter { repo ->
+                        repo.fullName.contains(query, ignoreCase = true) ||
+                            repo.name.contains(query, ignoreCase = true) ||
+                            repo.description.contains(query, ignoreCase = true) ||
+                            (repo.owner?.login?.contains(query, ignoreCase = true) == true)
+                    }
+                }
 
-        matched.sortedWith(sort.order())
-    }
+            matched.sortedWith(sort.order())
+        }
 
     val refresh: () -> Unit = {
         refreshing = true
@@ -160,12 +158,13 @@ fun ModuleRepoScreen(
                         modifier = Modifier.fillMaxWidth().televisionTextInput(TextFieldDefaults.shape),
                         placeholder = { Text(stringResource(R.string.modules_search)) },
                         singleLine = true,
-                        colors = TextFieldDefaults.colors(
-                            focusedContainerColor = Color.Transparent,
-                            unfocusedContainerColor = Color.Transparent,
-                            focusedIndicatorColor = Color.Transparent,
-                            unfocusedIndicatorColor = Color.Transparent
-                        )
+                        colors =
+                            TextFieldDefaults.colors(
+                                focusedContainerColor = Color.Transparent,
+                                unfocusedContainerColor = Color.Transparent,
+                                focusedIndicatorColor = Color.Transparent,
+                                unfocusedIndicatorColor = Color.Transparent,
+                            ),
                     )
                 } else {
                     Text(stringResource(R.string.modules_catalog))
@@ -180,14 +179,19 @@ fun ModuleRepoScreen(
             actions = {
                 TelevisionRefreshButton(refreshing, refresh)
                 if (searching) {
-                    IconButton(onClick = { searching = false; query = "" }) {
+                    IconButton(
+                        onClick = {
+                            searching = false
+                            query = ""
+                        }
+                    ) {
                         Icon(Icons.Filled.Close, contentDescription = null)
                     }
                 } else {
                     IconButton(onClick = { searching = true }) {
                         Icon(
                             imageVector = Icons.Outlined.Search,
-                            contentDescription = stringResource(R.string.modules_search)
+                            contentDescription = stringResource(R.string.modules_search),
                         )
                     }
 
@@ -196,47 +200,67 @@ fun ModuleRepoScreen(
                         IconButton(onClick = { sortDialog = true }) {
                             Icon(
                                 imageVector = Icons.Filled.Sort,
-                                contentDescription = stringResource(R.string.modules_sort)
+                                contentDescription = stringResource(R.string.modules_sort),
                             )
                         }
                         DropdownMenu(
                             expanded = sortDialog,
-                            onDismissRequest = { sortDialog = false }
+                            onDismissRequest = { sortDialog = false },
                         ) {
                             RepoSortChoice(R.string.modules_sort_a_to_z, sort.aToZ) {
-                                sort = sort.copy(
-                                    aToZ = true, zToA = false,
-                                    starsLowToHigh = false, starsHighToLow = false
-                                ).saved()
+                                sort =
+                                    sort
+                                        .copy(
+                                            aToZ = true,
+                                            zToA = false,
+                                            starsLowToHigh = false,
+                                            starsHighToLow = false,
+                                        )
+                                        .saved()
                             }
                             RepoSortChoice(R.string.modules_sort_z_to_a, sort.zToA) {
-                                sort = sort.copy(
-                                    aToZ = false, zToA = true,
-                                    starsLowToHigh = false, starsHighToLow = false
-                                ).saved()
+                                sort =
+                                    sort
+                                        .copy(
+                                            aToZ = false,
+                                            zToA = true,
+                                            starsLowToHigh = false,
+                                            starsHighToLow = false,
+                                        )
+                                        .saved()
                             }
                             RepoSortChoice(
                                 R.string.modules_repo_sort_stars_low_to_high,
-                                sort.starsLowToHigh
+                                sort.starsLowToHigh,
                             ) {
-                                sort = sort.copy(
-                                    aToZ = false, zToA = false,
-                                    starsLowToHigh = true, starsHighToLow = false
-                                ).saved()
+                                sort =
+                                    sort
+                                        .copy(
+                                            aToZ = false,
+                                            zToA = false,
+                                            starsLowToHigh = true,
+                                            starsHighToLow = false,
+                                        )
+                                        .saved()
                             }
                             RepoSortChoice(
                                 R.string.modules_repo_sort_stars_high_to_low,
-                                sort.starsHighToLow
+                                sort.starsHighToLow,
                             ) {
-                                sort = sort.copy(
-                                    aToZ = false, zToA = false,
-                                    starsLowToHigh = false, starsHighToLow = true
-                                ).saved()
+                                sort =
+                                    sort
+                                        .copy(
+                                            aToZ = false,
+                                            zToA = false,
+                                            starsLowToHigh = false,
+                                            starsHighToLow = true,
+                                        )
+                                        .saved()
                             }
                         }
                     }
                 }
-            }
+            },
         )
 
         when {
@@ -250,19 +274,17 @@ fun ModuleRepoScreen(
             // Their error screen: what happened, and a way to ask again.
             all.isEmpty() && error != null -> {
                 Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(16.dp),
+                    modifier = Modifier.fillMaxSize().padding(16.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center
+                    verticalArrangement = Arrangement.Center,
                 ) {
                     Text(
                         text = stringResource(R.string.modules_repo_error),
-                        style = MaterialTheme.typography.titleMedium
+                        style = MaterialTheme.typography.titleMedium,
                     )
                     Button(
                         onClick = { scope.launch { load() } },
-                        modifier = Modifier.padding(top = 16.dp)
+                        modifier = Modifier.padding(top = 16.dp),
                     ) {
                         Text(stringResource(R.string.modules_repo_retry))
                     }
@@ -270,68 +292,65 @@ fun ModuleRepoScreen(
             }
 
             else -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                ) {
+                Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
                     val listState = rememberLazyListState()
                     RefreshBox(
                         isRefreshing = refreshing,
-                        onRefresh = refresh
+                        onRefresh = refresh,
                     ) {
                         LazyColumn(
                             state = listState,
                             modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        items(shown.size) { index ->
-                            val repo = shown[index]
+                            contentPadding = PaddingValues(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            items(shown.size) { index ->
+                                val repo = shown[index]
 
-                            ModuleRepoCard(
-                                repo = repo,
-                                release = releases[repo.fullName],
-                                installed = ModuleSettings.installedMatch(installedKeys, repo),
-                                installing = installing == repo.fullName,
-                                onLoadRelease = {
-                                    if (!releases.containsKey(repo.fullName)) {
-                                        scope.launch {
-                                            val release = runCatching {
-                                                ModuleCatalog.latestRelease(repo.fullName)
-                                            }.getOrNull()
-                                            releases = releases + (repo.fullName to release)
-                                        }
-                                    }
-                                },
-                                onOpen = { CustomTabsHelper.launchUrlOrCopy(context, repo.htmlUrl) },
-                                onInstall = { zipUrl ->
-                                    installing = repo.fullName
-                                    scope.launch {
-                                        runCatching {
-                                            AdbModuleManager.install(
-                                                context,
-                                                ModuleCatalog.download(zipUrl),
-                                                source = repo.fullName
-                                            )
-                                        }
-                                            .onSuccess { onInstalled() }
-                                            .onFailure {
-                                                Toast.makeText(context, it.message, Toast.LENGTH_LONG)
-                                                    .show()
+                                ModuleRepoCard(
+                                    repo = repo,
+                                    release = releases[repo.fullName],
+                                    installed = ModuleSettings.installedMatch(installedKeys, repo),
+                                    installing = installing == repo.fullName,
+                                    onLoadRelease = {
+                                        if (!releases.containsKey(repo.fullName)) {
+                                            scope.launch {
+                                                val release =
+                                                    runCatching {
+                                                            ModuleCatalog.latestRelease(repo.fullName)
+                                                        }
+                                                        .getOrNull()
+                                                releases = releases + (repo.fullName to release)
                                             }
-                                        installing = null
-                                    }
-                                }
-                            )
+                                        }
+                                    },
+                                    onOpen = { CustomTabsHelper.launchUrlOrCopy(context, repo.htmlUrl) },
+                                    onInstall = { zipUrl ->
+                                        installing = repo.fullName
+                                        scope.launch {
+                                            runCatching {
+                                                    AdbModuleManager.install(
+                                                        context,
+                                                        ModuleCatalog.download(zipUrl),
+                                                        source = repo.fullName,
+                                                    )
+                                                }
+                                                .onSuccess { onInstalled() }
+                                                .onFailure {
+                                                    Toast.makeText(context, it.message, Toast.LENGTH_LONG).show()
+                                                }
+                                            installing = null
+                                        }
+                                    },
+                                )
+                            }
                         }
                     }
-                }
 
                     ScrollToTopButton(
                         listState = listState,
                         bottomPadding = 16.dp,
-                        modifier = Modifier.align(Alignment.BottomEnd)
+                        modifier = Modifier.align(Alignment.BottomEnd),
                     )
                 }
             }
@@ -342,9 +361,9 @@ fun ModuleRepoScreen(
 /**
  * One repository, drawn the way their card is.
  *
- * The picture sits behind the text at 18 percent and fades into the surface towards the bottom,
- * which is their card exactly; the label row and the Latest version line with the install button
- * under it are theirs too. A repository with no picture is the same card without the wash.
+ * The picture sits behind the text at 18 percent and fades into the surface towards the bottom, which is their card
+ * exactly; the label row and the Latest version line with the install button under it are theirs too. A repository with
+ * no picture is the same card without the wash.
  */
 @Composable
 private fun ModuleRepoCard(
@@ -364,14 +383,14 @@ private fun ModuleRepoCard(
     val zip = release?.moduleZip
 
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(MaterialTheme.shapes.large)
-            // The install button sits inside the card, which is a button of its own.
-            .televisionEnterOnRight()
-            .clickable(onClick = onOpen),
+        modifier =
+            Modifier.fillMaxWidth()
+                .clip(MaterialTheme.shapes.large)
+                // The install button sits inside the card, which is a button of its own.
+                .televisionEnterOnRight()
+                .clickable(onClick = onOpen),
         shape = MaterialTheme.shapes.large,
-        border = cardOutlineBorder()
+        border = cardOutlineBorder(),
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
             RepoBanner(url = repo.avatarUrl)
@@ -382,15 +401,16 @@ private fun ModuleRepoCard(
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Text(
-                    text = stringResource(
-                        R.string.modules_repo_by_author,
-                        repo.owner?.login.orEmpty()
-                    ),
+                    text =
+                        stringResource(
+                            R.string.modules_repo_by_author,
+                            repo.owner?.login.orEmpty(),
+                        ),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
 
                 if (repo.description.isNotEmpty()) {
@@ -399,14 +419,14 @@ private fun ModuleRepoCard(
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.padding(top = 8.dp),
                         maxLines = 3,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
 
                 Row(
                     modifier = Modifier.padding(top = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     // First in the row, because it is the one fact that decides whether the card is
                     // worth reading at all: this module is already on the phone.
@@ -414,40 +434,41 @@ private fun ModuleRepoCard(
                         RepoLabel(
                             text = stringResource(R.string.modules_catalog_installed),
                             container = MaterialTheme.colorScheme.tertiaryContainer,
-                            content = MaterialTheme.colorScheme.onTertiaryContainer
+                            content = MaterialTheme.colorScheme.onTertiaryContainer,
                         )
                     }
                     RepoLabel(
                         text = repo.stars.toString(),
                         icon = Icons.Filled.Star,
                         container = MaterialTheme.colorScheme.tertiaryContainer,
-                        content = MaterialTheme.colorScheme.onTertiaryContainer
+                        content = MaterialTheme.colorScheme.onTertiaryContainer,
                     )
-                    repo.language?.takeIf { it.isNotEmpty() }?.let { language ->
-                        RepoLabel(text = language)
-                    }
+                    repo.language
+                        ?.takeIf { it.isNotEmpty() }
+                        ?.let { language ->
+                            RepoLabel(text = language)
+                        }
                 }
 
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(top = 12.dp),
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Column {
                         Text(
                             text = stringResource(R.string.modules_repo_latest_version),
-                            style = MaterialTheme.typography.labelSmall
+                            style = MaterialTheme.typography.labelSmall,
                         )
                         Text(
-                            text = when {
-                                release == null -> stringResource(R.string.modules_repo_loading)
-                                release.tag.isNotEmpty() -> release.tag
-                                else -> stringResource(R.string.catalog_no_release)
-                            },
+                            text =
+                                when {
+                                    release == null -> stringResource(R.string.modules_repo_loading)
+                                    release.tag.isNotEmpty() -> release.tag
+                                    else -> stringResource(R.string.catalog_no_release)
+                                },
                             style = MaterialTheme.typography.bodyMedium,
-                            fontWeight = FontWeight.SemiBold
+                            fontWeight = FontWeight.SemiBold,
                         )
                     }
 
@@ -456,36 +477,35 @@ private fun ModuleRepoCard(
                         modifier = Modifier.defaultMinSize(52.dp, 32.dp),
                         enabled = zip != null && !installing,
                         shape = ButtonDefaults.textShape,
-                        contentPadding = ButtonDefaults.TextButtonContentPadding
+                        contentPadding = ButtonDefaults.TextButtonContentPadding,
                     ) {
                         if (installing) {
                             CircularProgressIndicator(
                                 modifier = Modifier.size(18.dp),
                                 strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.onPrimary
+                                color = MaterialTheme.colorScheme.onPrimary,
                             )
                         } else {
                             Icon(
                                 imageVector = Icons.Filled.CloudDownload,
                                 contentDescription = null,
-                                modifier = Modifier.size(20.dp)
+                                modifier = Modifier.size(20.dp),
                             )
                         }
                         Spacer(modifier = Modifier.width(7.dp))
                         Text(
-                            text = stringResource(
-                                if (installing) {
-                                    R.string.modules_catalog_installing
-                                } else {
-                                    R.string.modules_catalog_install
-                                }
-                            ),
-                            style = MaterialTheme.typography.labelMedium
+                            text =
+                                stringResource(
+                                    if (installing) {
+                                        R.string.modules_catalog_installing
+                                    } else {
+                                        R.string.modules_catalog_install
+                                    }
+                                ),
+                            style = MaterialTheme.typography.labelMedium,
                         )
                     }
                 }
-
-
             }
         }
     }
@@ -494,8 +514,8 @@ private fun ModuleRepoCard(
 /**
  * The picture behind a card, the way their banner is: full bleed, faint, and gone by the bottom.
  *
- * A BoxScope extension because it is drawn against the card's own box rather than sized by it - a
- * card sized by its picture would be as tall as the picture, which is not how theirs behaves.
+ * A BoxScope extension because it is drawn against the card's own box rather than sized by it - a card sized by its
+ * picture would be as tall as the picture, which is not how theirs behaves.
  */
 @Composable
 private fun BoxScope.RepoBanner(url: String?) {
@@ -504,10 +524,12 @@ private fun BoxScope.RepoBanner(url: String?) {
     LaunchedEffect(url) {
         if (url == null) return@LaunchedEffect
 
-        bitmap = runCatching {
-            val bytes = ModuleCatalog.download(url)
-            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
-        }.getOrNull()
+        bitmap =
+            runCatching {
+                    val bytes = ModuleCatalog.download(url)
+                    BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                }
+                .getOrNull()
     }
 
     val image = bitmap ?: return
@@ -516,23 +538,22 @@ private fun BoxScope.RepoBanner(url: String?) {
         Image(
             bitmap = image,
             contentDescription = null,
-            modifier = Modifier
-                .matchParentSize()
-                .background(MaterialTheme.colorScheme.surface),
+            modifier = Modifier.matchParentSize().background(MaterialTheme.colorScheme.surface),
             contentScale = ContentScale.Crop,
-            alpha = 0.18f
+            alpha = 0.18f,
         )
         Box(
-            modifier = Modifier
-                .matchParentSize()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(
-                            MaterialTheme.colorScheme.surface.copy(alpha = 0f),
-                            MaterialTheme.colorScheme.surface.copy(alpha = 0.85f)
+            modifier =
+                Modifier.matchParentSize()
+                    .background(
+                        Brush.verticalGradient(
+                            colors =
+                                listOf(
+                                    MaterialTheme.colorScheme.surface.copy(alpha = 0f),
+                                    MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                                )
                         )
                     )
-                )
         )
     }
 }
@@ -548,7 +569,7 @@ private fun RepoLabel(
     Surface(color = container, contentColor = content, shape = RoundedCornerShape(8.dp)) {
         Row(
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             icon?.let {
                 Icon(imageVector = it, contentDescription = null, modifier = Modifier.size(14.dp))
@@ -560,8 +581,8 @@ private fun RepoLabel(
 }
 
 /**
- * The order the find-modules list is shown in: one of their four orders at a time, kept under keys
- * of its own so it does not disturb the installed list's order.
+ * The order the find-modules list is shown in: one of their four orders at a time, kept under keys of its own so it
+ * does not disturb the installed list's order.
  */
 private data class RepoSort(
     val aToZ: Boolean = true,
@@ -569,12 +590,13 @@ private data class RepoSort(
     val starsLowToHigh: Boolean = false,
     val starsHighToLow: Boolean = false,
 ) {
-    fun order(): Comparator<ModuleRepo> = when {
-        zToA -> compareByDescending { it.name.lowercase() }
-        starsLowToHigh -> compareBy { it.stars }
-        starsHighToLow -> compareByDescending { it.stars }
-        else -> compareBy { it.name.lowercase() }
-    }
+    fun order(): Comparator<ModuleRepo> =
+        when {
+            zToA -> compareByDescending { it.name.lowercase() }
+            starsLowToHigh -> compareBy { it.stars }
+            starsHighToLow -> compareByDescending { it.stars }
+            else -> compareBy { it.name.lowercase() }
+        }
 
     fun saved(): RepoSort {
         ModuleSettings.setSortFlag(ModuleSettings.REPO_SORT_A_TO_Z, aToZ)
@@ -586,12 +608,13 @@ private data class RepoSort(
     }
 
     companion object {
-        fun load(): RepoSort = RepoSort(
-            aToZ = ModuleSettings.sortFlag(ModuleSettings.REPO_SORT_A_TO_Z, true),
-            zToA = ModuleSettings.sortFlag(ModuleSettings.REPO_SORT_Z_TO_A),
-            starsLowToHigh = ModuleSettings.sortFlag(ModuleSettings.REPO_SORT_STARS_LOW_TO_HIGH),
-            starsHighToLow = ModuleSettings.sortFlag(ModuleSettings.REPO_SORT_STARS_HIGH_TO_LOW)
-        )
+        fun load(): RepoSort =
+            RepoSort(
+                aToZ = ModuleSettings.sortFlag(ModuleSettings.REPO_SORT_A_TO_Z, true),
+                zToA = ModuleSettings.sortFlag(ModuleSettings.REPO_SORT_Z_TO_A),
+                starsLowToHigh = ModuleSettings.sortFlag(ModuleSettings.REPO_SORT_STARS_LOW_TO_HIGH),
+                starsHighToLow = ModuleSettings.sortFlag(ModuleSettings.REPO_SORT_STARS_HIGH_TO_LOW),
+            )
     }
 }
 
@@ -601,6 +624,6 @@ private fun RepoSortChoice(label: Int, selected: Boolean, onClick: () -> Unit) {
     DropdownMenuItem(
         text = { Text(stringResource(label)) },
         trailingIcon = { Checkbox(checked = selected, onCheckedChange = null) },
-        onClick = onClick
+        onClick = onClick,
     )
 }

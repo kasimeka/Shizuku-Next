@@ -15,10 +15,10 @@ import java.util.concurrent.ConcurrentHashMap
 /**
  * The switch's own icon, in a shape a tile and a widget can use.
  *
- * The Labs screen draws these as Compose images ([LabSwitch.image]); a tile needs a bitmap and a
- * widget needs one too, and neither can be had from a Compose image without drawing it. Drawing it
- * from the very vector the screen uses is what keeps the two identical: a copy of an icon is a copy
- * that drifts, and these are the same marks on the same screen.
+ * The Labs screen draws these as Compose images ([LabSwitch.image]); a tile needs a bitmap and a widget needs one too,
+ * and neither can be had from a Compose image without drawing it. Drawing it from the very vector the screen uses is
+ * what keeps the two identical: a copy of an icon is a copy that drifts, and these are the same marks on the same
+ * screen.
  */
 object SwitchIcon {
 
@@ -38,10 +38,11 @@ object SwitchIcon {
         // for a viewport that is not always 24 by 24.
         canvas.scale(sizePx / image.viewportWidth, sizePx / image.viewportHeight)
 
-        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xFFFFFFFF.toInt()
-            style = Paint.Style.FILL
-        }
+        val paint =
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = 0xFFFFFFFF.toInt()
+                style = Paint.Style.FILL
+            }
 
         draw(canvas, image.root, paint, Matrix())
         return bitmap

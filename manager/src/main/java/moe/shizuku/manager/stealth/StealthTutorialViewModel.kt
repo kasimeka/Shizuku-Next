@@ -6,44 +6,38 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import androidx.lifecycle.viewModelScope
+import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import moe.shizuku.manager.R
 import moe.shizuku.manager.utils.ApkUtils.*
 import moe.shizuku.manager.utils.Diag
-import java.io.File
 
 sealed class UiState {
-    data class Idle(
-        val action: Action,
-    ) : UiState()
+    data class Idle(val action: Action) : UiState()
 
     object Loading : UiState()
 
     data class Pending(
         val apk: File,
-        val apkType: ApkType
+        val apkType: ApkType,
     ) : UiState()
 
-    data class Error(
-        val error: Exception,
-    ) : UiState()
+    data class Error(val error: Exception) : UiState()
 }
 
 enum class Action {
     HIDE,
     UNHIDE,
-    REHIDE
+    REHIDE,
 }
 
 enum class ApkType {
     CLONE,
-    STUB
+    STUB,
 }
 
-class StealthTutorialViewModel(
-    application: Application,
-) : AndroidViewModel(application) {
+class StealthTutorialViewModel(application: Application) : AndroidViewModel(application) {
     private val app: Application = getApplication()
     private val appContext = app.applicationContext
 
@@ -55,8 +49,9 @@ class StealthTutorialViewModel(
 
     private fun isShizukuHidden() =
         runCatching {
-            appContext.packageManager.getPackageInfo(ORIGINAL_PACKAGE_NAME, 0)
-        }.isFailure
+                appContext.packageManager.getPackageInfo(ORIGINAL_PACKAGE_NAME, 0)
+            }
+            .isFailure
 
     init {
         refresh()
@@ -65,8 +60,7 @@ class StealthTutorialViewModel(
     fun refresh() {
         val action =
             if (isShizukuHidden()) Action.UNHIDE
-            else if (app.packageName == ORIGINAL_PACKAGE_NAME) Action.HIDE
-            else Action.REHIDE
+            else if (app.packageName == ORIGINAL_PACKAGE_NAME) Action.HIDE else Action.REHIDE
         _uiState.value = UiState.Idle(action)
     }
 
@@ -91,7 +85,7 @@ class StealthTutorialViewModel(
                                 .changePackageName(
                                     _packageName!!,
                                     maybeCreateSigningKey = true,
-                                    displayName = _displayName
+                                    displayName = _displayName,
                                 )
                         }
                         ApkType.STUB ->
@@ -118,34 +112,31 @@ class StealthTutorialViewModel(
 }
 
 /**
- * The longest a launcher name can be and still be one: past this most launchers cut it off with
- * an ellipsis, which leaves a name that cannot tell the copy from the app it is a copy of.
+ * The longest a launcher name can be and still be one: past this most launchers cut it off with an ellipsis, which
+ * leaves a name that cannot tell the copy from the app it is a copy of.
  */
 const val MAX_DISPLAY_NAME_LENGTH = 30
 
 /** The problem with [this] as a launcher name, or null when there is none. */
-fun String.validateDisplayName(): Int? = when {
-    // Blank is not a problem: it means the copy keeps the name it has.
-    trim().length > MAX_DISPLAY_NAME_LENGTH -> R.string.stealth_error_display_name_too_long
+fun String.validateDisplayName(): Int? =
+    when {
+        // Blank is not a problem: it means the copy keeps the name it has.
+        trim().length > MAX_DISPLAY_NAME_LENGTH -> R.string.stealth_error_display_name_too_long
 
-    else -> null
-}
+        else -> null
+    }
 
 fun String.validatePackageName(): Int? =
     when {
         this.isBlank() -> null
 
-        !this.matches(Regex("^[a-zA-Z0-9.]+$")) ->
-            R.string.stealth_error_invalid_characters
+        !this.matches(Regex("^[a-zA-Z0-9.]+$")) -> R.string.stealth_error_invalid_characters
 
-        this.split('.').any { it.firstOrNull()?.isDigit() == true } ->
-            R.string.stealth_error_segment_starts_with_number
+        this.split('.').any { it.firstOrNull()?.isDigit() == true } -> R.string.stealth_error_segment_starts_with_number
 
-        this.split('.').size < 2 ->
-            R.string.stealth_error_needs_two_segments
+        this.split('.').size < 2 -> R.string.stealth_error_needs_two_segments
 
-        this.endsWith('.') ->
-            R.string.stealth_error_ends_with_period
+        this.endsWith('.') -> R.string.stealth_error_ends_with_period
 
         else -> null
     }

@@ -18,19 +18,19 @@ data class AccessibilityServiceEntry(
     val id: String,
     val label: String,
     val appLabel: String,
-    val packageName: String
+    val packageName: String,
 )
 
 /**
  * Reads and writes the list of enabled accessibility services.
  *
- * The list lives in [Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES], a colon-separated run of
- * flattened component names. Writing it is the same thing the accessibility settings screen does;
- * it simply needs a permission an app is not given, so the write goes through this app's own
- * resolver when it holds WRITE_SECURE_SETTINGS and through the Shizuku shell when it does not.
+ * The list lives in [Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES], a colon-separated run of flattened component
+ * names. Writing it is the same thing the accessibility settings screen does; it simply needs a permission an app is
+ * not given, so the write goes through this app's own resolver when it holds WRITE_SECURE_SETTINGS and through the
+ * Shizuku shell when it does not.
  *
- * The write is a whole list, not one entry: Android has no per-service switch, so enabling one
- * means reading what is on, changing the one name, and putting the result back.
+ * The write is a whole list, not one entry: Android has no per-service switch, so enabling one means reading what is
+ * on, changing the one name, and putting the result back.
  */
 object AccessibilitySettings {
 
@@ -42,26 +42,24 @@ object AccessibilitySettings {
     fun installed(context: Context): List<AccessibilityServiceEntry> {
         val pm = context.packageManager
         val intent = Intent(AccessibilityService.SERVICE_INTERFACE)
-        val resolved = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            pm.queryIntentServices(
-                intent,
-                PackageManager.ResolveInfoFlags.of(
-                    PackageManager.MATCH_DISABLED_COMPONENTS.toLong()
+        val resolved =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                pm.queryIntentServices(
+                    intent,
+                    PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DISABLED_COMPONENTS.toLong()),
                 )
-            )
-        } else {
-            @Suppress("DEPRECATION")
-            pm.queryIntentServices(intent, PackageManager.MATCH_DISABLED_COMPONENTS)
-        }
+            } else {
+                @Suppress("DEPRECATION") pm.queryIntentServices(intent, PackageManager.MATCH_DISABLED_COMPONENTS)
+            }
 
-        return resolved.mapNotNull { it.serviceInfo }
+        return resolved
+            .mapNotNull { it.serviceInfo }
             .map { info ->
                 AccessibilityServiceEntry(
                     id = ComponentName(info.packageName, info.name).flattenToString(),
                     label = info.loadLabel(pm).toString(),
-                    appLabel = info.applicationInfo?.loadLabel(pm)?.toString()
-                        ?: info.packageName,
-                    packageName = info.packageName
+                    appLabel = info.applicationInfo?.loadLabel(pm)?.toString() ?: info.packageName,
+                    packageName = info.packageName,
                 )
             }
             .distinctBy { it.id }
@@ -70,8 +68,7 @@ object AccessibilitySettings {
 
     /** The flattened names that are on right now. */
     fun enabled(context: Context): Set<String> {
-        val raw = Settings.Secure.getString(context.contentResolver, SERVICES)
-            ?: return emptySet()
+        val raw = Settings.Secure.getString(context.contentResolver, SERVICES) ?: return emptySet()
         return raw.split(':').filter { it.isNotBlank() }.toSet()
     }
 
@@ -105,33 +102,34 @@ object AccessibilitySettings {
     /**
      * Writes the whole list, and the master switch with it.
      *
-     * The direct write is tried first because it is atomic; the shell fallback is one `settings`
-     * command on the same device, which is what the accessibility screen itself does.
+     * The direct write is tried first because it is atomic; the shell fallback is one `settings` command on the same
+     * device, which is what the accessibility screen itself does.
      */
     fun write(context: Context, ids: Set<String>): Boolean {
         val value = ids.joinToString(":")
 
-        val direct = runCatching {
-            Settings.Secure.putString(context.contentResolver, SERVICES, value) &&
-                Settings.Secure.putInt(
-                    context.contentResolver,
-                    ENABLED,
-                    if (value.isEmpty()) 0 else 1
-                )
-        }.getOrDefault(false)
+        val direct =
+            runCatching {
+                    Settings.Secure.putString(context.contentResolver, SERVICES, value) &&
+                        Settings.Secure.putInt(
+                            context.contentResolver,
+                            ENABLED,
+                            if (value.isEmpty()) 0 else 1,
+                        )
+                }
+                .getOrDefault(false)
         if (direct) return true
 
         // Component names cannot contain a quote, so single-quoting the list is enough.
         val quoted = value.replace("'", "")
-        val listCommand = if (quoted.isEmpty()) {
-            "settings delete secure enabled_accessibility_services"
-        } else {
-            "settings put secure enabled_accessibility_services '$quoted'"
-        }
+        val listCommand =
+            if (quoted.isEmpty()) {
+                "settings delete secure enabled_accessibility_services"
+            } else {
+                "settings put secure enabled_accessibility_services '$quoted'"
+            }
         val master = if (quoted.isEmpty()) 0 else 1
-        val process = newShellProcess(
-            "$listCommand; settings put secure accessibility_enabled $master"
-        ) ?: return false
+        val process = newShellProcess("$listCommand; settings put secure accessibility_enabled $master") ?: return false
 
         return try {
             process.waitFor() == 0

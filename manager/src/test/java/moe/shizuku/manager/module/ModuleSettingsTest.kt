@@ -7,16 +7,14 @@ import org.junit.Test
 /**
  * Whether the catalogue can tell that a repository is already installed.
  *
- * It could not, and the reason was arithmetic rather than opinion: the screen compared a
- * repository's `owner/name` against installed module ids, and an id is a single path segment, so
- * the two were never equal and the mark never appeared on anything. What a module can be recognised
- * by instead is its own id - usually the name of the repository it was built from - and the
- * repository it was recorded as coming from when this app installed it.
+ * It could not, and the reason was arithmetic rather than opinion: the screen compared a repository's `owner/name`
+ * against installed module ids, and an id is a single path segment, so the two were never equal and the mark never
+ * appeared on anything. What a module can be recognised by instead is its own id - usually the name of the repository
+ * it was built from - and the repository it was recorded as coming from when this app installed it.
  */
 class ModuleSettingsTest {
 
-    private fun repo(fullName: String) =
-        ModuleRepo(fullName = fullName, htmlUrl = "https://github.com/$fullName")
+    private fun repo(fullName: String) = ModuleRepo(fullName = fullName, htmlUrl = "https://github.com/$fullName")
 
     @Test
     fun `a repository this app installed a module from is recognised by its full name`() {

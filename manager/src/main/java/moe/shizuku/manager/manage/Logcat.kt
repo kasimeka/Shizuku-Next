@@ -1,6 +1,13 @@
 package moe.shizuku.manager.manage
 
 import android.content.Context
+import java.io.File
+import java.io.Writer
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -11,29 +18,20 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import moe.shizuku.manager.utils.Diag
 import moe.shizuku.manager.utils.newShellProcess
-import java.io.File
-import java.io.Writer
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
-import java.util.Locale
-import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Reading the device's own log, which an app cannot do for itself.
  *
- * Since Android 4.1 `READ_LOGS` is signature|privileged, so no app can read another app's log and
- * no user can grant it. Every log reader on Android borrows the privilege from somewhere - root,
- * or a shell - and this app is already holding a shell, which is why this belongs here rather
- * than in a log reader of its own.
+ * Since Android 4.1 `READ_LOGS` is signature|privileged, so no app can read another app's log and no user can grant it.
+ * Every log reader on Android borrows the privilege from somewhere - root, or a shell - and this app is already holding
+ * a shell, which is why this belongs here rather than in a log reader of its own.
  *
- * Two things are read at once and kept apart on purpose. The **screen** gets a ring of recent
- * lines, because a list that grew without bound would be a memory leak with a scrollbar. The
- * **file** gets everything, because a capture exists to be read afterwards and the line that
- * mattered is usually the one that has just scrolled off.
+ * Two things are read at once and kept apart on purpose. The **screen** gets a ring of recent lines, because a list
+ * that grew without bound would be a memory leak with a scrollbar. The **file** gets everything, because a capture
+ * exists to be read afterwards and the line that mattered is usually the one that has just scrolled off.
  *
- * One capture at a time, and it says so: a second start while one is running is refused rather
- * than quietly leaving a second `logcat` behind with nothing reading it.
+ * One capture at a time, and it says so: a second start while one is running is refused rather than quietly leaving a
+ * second `logcat` behind with nothing reading it.
  */
 object Logcat {
 
@@ -58,11 +56,11 @@ object Logcat {
     /**
      * One line, as logcat's `threadtime` format says it.
      *
-     * [id] exists for the list that draws these and for nothing else. A log is full of lines that
-     * are identical in every field - an app logging an empty message from three threads inside one
-     * millisecond - so "when, which process, which tag, what it said" does not identify a line, and
-     * Compose refuses a list whose keys repeat. It did: the whole-device capture crashed the app on
-     * the first frame it drew, on DMABUFHEAPS lines that say nothing at all.
+     * [id] exists for the list that draws these and for nothing else. A log is full of lines that are identical in
+     * every field - an app logging an empty message from three threads inside one millisecond - so "when, which
+     * process, which tag, what it said" does not identify a line, and Compose refuses a list whose keys repeat. It did:
+     * the whole-device capture crashed the app on the first frame it drew, on DMABUFHEAPS lines that say nothing at
+     * all.
      */
     data class Line(
         val at: Long,
@@ -76,15 +74,15 @@ object Logcat {
         /**
          * The line as logcat wrote it, which is what goes in the file.
          *
-         * Kept and written rather than the line this app built out of it: logcat's own stamp
-         * carries the date, and one rebuilt from [at] carries only a time - so a capture written
-         * the other way reads back with every line at the instant the capture started, and the
-         * day it happened is gone.
+         * Kept and written rather than the line this app built out of it: logcat's own stamp carries the date, and one
+         * rebuilt from [at] carries only a time - so a capture written the other way reads back with every line at the
+         * instant the capture started, and the day it happened is gone.
          */
-        val raw: String = ""
+        val raw: String = "",
     ) {
         /** The shape a reader expects, for copying a line out of the list. */
-        val text: String get() = "${Diag.stamp(at)} $level/$tag(${pid}): $message"
+        val text: String
+            get() = "${Diag.stamp(at)} $level/$tag(${pid}): $message"
     }
 
     /** What a capture is of. */
@@ -95,7 +93,7 @@ object Logcat {
         data class App(
             val packageName: String,
             override val label: String,
-            val uid: Int
+            val uid: Int,
         ) : Scope
 
         data object Device : Scope {
@@ -109,9 +107,10 @@ object Logcat {
         val scope: String,
         val packageName: String,
         val startedAt: Long,
-        val bytes: Long
+        val bytes: Long,
     ) {
-        val name: String get() = file.name
+        val name: String
+            get() = file.name
     }
 
     /** Everything the screen draws, in one value so it cannot be read half-updated. */
@@ -123,10 +122,14 @@ object Logcat {
         val bytes: Long = 0L,
         val file: File? = null,
         /** Set when a capture stopped for a reason nobody asked for. */
-        val stoppedBy: StopReason? = null
+        val stoppedBy: StopReason? = null,
     )
 
-    enum class StopReason { SIZE, TIME, ENDED }
+    enum class StopReason {
+        SIZE,
+        TIME,
+        ENDED,
+    }
 
     private val work = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var job: Job? = null
@@ -152,9 +155,8 @@ object Logcat {
     /**
      * Starts reading [scope] into a new file, or says no.
      *
-     * False means nothing was started - one is already running, or there is no shell to run it
-     * with - which is a thing the screen has to be able to say rather than show an empty list
-     * that looks like a quiet device.
+     * False means nothing was started - one is already running, or there is no shell to run it with - which is a thing
+     * the screen has to be able to say rather than show an empty list that looks like a quiet device.
      */
     fun start(context: Context, scope: Scope): Boolean {
         if (job != null) return false
@@ -219,14 +221,15 @@ object Logcat {
         runCatching { process?.destroy() }
         process = null
 
-        _state.value = _state.value.copy(
-            running = false,
-            bytes = written,
-            stoppedBy = reason
-        )
+        _state.value =
+            _state.value.copy(
+                running = false,
+                bytes = written,
+                stoppedBy = reason,
+            )
         Diag.info(
             TAG,
-            "stopped the capture after ${written / 1024} kB" + (reason?.let { " ($it)" } ?: "")
+            "stopped the capture after ${written / 1024} kB" + (reason?.let { " ($it)" } ?: ""),
         )
 
         // Nothing else uses the job; it ends when the process dies, which is what destroying it
@@ -245,20 +248,19 @@ object Logcat {
     /**
      * `MM-DD HH:MM:SS.mmm PID TID LEVEL TAG: message`.
      *
-     * Anything that is not that shape is kept as a line of its own rather than dropped: logcat
-     * prints separators between its buffers and crash handlers print lines of their own, and a
-     * reader that silently loses those is worse than one that shows them unparsed. The tag is
-     * taken up to the first ": " because that is what separates it from the message, and tags are
-     * padded with spaces rather than truncated.
+     * Anything that is not that shape is kept as a line of its own rather than dropped: logcat prints separators
+     * between its buffers and crash handlers print lines of their own, and a reader that silently loses those is worse
+     * than one that shows them unparsed. The tag is taken up to the first ": " because that is what separates it from
+     * the message, and tags are padded with spaces rather than truncated.
      */
-    private val LINE = Regex(
-        "^(\\d{2}-\\d{2})\\s+(\\d{2}:\\d{2}:\\d{2}\\.\\d{3})\\s+(\\d+)\\s+(\\d+)\\s+" +
-            "([VDIWEFAS])\\s+(.*?):\\s?(.*)$"
-    )
+    private val LINE =
+        Regex(
+            "^(\\d{2}-\\d{2})\\s+(\\d{2}:\\d{2}:\\d{2}\\.\\d{3})\\s+(\\d+)\\s+(\\d+)\\s+" +
+                "([VDIWEFAS])\\s+(.*?):\\s?(.*)$"
+        )
 
     fun parse(raw: String, at: Long): Line {
-        val match = LINE.matchEntire(raw)
-            ?: return Line(at, 'I', 0, "", raw, crash = isCrash(raw), raw = raw)
+        val match = LINE.matchEntire(raw) ?: return Line(at, 'I', 0, "", raw, crash = isCrash(raw), raw = raw)
 
         return Line(
             at = at,
@@ -270,61 +272,63 @@ object Logcat {
             tag = match.groupValues[6].trim(),
             message = match.groupValues[7],
             crash = isCrash(match.groupValues[7]),
-            raw = raw
+            raw = raw,
         )
     }
 
     /**
      * The time a saved line was written, from the stamp logcat gave it.
      *
-     * That stamp is a month and a day rather than a year - `10-01 12:27:31.811` - so the year is
-     * taken from the capture it is in. Falls back to the capture's own start when the line has no
-     * stamp, which is the best that can be said about it.
+     * That stamp is a month and a day rather than a year - `10-01 12:27:31.811` - so the year is taken from the capture
+     * it is in. Falls back to the capture's own start when the line has no stamp, which is the best that can be said
+     * about it.
      */
     private fun stampOf(raw: String, fallback: Long): Long {
         val parsed = runCatching { STAMP.parse(raw.take(18)) }.getOrNull() ?: return fallback
-        return Calendar.getInstance().apply {
-            timeInMillis = parsed.time
-            set(Calendar.YEAR, Calendar.getInstance().apply { timeInMillis = fallback }.get(Calendar.YEAR))
-        }.timeInMillis
+        return Calendar.getInstance()
+            .apply {
+                timeInMillis = parsed.time
+                set(Calendar.YEAR, Calendar.getInstance().apply { timeInMillis = fallback }.get(Calendar.YEAR))
+            }
+            .timeInMillis
     }
 
     /**
      * The lines that say something went wrong.
      *
-     * A crash is not one line: `FATAL EXCEPTION` is followed by the stack, and a native one is a
-     * `Fatal signal` line with the frames after it. Flagging the line that announces it is what
-     * makes "jump to the next crash" possible without understanding the frames.
+     * A crash is not one line: `FATAL EXCEPTION` is followed by the stack, and a native one is a `Fatal signal` line
+     * with the frames after it. Flagging the line that announces it is what makes "jump to the next crash" possible
+     * without understanding the frames.
      */
-    private val CRASH_MARKERS = listOf(
-        "FATAL EXCEPTION",
-        "Fatal signal",
-        "ANR in ",
-        "beginning of crash",
-        "Process: ",
-        "signal 6",
-        "signal 11"
-    )
+    private val CRASH_MARKERS =
+        listOf(
+            "FATAL EXCEPTION",
+            "Fatal signal",
+            "ANR in ",
+            "beginning of crash",
+            "Process: ",
+            "signal 6",
+            "signal 11",
+        )
 
-    fun isCrash(message: String): Boolean =
-        CRASH_MARKERS.any { message.contains(it, ignoreCase = false) }
+    fun isCrash(message: String): Boolean = CRASH_MARKERS.any { message.contains(it, ignoreCase = false) }
 
     // ---- the capture itself ------------------------------------------------------
 
     /**
      * The command for [scope].
      *
-     * `--uid` rather than `--pid`: an app's log is its processes', it usually has more than one,
-     * and its pid changes every time it restarts - which, while somebody is reproducing a crash,
-     * is often exactly what it just did.
+     * `--uid` rather than `--pid`: an app's log is its processes', it usually has more than one, and its pid changes
+     * every time it restarts - which, while somebody is reproducing a crash, is often exactly what it just did.
      *
-     * `-T` picks up the last few lines and then follows, so a capture starts with the context it
-     * needs rather than at a blank line.
+     * `-T` picks up the last few lines and then follows, so a capture starts with the context it needs rather than at a
+     * blank line.
      */
-    private fun command(scope: Scope): String = when (scope) {
-        is Scope.App -> "logcat -v threadtime --uid=${scope.uid} -T $BACKFILL"
-        Scope.Device -> "logcat -v threadtime -T $BACKFILL"
-    }
+    private fun command(scope: Scope): String =
+        when (scope) {
+            is Scope.App -> "logcat -v threadtime --uid=${scope.uid} -T $BACKFILL"
+            Scope.Device -> "logcat -v threadtime -T $BACKFILL"
+        }
 
     /** The first line of the file, so a capture read back says what it was of. */
     private fun header(scope: Scope, startedAt: Long): String {
@@ -358,11 +362,12 @@ object Logcat {
 
     private fun publish(now: Long) {
         lastPublish = now
-        _state.value = _state.value.copy(
-            lines = ring.toList(),
-            crashes = crashes,
-            bytes = written
-        )
+        _state.value =
+            _state.value.copy(
+                lines = ring.toList(),
+                crashes = crashes,
+                bytes = written,
+            )
     }
 
     // ---- what is on disk ---------------------------------------------------------
@@ -384,14 +389,14 @@ object Logcat {
                 val head = runCatching { file.bufferedReader().use { it.readLine() } }.getOrNull()
                 val scope = head?.substringAfter("scope=", "")?.substringBefore(' ') ?: ""
                 val packageName = head?.substringAfter("package=", "")?.substringBefore(' ') ?: ""
-                val started = head?.substringAfter("started=", "")?.substringBefore(' ')?.toLongOrNull()
-                    ?: file.lastModified()
+                val started =
+                    head?.substringAfter("started=", "")?.substringBefore(' ')?.toLongOrNull() ?: file.lastModified()
                 Session(
                     file = file,
                     scope = scope.ifEmpty { "device" },
                     packageName = packageName,
                     startedAt = started,
-                    bytes = file.length()
+                    bytes = file.length(),
                 )
             }
     }
@@ -404,8 +409,8 @@ object Logcat {
     /**
      * A saved capture, read back as lines.
      *
-     * The last [limit] of them, because the interesting end of a log is the end: a capture that
-     * ran for an hour is a hundred thousand lines and the screen can hold a few thousand.
+     * The last [limit] of them, because the interesting end of a log is the end: a capture that ran for an hour is a
+     * hundred thousand lines and the screen can hold a few thousand.
      */
     fun read(session: Session, limit: Int = MAX_LINES): List<Line> {
         val lines = mutableListOf<Line>()

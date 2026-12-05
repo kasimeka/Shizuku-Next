@@ -27,7 +27,6 @@ import java.util.concurrent.TimeoutException
 import javax.net.ssl.SSLProtocolException
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -39,20 +38,18 @@ import moe.shizuku.manager.R
 import moe.shizuku.manager.adb.AdbKeyException
 import moe.shizuku.manager.adb.AdbPairingHelper
 import moe.shizuku.manager.adb.AdbStarter
-import moe.shizuku.manager.ShizukuSettings
 import moe.shizuku.manager.app.AppBarActivity
+import moe.shizuku.manager.databinding.StarterActivityBinding
 import moe.shizuku.manager.start.StartStatusReporter
 import moe.shizuku.manager.utils.ShizukuStateMachine
-import moe.shizuku.manager.databinding.StarterActivityBinding
 import rikka.lifecycle.Resource
 import rikka.lifecycle.Status
 
-private class NotRootedException: Exception()
+private class NotRootedException : Exception()
 
 /**
- * The agent the system start abuses. It is not shipped with this app: whoever needs it
- * installs it, and whether it lands as the system uid is the difference between the
- * payload running as uid 1000 and the starter refusing it.
+ * The agent the system start abuses. It is not shipped with this app: whoever needs it installs it, and whether it
+ * lands as the system uid is the difference between the payload running as uid 1000 and the starter refusing it.
  */
 private const val FOTA_AGENT_PACKAGE = "com.sdet.fotaagent"
 
@@ -63,12 +60,11 @@ private const val FOTA_ATTEMPT_INTERVAL_MS = 700L
 /**
  * How the system start asks the payload to report how far it got.
  *
- * The starter leaves a log, but only from the moment it runs, and its absence cannot say
- * why: a payload that never executed, a process that could not write either of the two
- * directories, and one that wrote where the app cannot read all look identical from here.
- * The command handed to the agent is ours, so it reports to this app as it goes, one step
- * earlier and with no file involved at all: if the first of these never arrives, the agent
- * never ran the command, and nothing else about the attempt matters.
+ * The starter leaves a log, but only from the moment it runs, and its absence cannot say why: a payload that never
+ * executed, a process that could not write either of the two directories, and one that wrote where the app cannot read
+ * all look identical from here. The command handed to the agent is ours, so it reports to this app as it goes, one step
+ * earlier and with no file involved at all: if the first of these never arrives, the agent never ran the command, and
+ * nothing else about the attempt matters.
  */
 /** Written by the starter at the top of every run it records. */
 private const val STARTER_LOG_DIVIDER = "---- start ----"
@@ -93,9 +89,14 @@ class StarterActivity : AppBarActivity() {
         viewModel.output.observe(this) {
             val output = it.data!!.trim()
             if (output.endsWith(Starter.serviceStartedMessage)) {
-                window?.decorView?.postDelayed({
-                    if (!isFinishing) finish()
-                }, 3000)
+                window
+                    ?.decorView
+                    ?.postDelayed(
+                        {
+                            if (!isFinishing) finish()
+                        },
+                        3000,
+                    )
             } else if (it.status == Status.ERROR) {
                 var message = 0
                 when (it.error) {
@@ -148,18 +149,18 @@ class StarterActivity : AppBarActivity() {
         // else of this app's traffic is in scope. Registered the platform way rather than
         // through ContextCompat, whose flagged form needs a newer androidx than this app
         // builds against.
-        val stageReceiver = object : BroadcastReceiver() {
-            override fun onReceive(context: Context, intent: Intent) {
-                val stage = intent.getStringExtra(STAGE_EXTRA) ?: return
-                viewModel.reportPayloadStage(stage)
+        val stageReceiver =
+            object : BroadcastReceiver() {
+                override fun onReceive(context: Context, intent: Intent) {
+                    val stage = intent.getStringExtra(STAGE_EXTRA) ?: return
+                    viewModel.reportPayloadStage(stage)
+                }
             }
-        }
         val stageFilter = IntentFilter(STAGE_ACTION)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             registerReceiver(stageReceiver, stageFilter, Context.RECEIVER_EXPORTED)
         } else {
-            @Suppress("UnspecifiedRegisterReceiverFlag")
-            registerReceiver(stageReceiver, stageFilter)
+            @Suppress("UnspecifiedRegisterReceiverFlag") registerReceiver(stageReceiver, stageFilter)
         }
         payloadStageReceiver = stageReceiver
     }
@@ -176,10 +177,9 @@ class StarterActivity : AppBarActivity() {
     private var hasStarted = false
 
     /**
-     * Whether this activity came back to the front while a system start was waiting. The
-     * payload ends by stopping the agent, and the agent's activity is what covered this one,
-     * so coming back means the payload ran: the one thing that separates "the agent never
-     * acted" from "the starter or the server failed", and it needs no logcat to see.
+     * Whether this activity came back to the front while a system start was waiting. The payload ends by stopping the
+     * agent, and the agent's activity is what covered this one, so coming back means the payload ran: the one thing
+     * that separates "the agent never acted" from "the starter or the server failed", and it needs no logcat to see.
      */
     private var agentWasStopped = false
 
@@ -196,7 +196,7 @@ class StarterActivity : AppBarActivity() {
                 intent.getBooleanExtra(EXTRA_IS_ROOT, false),
                 intent.getBooleanExtra(EXTRA_IS_SYSTEM, false),
                 intent.getIntExtra(EXTRA_PORT, 0),
-                intent.getBooleanExtra(EXTRA_SYSTEM_CUSTOM, false)
+                intent.getBooleanExtra(EXTRA_SYSTEM_CUSTOM, false),
             )
         }
     }
@@ -222,27 +222,30 @@ class ViewModel(application: Application) : AndroidViewModel(application) {
     /**
      * Where a start's own account of itself can be written.
      *
-     * Two places, because they fail for different reasons. The external files directory is
-     * the natural one, but another app's `Android/data` is exactly what the storage layer
-     * and SELinux deny, and a system start writes this from another app's process;
-     * `Android/media/<package>` exists to be reachable from outside the app, so it is the
-     * one that survives that. Both are this app's own directories, so it can read either.
+     * Two places, because they fail for different reasons. The external files directory is the natural one, but another
+     * app's `Android/data` is exactly what the storage layer and SELinux deny, and a system start writes this from
+     * another app's process; `Android/media/<package>` exists to be reachable from outside the app, so it is the one
+     * that survives that. Both are this app's own directories, so it can read either.
      */
-    private fun starterLogFiles(): List<File> = listOfNotNull(
-        appContext.getExternalFilesDir(null),
-        appContext.getExternalMediaDirs()?.firstOrNull()
-    ).map { File(it, "starter.log") }
+    private fun starterLogFiles(): List<File> =
+        listOfNotNull(
+                appContext.getExternalFilesDir(null),
+                appContext.getExternalMediaDirs()?.firstOrNull(),
+            )
+            .map { File(it, "starter.log") }
 
     /**
-     * The starter's own account of the attempt, and the file it was read from. That account
-     * is the only reason a failed system start can be explained without logcat, so when
-     * there is none the caller says where it looked rather than nothing happening.
+     * The starter's own account of the attempt, and the file it was read from. That account is the only reason a failed
+     * system start can be explained without logcat, so when there is none the caller says where it looked rather than
+     * nothing happening.
      */
     private fun starterLog(): Pair<File, String>? {
         for (file in starterLogFiles()) {
-            val text = runCatching {
-                if (file.exists()) file.readText().trim() else null
-            }.getOrNull()
+            val text =
+                runCatching {
+                        if (file.exists()) file.readText().trim() else null
+                    }
+                    .getOrNull()
             if (text.isNullOrEmpty()) continue
 
             // The file keeps every run now, so show the one that just happened: the accounts
@@ -277,21 +280,28 @@ class ViewModel(application: Application) : AndroidViewModel(application) {
             // Whether there is anything to wait for: a system start whose exploit target
             // this device does not ship has already said so, and waiting a minute for a
             // service nobody asked for only hides that.
-            val waiting = when {
-                root -> { startRoot(); true }
-                isSystem && systemCustom -> { startSystemCustom(); true }
-                isSystem -> startSys()
-                else -> { AdbStarter.startAdb(appContext, port, { log(it) }); true }
-            }
+            val waiting =
+                when {
+                    root -> {
+                        startRoot()
+                        true
+                    }
+                    isSystem && systemCustom -> {
+                        startSystemCustom()
+                        true
+                    }
+                    isSystem -> startSys()
+                    else -> {
+                        AdbStarter.startAdb(appContext, port, { log(it) })
+                        true
+                    }
+                }
             try {
                 if (waiting) Starter.waitForBinder({ log(it) })
             } catch (e: TimeoutException) {
                 val starter = starterLog()
                 if (starter != null) {
-                    log(
-                        "the starter left this behind, in ${starter.first.absolutePath}:\n" +
-                            "${starter.second}\n"
-                    )
+                    log("the starter left this behind, in ${starter.first.absolutePath}:\n" + "${starter.second}\n")
                 } else {
                     log(
                         "the starter left no log at all, so it never got as far as writing " +
@@ -306,8 +316,7 @@ class ViewModel(application: Application) : AndroidViewModel(application) {
                             "payload's last step: the payload ran, so what failed is the " +
                             "starter or the server it starts\n"
                     } else {
-                        "the agent is still running, so it did not act on the command: the " +
-                            "payload never ran\n"
+                        "the agent is still running, so it did not act on the command: the " + "payload never ran\n"
                     }
                 )
                 throw e
@@ -316,32 +325,31 @@ class ViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * Launches the Shizuku server under the system UID (1000) by abusing a
-     * device-specific privilege escalation. This only works on devices that ship
-     * the vulnerable component, and is opt-in via the "System start method"
-     * setting.
+     * Launches the Shizuku server under the system UID (1000) by abusing a device-specific privilege escalation. This
+     * only works on devices that ship the vulnerable component, and is opt-in via the "System start method" setting.
      */
     /**
-     * What the device offers before anything is sent, in the activity's own log. On a device
-     * where the agent runs the payload, the starter's output belongs to the agent and cannot
-     * be read from here, so the few facts this side can see are worth stating: whether the
-     * agent is there, which uid it has, and whether it is the one whose payload a system-uid
-     * start depends on.
+     * What the device offers before anything is sent, in the activity's own log. On a device where the agent runs the
+     * payload, the starter's output belongs to the agent and cannot be read from here, so the few facts this side can
+     * see are worth stating: whether the agent is there, which uid it has, and whether it is the one whose payload a
+     * system-uid start depends on.
      */
-    private fun agentReport(): String = try {
-        val pm = appContext.packageManager
-        val info = pm.getPackageInfo(FOTA_AGENT_PACKAGE, PackageManager.GET_ACTIVITIES)
-        val uid = info.applicationInfo?.uid ?: -1
-        val hasMain = info.activities?.any { it.name == "$FOTA_AGENT_PACKAGE.Main" } == true
-        val verdict = when {
-            uid == 1000 -> "system uid, the payload will run as the system uid"
-            uid >= 10000 -> "an ordinary app uid, so the payload will run as one and the server refuses it"
-            else -> "uid $uid, which the server may or may not accept"
+    private fun agentReport(): String =
+        try {
+            val pm = appContext.packageManager
+            val info = pm.getPackageInfo(FOTA_AGENT_PACKAGE, PackageManager.GET_ACTIVITIES)
+            val uid = info.applicationInfo?.uid ?: -1
+            val hasMain = info.activities?.any { it.name == "$FOTA_AGENT_PACKAGE.Main" } == true
+            val verdict =
+                when {
+                    uid == 1000 -> "system uid, the payload will run as the system uid"
+                    uid >= 10000 -> "an ordinary app uid, so the payload will run as one and the server refuses it"
+                    else -> "uid $uid, which the server may or may not accept"
+                }
+            "agent: installed, uid $uid ($verdict), Main activity ${if (hasMain) "present" else "missing"}"
+        } catch (e: PackageManager.NameNotFoundException) {
+            "agent: not installed"
         }
-        "agent: installed, uid $uid ($verdict), Main activity ${if (hasMain) "present" else "missing"}"
-    } catch (e: PackageManager.NameNotFoundException) {
-        "agent: not installed"
-    }
 
     private suspend fun startSys(): Boolean {
         log("Starting with system...\n")
@@ -359,19 +367,21 @@ class ViewModel(application: Application) : AndroidViewModel(application) {
                 // Both stages come before the starter that they bracket, and the force stop
                 // stays last: it is the reason the later sends of this command find no
                 // receiver, and it has to run after everything this attempt wants to say.
-                fun stage(value: String) =
-                    "am broadcast -a $STAGE_ACTION --es $STAGE_EXTRA $value"
+                fun stage(value: String) = "am broadcast -a $STAGE_ACTION --es $STAGE_EXTRA $value"
 
-                val exploit = Intent("$FOTA_AGENT_PACKAGE.intent.CP_FILE").apply {
-                    putExtra("CP_FILE", "/data")
-                    putExtra(
-                        "CP_LOC",
-                        "; ${stage(STAGE_AT_SHELL)}" +
-                            "; " + appContext.applicationInfo.nativeLibraryDir + "/libshizuku.so" +
-                            "; ${stage(STAGE_AFTER_STARTER)}" +
-                            "; am force-stop com.sdet.fotaagent"
-                    )
-                }
+                val exploit =
+                    Intent("$FOTA_AGENT_PACKAGE.intent.CP_FILE").apply {
+                        putExtra("CP_FILE", "/data")
+                        putExtra(
+                            "CP_LOC",
+                            "; ${stage(STAGE_AT_SHELL)}" +
+                                "; " +
+                                appContext.applicationInfo.nativeLibraryDir +
+                                "/libshizuku.so" +
+                                "; ${stage(STAGE_AFTER_STARTER)}" +
+                                "; am force-stop com.sdet.fotaagent",
+                        )
+                    }
 
                 // Several times, and not only for luck. The agent registers the receiver
                 // that acts on this when its activity starts, and a single send a second
@@ -414,10 +424,9 @@ class ViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     /**
-     * The instruction path for the system start: this app has no privilege of its own, so
-     * it says what to run and waits for the service to appear. Whatever can launch a
-     * process as a privileged uid - the user's own exploit, an automation, a root shell -
-     * runs the executable this app ships, and the wait is the same one the other methods
+     * The instruction path for the system start: this app has no privilege of its own, so it says what to run and waits
+     * for the service to appear. Whatever can launch a process as a privileged uid - the user's own exploit, an
+     * automation, a root shell - runs the executable this app ships, and the wait is the same one the other methods
      * use.
      */
     private suspend fun startSystemCustom() {
@@ -435,35 +444,33 @@ class ViewModel(application: Application) : AndroidViewModel(application) {
         log(appContext.getString(R.string.start_system_custom_plain))
         log(plain)
 
-        val copied = withContext(Dispatchers.Main) {
-            val clipboard =
-                appContext.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                ?: return@withContext false
-            clipboard.setPrimaryClip(ClipData.newPlainText("Shizuku", command))
-            true
-        }
+        val copied =
+            withContext(Dispatchers.Main) {
+                val clipboard =
+                    appContext.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        ?: return@withContext false
+                clipboard.setPrimaryClip(ClipData.newPlainText("Shizuku", command))
+                true
+            }
 
         log(
             appContext.getString(
-                if (copied) R.string.start_system_custom_copied
-                else R.string.start_system_custom_copy_failed
+                if (copied) R.string.start_system_custom_copied else R.string.start_system_custom_copy_failed
             )
         )
     }
 
     /**
-     * The command resolves the installed APK's own lib directory at run time, so it keeps
-     * working after an update moves it, and it names this package rather than a fixed one,
-     * which matters for stealth mode.
+     * The command resolves the installed APK's own lib directory at run time, so it keeps working after an update moves
+     * it, and it names this package rather than a fixed one, which matters for stealth mode.
      */
     /**
      * The same executable, named outright.
      *
-     * The lookup above asks the package manager where this app is, which a shell that may
-     * not query packages is refused. This is the path as this app knows it, right now.
+     * The lookup above asks the package manager where this app is, which a shell that may not query packages is
+     * refused. This is the path as this app knows it, right now.
      */
-    private fun plainStarterCommand(): String =
-        appContext.applicationInfo.nativeLibraryDir + "/libshizuku.so"
+    private fun plainStarterCommand(): String = appContext.applicationInfo.nativeLibraryDir + "/libshizuku.so"
 
     private fun systemStarterCommand(): String {
         val packageName = appContext.packageName
@@ -486,9 +493,9 @@ class ViewModel(application: Application) : AndroidViewModel(application) {
         private set
 
     /**
-     * A stage the payload's own shell reported. Which of these arrived, and which was last,
-     * says how far the command we handed the agent got, without depending on a log file that
-     * may be missing for reasons on either side of the process boundary.
+     * A stage the payload's own shell reported. Which of these arrived, and which was last, says how far the command we
+     * handed the agent got, without depending on a log file that may be missing for reasons on either side of the
+     * process boundary.
      */
     fun reportPayloadStage(stage: String) {
         payloadSeen = true
@@ -499,8 +506,7 @@ class ViewModel(application: Application) : AndroidViewModel(application) {
         line?.let { sb.appendLine(it) }
         error?.let { sb.appendLine().appendLine(Log.getStackTraceString(it)) }
 
-        if (error == null) _output.postValue(Resource.success(sb))
-        else _output.postValue(Resource.error(error, sb))
+        if (error == null) _output.postValue(Resource.success(sb)) else _output.postValue(Resource.error(error, sb))
     }
 
     private suspend fun startRoot() {
@@ -520,9 +526,13 @@ class ViewModel(application: Application) : AndroidViewModel(application) {
             ShizukuStateMachine.set(ShizukuStateMachine.State.STARTING)
             suspendCancellableCoroutine { cont ->
                 Shell.cmd(Starter.internalCommand)
-                    .to(object : CallbackList<String?>() {
-                        override fun onAddElement(s: String?) { s?.let { log(it) } }
-                    })
+                    .to(
+                        object : CallbackList<String?>() {
+                            override fun onAddElement(s: String?) {
+                                s?.let { log(it) }
+                            }
+                        }
+                    )
                     .submit {
                         if (it.isSuccess) {
                             cont.resume(Unit)
@@ -533,5 +543,4 @@ class ViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
     }
-    
 }

@@ -1,6 +1,14 @@
 package moe.shizuku.manager.adb
 
 import android.util.Log
+import java.io.Closeable
+import java.io.DataInputStream
+import java.io.DataOutputStream
+import java.net.InetSocketAddress
+import java.net.Socket
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import javax.net.ssl.SSLSocket
 import moe.shizuku.manager.adb.AdbProtocol.ADB_AUTH_RSAPUBLICKEY
 import moe.shizuku.manager.adb.AdbProtocol.ADB_AUTH_SIGNATURE
 import moe.shizuku.manager.adb.AdbProtocol.ADB_AUTH_TOKEN
@@ -14,16 +22,7 @@ import moe.shizuku.manager.adb.AdbProtocol.A_STLS
 import moe.shizuku.manager.adb.AdbProtocol.A_STLS_VERSION
 import moe.shizuku.manager.adb.AdbProtocol.A_VERSION
 import moe.shizuku.manager.adb.AdbProtocol.A_WRTE
-import moe.shizuku.manager.ktx.logd
 import rikka.core.util.BuildUtils
-import java.io.Closeable
-import java.io.DataInputStream
-import java.io.DataOutputStream
-import java.net.Socket
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
-import java.net.InetSocketAddress
-import javax.net.ssl.SSLSocket
 
 private const val TAG = "AdbClient"
 
@@ -39,8 +38,11 @@ class AdbClient(private val host: String, private val port: Int, private val key
     private lateinit var tlsInputStream: DataInputStream
     private lateinit var tlsOutputStream: DataOutputStream
 
-    private val inputStream get() = if (useTls) tlsInputStream else plainInputStream
-    private val outputStream get() = if (useTls) tlsOutputStream else plainOutputStream
+    private val inputStream
+        get() = if (useTls) tlsInputStream else plainInputStream
+
+    private val outputStream
+        get() = if (useTls) tlsOutputStream else plainOutputStream
 
     fun connect() {
         val socket = Socket()
@@ -122,7 +124,8 @@ class AdbClient(private val host: String, private val port: Int, private val key
         }
     }
 
-    private fun write(command: Int, arg0: Int, arg1: Int, data: ByteArray? = null) = write(AdbMessage(command, arg0, arg1, data))
+    private fun write(command: Int, arg0: Int, arg1: Int, data: ByteArray? = null) =
+        write(AdbMessage(command, arg0, arg1, data))
 
     private fun write(command: Int, arg0: Int, arg1: Int, data: String) = write(AdbMessage(command, arg0, arg1, data))
 
@@ -159,30 +162,24 @@ class AdbClient(private val host: String, private val port: Int, private val key
     override fun close() {
         try {
             plainInputStream.close()
-        } catch (e: Throwable) {
-        }
+        } catch (e: Throwable) {}
         try {
             plainOutputStream.close()
-        } catch (e: Throwable) {
-        }
+        } catch (e: Throwable) {}
         try {
             socket.close()
-        } catch (e: Exception) {
-        }
+        } catch (e: Exception) {}
 
         if (useTls) {
             try {
                 tlsInputStream.close()
-            } catch (e: Throwable) {
-            }
+            } catch (e: Throwable) {}
             try {
                 tlsOutputStream.close()
-            } catch (e: Throwable) {
-            }
+            } catch (e: Throwable) {}
             try {
                 tlsSocket.close()
-            } catch (e: Exception) {
-            }
+            } catch (e: Exception) {}
         }
     }
 }

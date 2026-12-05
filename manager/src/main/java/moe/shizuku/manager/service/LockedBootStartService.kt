@@ -26,24 +26,22 @@ import moe.shizuku.manager.utils.Diag
 /**
  * Starts the server over wireless debugging before the first unlock.
  *
- * The ordinary start is WorkManager work, and WorkManager's database lives in credential-encrypted
- * storage that cannot be read until the user has unlocked for the first time - which, after a
- * restart, is when they get to type the PIN, half a minute or more after the system is ready for
- * everything this start needs. This service is direct-boot aware and runs the same attempt
- * ([AdbStartRun]) without WorkManager, from LOCKED_BOOT_COMPLETED, so the server can be up by the
- * time the PIN is in.
+ * The ordinary start is WorkManager work, and WorkManager's database lives in credential-encrypted storage that cannot
+ * be read until the user has unlocked for the first time - which, after a restart, is when they get to type the PIN,
+ * half a minute or more after the system is ready for everything this start needs. This service is direct-boot aware
+ * and runs the same attempt ([AdbStartRun]) without WorkManager, from LOCKED_BOOT_COMPLETED, so the server can be up by
+ * the time the PIN is in.
  *
- * One attempt, no backoff: a failure ends it with the reason in the log, and the start made at the
- * unlock (or here, if the unlock has already come) is the retry. It counts in the same
- * [AdbStartRun.inFlight] as the worker, so every other request - the unlock, BOOT_COMPLETED, a
- * client asking for the binder, the watchdog - joins it instead of beginning another.
+ * One attempt, no backoff: a failure ends it with the reason in the log, and the start made at the unlock (or here, if
+ * the unlock has already come) is the retry. It counts in the same [AdbStartRun.inFlight] as the worker, so every other
+ * request - the unlock, BOOT_COMPLETED, a client asking for the binder, the watchdog - joins it instead of beginning
+ * another.
  *
- * What the platform allows is the part that cannot be checked here: a foreground service may be
- * started from LOCKED_BOOT_COMPLETED (the exemption from the background-start restrictions
- * names it), and `specialUse` is not among the types Android 15 refuses to a boot receiver
- * (dataSync, camera, mediaPlayback, phoneCall, mediaProjection, microphone). Whether the local-only
- * hotspot, wireless debugging and the TLS handshake with adbd work before the unlock is for a
- * device to say.
+ * What the platform allows is the part that cannot be checked here: a foreground service may be started from
+ * LOCKED_BOOT_COMPLETED (the exemption from the background-start restrictions names it), and `specialUse` is not among
+ * the types Android 15 refuses to a boot receiver (dataSync, camera, mediaPlayback, phoneCall, mediaProjection,
+ * microphone). Whether the local-only hotspot, wireless debugging and the TLS handshake with adbd work before the
+ * unlock is for a device to say.
  */
 class LockedBootStartService : Service() {
 
@@ -52,8 +50,9 @@ class LockedBootStartService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val method = intent?.getIntExtra(EXTRA_START_METHOD, ShizukuSettings.getStartMethod())
-            ?: ShizukuSettings.getStartMethod()
+        val method =
+            intent?.getIntExtra(EXTRA_START_METHOD, ShizukuSettings.getStartMethod())
+                ?: ShizukuSettings.getStartMethod()
 
         // First, whatever follows: the platform gives a service started with startForegroundService
         // a few seconds to call this, and one that does not is a crash.
@@ -85,21 +84,21 @@ class LockedBootStartService : Service() {
     }
 
     private suspend fun runStart(method: Int) {
-        val host = object : AdbStartRun.Host {
-            override fun notify(state: WorkerState) =
-                ShizukuReceiverStarter.updateNotification(applicationContext, state, method)
+        val host =
+            object : AdbStartRun.Host {
+                override fun notify(state: WorkerState) =
+                    ShizukuReceiverStarter.updateNotification(applicationContext, state, method)
 
-            // Already there: this is a foreground service.
-            override suspend fun promoteToForeground() = Unit
+                // Already there: this is a foreground service.
+                override suspend fun promoteToForeground() = Unit
 
-            override fun promoteToForegroundAsync() = Unit
+                override fun promoteToForegroundAsync() = Unit
 
-            override fun stoppedState(): WorkerState = WorkerState.STOPPED
-        }
+                override fun stoppedState(): WorkerState = WorkerState.STOPPED
+            }
 
         try {
-            val outcome = AdbStartRun(applicationContext, host, lockedStart = true)
-                .execute(method, reserved = true)
+            val outcome = AdbStartRun(applicationContext, host, lockedStart = true).execute(method, reserved = true)
             if (outcome != AdbStartRun.Outcome.SUCCESS) afterFailure()
         } catch (e: CancellationException) {
             Diag.info(AppConstants.TAG, "Start before the unlock was cancelled")
@@ -114,14 +113,14 @@ class LockedBootStartService : Service() {
     }
 
     /**
-     * The start did not happen. Before the unlock the unlock will ask again, and nothing is in
-     * flight by then; after it, nobody is going to, so ask now.
+     * The start did not happen. Before the unlock the unlock will ask again, and nothing is in flight by then; after
+     * it, nobody is going to, so ask now.
      */
     private fun afterFailure() {
         if (applicationContext.isUserUnlockedCompat()) {
             Diag.info(
                 AppConstants.TAG,
-                "Start before the unlock failed and the user has unlocked since; starting normally"
+                "Start before the unlock failed and the user has unlocked since; starting normally",
             )
             ShizukuReceiverStarter.start(applicationContext, reason = "locked-start-failed")
         } else {
@@ -130,24 +129,25 @@ class LockedBootStartService : Service() {
     }
 
     /** Puts the service in the foreground with the start's notification; false if it may not. */
-    private fun enterForeground(method: Int): Boolean = try {
-        val notification = ShizukuReceiverStarter.buildNotification(this, null, method)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
-            startForeground(
-                ShizukuReceiverStarter.NOTIFICATION_ID,
-                notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-            )
-        } else {
-            startForeground(ShizukuReceiverStarter.NOTIFICATION_ID, notification)
+    private fun enterForeground(method: Int): Boolean =
+        try {
+            val notification = ShizukuReceiverStarter.buildNotification(this, null, method)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                startForeground(
+                    ShizukuReceiverStarter.NOTIFICATION_ID,
+                    notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE,
+                )
+            } else {
+                startForeground(ShizukuReceiverStarter.NOTIFICATION_ID, notification)
+            }
+            true
+        } catch (e: Exception) {
+            // ForegroundServiceStartNotAllowedException and the like: an ordinary outcome for a service
+            // the platform did not expect to be allowed, and worth knowing about on a device.
+            Diag.warn(AppConstants.TAG, "Start before the unlock could not enter the foreground", e)
+            false
         }
-        true
-    } catch (e: Exception) {
-        // ForegroundServiceStartNotAllowedException and the like: an ordinary outcome for a service
-        // the platform did not expect to be allowed, and worth knowing about on a device.
-        Diag.warn(AppConstants.TAG, "Start before the unlock could not enter the foreground", e)
-        false
-    }
 
     override fun onDestroy() {
         scope.cancel()
@@ -160,33 +160,30 @@ class LockedBootStartService : Service() {
 
         private val lock = Any()
 
-        @Volatile
-        private var job: Job? = null
+        @Volatile private var job: Job? = null
 
         /** Whether a start is running in this service at the moment. */
-        @JvmStatic
-        fun isRunning(): Boolean = job?.isActive == true
+        @JvmStatic fun isRunning(): Boolean = job?.isActive == true
 
         /**
          * Asks for the service, and says whether it was asked for.
          *
-         * The attempt is counted as in flight from here, not from when the service gets going, so a
-         * request that arrives in between joins it. The count is given back if the service is not
-         * going to run.
+         * The attempt is counted as in flight from here, not from when the service gets going, so a request that
+         * arrives in between joins it. The count is given back if the service is not going to run.
          */
         @JvmStatic
         fun start(context: Context, method: Int): Boolean {
             AdbStartRun.reserveAttempt()
-            val started = try {
-                ContextCompat.startForegroundService(
-                    context,
-                    Intent(context, LockedBootStartService::class.java)
-                        .putExtra(EXTRA_START_METHOD, method)
-                )
-            } catch (e: Exception) {
-                Diag.warn(AppConstants.TAG, "Start before the unlock could not start its service", e)
-                null
-            }
+            val started =
+                try {
+                    ContextCompat.startForegroundService(
+                        context,
+                        Intent(context, LockedBootStartService::class.java).putExtra(EXTRA_START_METHOD, method),
+                    )
+                } catch (e: Exception) {
+                    Diag.warn(AppConstants.TAG, "Start before the unlock could not start its service", e)
+                    null
+                }
             if (started == null) {
                 AdbStartRun.releaseReservation()
                 return false
@@ -198,10 +195,9 @@ class LockedBootStartService : Service() {
         /**
          * Cancels the start running in the service and calls [then] once it has ended.
          *
-         * Ended, not merely asked to: the blocking calls in the attempt do not stop for a
-         * cancellation, and what makes it safe to begin another start is that this one has reached
-         * the check in front of the starter and found itself cancelled, or finished. [then] runs on
-         * a background thread. With nothing running it is called at once.
+         * Ended, not merely asked to: the blocking calls in the attempt do not stop for a cancellation, and what makes
+         * it safe to begin another start is that this one has reached the check in front of the starter and found
+         * itself cancelled, or finished. [then] runs on a background thread. With nothing running it is called at once.
          */
         @JvmStatic
         fun cancelRun(reason: String, then: () -> Unit) {

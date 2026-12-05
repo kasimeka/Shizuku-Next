@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -31,7 +30,6 @@ import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material.icons.outlined.Wifi
-import moe.shizuku.manager.ui.component.AppAlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -56,61 +54,60 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import moe.shizuku.manager.ui.component.televisionTextInput
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import moe.shizuku.manager.R
 import moe.shizuku.manager.manage.WifiBackup
 import moe.shizuku.manager.manage.WifiControl
-import moe.shizuku.manager.utils.Diag
 import moe.shizuku.manager.manage.WifiPasswords
+import moe.shizuku.manager.ui.component.AppAlertDialog
 import moe.shizuku.manager.ui.component.CenteredMessage
 import moe.shizuku.manager.ui.component.PillButton
 import moe.shizuku.manager.ui.component.PillButtonQuiet
 import moe.shizuku.manager.ui.component.ScrollToTopButton
 import moe.shizuku.manager.ui.component.SegmentedCard
 import moe.shizuku.manager.ui.component.SegmentedListItem
+import moe.shizuku.manager.ui.component.televisionTextInput
+import moe.shizuku.manager.utils.Diag
 
 /**
- * One row: the name, the key from the privileged read, and the id the platform knows the network
- * by.
+ * One row: the name, the key from the privileged read, and the id the platform knows the network by.
  *
- * Two sources, because neither has both halves. The key is only in the privileged list, which
- * carries no id; the id is only in what `cmd wifi` prints, which carries no key. They are joined
- * on the name, which is what a person sees the network as.
+ * Two sources, because neither has both halves. The key is only in the privileged list, which carries no id; the id is
+ * only in what `cmd wifi` prints, which carries no key. They are joined on the name, which is what a person sees the
+ * network as.
  */
 private data class WifiRow(
     val ssid: String,
     val password: String,
     val security: String,
     /** Null when the shell's list does not have this name, so nothing can be done to it. */
-    val id: Int?
+    val id: Int?,
 )
 
 /**
  * The passwords of the networks this phone has saved, and what can be done to them.
  *
- * The list Settings keeps is the same one, and every row on it is a row of dots: the value is not
- * there to be read. This screen is the way to the real one, which is what Shizuku buys - see
- * [WifiPasswords] for what the read is and why it is the shell's to make, and [WifiControl] for
- * the other half: connecting to a network and forgetting one, which the platform's own `cmd wifi`
- * will do for this app's uid once it has been handed the key that only the read can produce.
+ * The list Settings keeps is the same one, and every row on it is a row of dots: the value is not there to be read.
+ * This screen is the way to the real one, which is what Shizuku buys - see [WifiPasswords] for what the read is and why
+ * it is the shell's to make, and [WifiControl] for the other half: connecting to a network and forgetting one, which
+ * the platform's own `cmd wifi` will do for this app's uid once it has been handed the key that only the read can
+ * produce.
  *
- * Hidden by default and revealed a row at a time, because a screen full of wifi keys is a screen
- * somebody reads off a photograph of. The copy is marked sensitive for the same reason: the
- * system's own clipboard preview puts what was copied at the top of the screen, which is the last
- * place a password should be.
+ * Hidden by default and revealed a row at a time, because a screen full of wifi keys is a screen somebody reads off a
+ * photograph of. The copy is marked sensitive for the same reason: the system's own clipboard preview puts what was
+ * copied at the top of the screen, which is the last place a password should be.
  *
- * The network the phone is joined to is drawn first and said to be connected, because it is the
- * one row somebody is usually looking for.
+ * The network the phone is joined to is drawn first and said to be connected, because it is the one row somebody is
+ * usually looking for.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -148,9 +145,10 @@ fun WifiPasswordsScreen(bottomPadding: Dp, onBack: () -> Unit) {
     // that arrives before the name it should be sorted by reorders itself under the reader's eyes.
     LaunchedEffect(version) {
         outcome = null
-        val read = withContext(Dispatchers.IO) {
-            Triple(WifiPasswords.read(), WifiControl.state(), WifiControl.saved())
-        }
+        val read =
+            withContext(Dispatchers.IO) {
+                Triple(WifiPasswords.read(), WifiControl.state(), WifiControl.saved())
+            }
         val networks = (read.first as? WifiPasswords.Outcome.Networks)?.items.orEmpty()
         outcome = read.first
         readable = networks
@@ -181,51 +179,50 @@ fun WifiPasswordsScreen(bottomPadding: Dp, onBack: () -> Unit) {
 
     // The file is chosen after the options are, so the picker is asked for a name that already says
     // how the file was written: json, gzipped, or a container with a password on it.
-    val createFile = rememberLauncherForActivityResult(
-        ActivityResultContracts.CreateDocument(EXPORT_MIME)
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        perform {
-            val bytes = WifiBackup.encode(exportRows, exportFormat, exportPassword)
-                ?: return@perform context.getString(R.string.wifi_backup_needs_android8)
-            if (!writeFile(context, uri, bytes)) {
-                return@perform context.getString(R.string.wifi_backup_unwritable)
-            }
-            context.getString(R.string.wifi_backup_exported, exportRows.size)
-        }
-    }
-
-    val openFile = rememberLauncherForActivityResult(
-        ActivityResultContracts.OpenDocument()
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        scope.launch {
-            busy = true
-            val bytes = withContext(Dispatchers.IO) { readFile(context, uri) }
-            busy = false
-            if (bytes == null) {
-                toast(context, context.getString(R.string.wifi_backup_unreadable))
-                return@launch
-            }
-
-            val decoded = withContext(Dispatchers.IO) { WifiBackup.decode(bytes, password = null) }
-            when (decoded) {
-                is WifiBackup.Decoded.Networks -> importNetworks(decoded.networks)
-                WifiBackup.Decoded.NeedsPassword -> {
-                    importPassword = ""
-                    pendingImport = bytes
+    val createFile =
+        rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument(EXPORT_MIME)) { uri ->
+            if (uri == null) return@rememberLauncherForActivityResult
+            perform {
+                val bytes =
+                    WifiBackup.encode(exportRows, exportFormat, exportPassword)
+                        ?: return@perform context.getString(R.string.wifi_backup_needs_android8)
+                if (!writeFile(context, uri, bytes)) {
+                    return@perform context.getString(R.string.wifi_backup_unwritable)
                 }
+                context.getString(R.string.wifi_backup_exported, exportRows.size)
+            }
+        }
 
-                WifiBackup.Decoded.Failed -> {
-                    // What kind of file it was and how big, because "could not be read" is the
-                    // whole of what the screen can say and the log is where the difference between
-                    // a container with the wrong password and a file that is not one can live.
-                    Diag.warn(TAG, "import failed: ${bytes.size} bytes, ${WifiBackup.kind(bytes)}")
+    val openFile =
+        rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri == null) return@rememberLauncherForActivityResult
+            scope.launch {
+                busy = true
+                val bytes = withContext(Dispatchers.IO) { readFile(context, uri) }
+                busy = false
+                if (bytes == null) {
                     toast(context, context.getString(R.string.wifi_backup_unreadable))
+                    return@launch
+                }
+
+                val decoded = withContext(Dispatchers.IO) { WifiBackup.decode(bytes, password = null) }
+                when (decoded) {
+                    is WifiBackup.Decoded.Networks -> importNetworks(decoded.networks)
+                    WifiBackup.Decoded.NeedsPassword -> {
+                        importPassword = ""
+                        pendingImport = bytes
+                    }
+
+                    WifiBackup.Decoded.Failed -> {
+                        // What kind of file it was and how big, because "could not be read" is the
+                        // whole of what the screen can say and the log is where the difference between
+                        // a container with the wrong password and a file that is not one can live.
+                        Diag.warn(TAG, "import failed: ${bytes.size} bytes, ${WifiBackup.kind(bytes)}")
+                        toast(context, context.getString(R.string.wifi_backup_unreadable))
+                    }
                 }
             }
         }
-    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
@@ -240,7 +237,7 @@ fun WifiPasswordsScreen(bottomPadding: Dp, onBack: () -> Unit) {
                 IconButton(onClick = { version++ }) {
                     Icon(
                         Icons.Outlined.Refresh,
-                        contentDescription = stringResource(R.string.device_refresh)
+                        contentDescription = stringResource(R.string.device_refresh),
                     )
                 }
                 // Anchored in its own Box rather than left as a sibling of the button in the top
@@ -251,48 +248,48 @@ fun WifiPasswordsScreen(bottomPadding: Dp, onBack: () -> Unit) {
                     IconButton(onClick = { actionsMenu = true }) {
                         Icon(
                             Icons.Outlined.MoreVert,
-                            contentDescription = stringResource(R.string.wifi_passwords_all_actions)
+                            contentDescription = stringResource(R.string.wifi_passwords_all_actions),
                         )
                     }
                     DropdownMenu(
                         expanded = actionsMenu,
-                        onDismissRequest = { actionsMenu = false }
+                        onDismissRequest = { actionsMenu = false },
                     ) {
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.wifi_backup_export)) },
-                        enabled = !busy,
-                        onClick = {
-                            actionsMenu = false
-                            exportRows = readable.map {
-                                WifiBackup.Network(it.ssid, it.password, it.security)
-                            }
-                            exportPassword = ""
-                            choosingExport = true
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.wifi_backup_import)) },
-                        enabled = !busy,
-                        onClick = {
-                            actionsMenu = false
-                            // Any file, because what it holds decides and its name does not: these
-                            // files are json, gzip and ciphertext, and a phone that classifies a
-                            // .json as nothing in particular leaves it unpickable when the picker
-                            // is asked to show only the types we expect.
-                            openFile.launch(arrayOf("*/*"))
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text(stringResource(R.string.wifi_passwords_forget_all)) },
-                        enabled = !busy,
-                        onClick = {
-                            actionsMenu = false
-                            forgettingAll = true
-                        }
-                    )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.wifi_backup_export)) },
+                            enabled = !busy,
+                            onClick = {
+                                actionsMenu = false
+                                exportRows = readable.map {
+                                    WifiBackup.Network(it.ssid, it.password, it.security)
+                                }
+                                exportPassword = ""
+                                choosingExport = true
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.wifi_backup_import)) },
+                            enabled = !busy,
+                            onClick = {
+                                actionsMenu = false
+                                // Any file, because what it holds decides and its name does not: these
+                                // files are json, gzip and ciphertext, and a phone that classifies a
+                                // .json as nothing in particular leaves it unpickable when the picker
+                                // is asked to show only the types we expect.
+                                openFile.launch(arrayOf("*/*"))
+                            },
+                        )
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.wifi_passwords_forget_all)) },
+                            enabled = !busy,
+                            onClick = {
+                                actionsMenu = false
+                                forgettingAll = true
+                            },
+                        )
                     }
                 }
-            }
+            },
         )
 
         val current = outcome
@@ -302,29 +299,32 @@ fun WifiPasswordsScreen(bottomPadding: Dp, onBack: () -> Unit) {
         }
 
         when (current) {
-            is WifiPasswords.Outcome.NoServer -> CenteredMessage {
-                Text(
-                    text = stringResource(R.string.wifi_passwords_needs_shizuku),
-                    style = MaterialTheme.typography.bodyMedium,
-                    textAlign = TextAlign.Center
-                )
-            }
+            is WifiPasswords.Outcome.NoServer ->
+                CenteredMessage {
+                    Text(
+                        text = stringResource(R.string.wifi_passwords_needs_shizuku),
+                        style = MaterialTheme.typography.bodyMedium,
+                        textAlign = TextAlign.Center,
+                    )
+                }
 
-            is WifiPasswords.Outcome.Unsupported -> CenteredMessage {
-                Text(
-                    text = stringResource(R.string.wifi_passwords_unsupported),
-                    style = MaterialTheme.typography.bodyMedium,
-                    textAlign = TextAlign.Center
-                )
-            }
+            is WifiPasswords.Outcome.Unsupported ->
+                CenteredMessage {
+                    Text(
+                        text = stringResource(R.string.wifi_passwords_unsupported),
+                        style = MaterialTheme.typography.bodyMedium,
+                        textAlign = TextAlign.Center,
+                    )
+                }
 
-            is WifiPasswords.Outcome.Failed -> CenteredMessage {
-                Text(
-                    text = stringResource(R.string.wifi_passwords_failed),
-                    style = MaterialTheme.typography.bodyMedium,
-                    textAlign = TextAlign.Center
-                )
-            }
+            is WifiPasswords.Outcome.Failed ->
+                CenteredMessage {
+                    Text(
+                        text = stringResource(R.string.wifi_passwords_failed),
+                        style = MaterialTheme.typography.bodyMedium,
+                        textAlign = TextAlign.Center,
+                    )
+                }
 
             is WifiPasswords.Outcome.Networks -> {
                 if (current.items.isEmpty()) {
@@ -332,25 +332,26 @@ fun WifiPasswordsScreen(bottomPadding: Dp, onBack: () -> Unit) {
                         Text(
                             text = stringResource(R.string.wifi_passwords_empty),
                             style = MaterialTheme.typography.bodyMedium,
-                            textAlign = TextAlign.Center
+                            textAlign = TextAlign.Center,
                         )
                     }
                     return@Column
                 }
 
-                val rows = current.items
-                    .filter { query.isBlank() || it.ssid.contains(query, ignoreCase = true) }
-                    // The joined network first, then by name: the order somebody reads a list in
-                    // when one row is the one they came for.
-                    .sortedWith(compareBy({ it.ssid != connected }, { it.ssid.lowercase() }))
-                    .map {
-                        WifiRow(
-                            ssid = it.ssid,
-                            password = it.password,
-                            security = it.security,
-                            id = ids[it.ssid.lowercase()]
-                        )
-                    }
+                val rows =
+                    current.items
+                        .filter { query.isBlank() || it.ssid.contains(query, ignoreCase = true) }
+                        // The joined network first, then by name: the order somebody reads a list in
+                        // when one row is the one they came for.
+                        .sortedWith(compareBy({ it.ssid != connected }, { it.ssid.lowercase() }))
+                        .map {
+                            WifiRow(
+                                ssid = it.ssid,
+                                password = it.password,
+                                security = it.security,
+                                id = ids[it.ssid.lowercase()],
+                            )
+                        }
 
                 SearchField(query = query, onQuery = { query = it })
 
@@ -361,7 +362,7 @@ fun WifiPasswordsScreen(bottomPadding: Dp, onBack: () -> Unit) {
                         text = stringResource(R.string.wifi_passwords_wifi_off_hint),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                     )
                 }
 
@@ -370,175 +371,177 @@ fun WifiPasswordsScreen(bottomPadding: Dp, onBack: () -> Unit) {
                         Text(
                             text = stringResource(R.string.wifi_passwords_no_match),
                             style = MaterialTheme.typography.bodyMedium,
-                            textAlign = TextAlign.Center
+                            textAlign = TextAlign.Center,
                         )
                     }
                     return@Column
                 }
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                ) {
+                Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
                     val listState = rememberLazyListState()
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(
-                            start = 16.dp,
-                            top = 4.dp,
-                            end = 16.dp,
-                            bottom = bottomPadding
-                        ),
-                        verticalArrangement = Arrangement.spacedBy(13.dp)
+                        contentPadding =
+                            PaddingValues(
+                                start = 16.dp,
+                                top = 4.dp,
+                                end = 16.dp,
+                                bottom = bottomPadding,
+                            ),
+                        verticalArrangement = Arrangement.spacedBy(13.dp),
                     ) {
-                    items(rows, key = { it.ssid }) { network ->
-                        val isConnected = network.ssid == connected
-                        val isRevealed = network.ssid in revealed
-                        val label = stringResource(R.string.tab_wifi_passwords)
+                        items(rows, key = { it.ssid }) { network ->
+                            val isConnected = network.ssid == connected
+                            val isRevealed = network.ssid in revealed
+                            val label = stringResource(R.string.tab_wifi_passwords)
 
-                        SegmentedCard {
-                            SegmentedListItem(
-                                headlineContent = { Text(network.ssid) },
-                                leadingContent = {
-                                    Icon(Icons.Outlined.Wifi, contentDescription = null)
-                                },
-                                // The actions share the line under the name rather than the
-                                // space beside it. Beside it they took a third of the card and a
-                                // long name like "DIRECT-TF-Rushi's S25 ultra" wrapped to make
-                                // room for them, which is the wrong way round: the name is what
-                                // somebody is looking for, and the actions are what they do next.
-                                supportingContent = {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        PasswordLine(
-                                            password = network.password,
-                                            security = network.security,
-                                            revealed = isRevealed,
-                                            connected = isConnected,
-                                            modifier = Modifier.weight(1f)
-                                        )
+                            SegmentedCard {
+                                SegmentedListItem(
+                                    headlineContent = { Text(network.ssid) },
+                                    leadingContent = {
+                                        Icon(Icons.Outlined.Wifi, contentDescription = null)
+                                    },
+                                    // The actions share the line under the name rather than the
+                                    // space beside it. Beside it they took a third of the card and a
+                                    // long name like "DIRECT-TF-Rushi's S25 ultra" wrapped to make
+                                    // room for them, which is the wrong way round: the name is what
+                                    // somebody is looking for, and the actions are what they do next.
+                                    supportingContent = {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            PasswordLine(
+                                                password = network.password,
+                                                security = network.security,
+                                                revealed = isRevealed,
+                                                connected = isConnected,
+                                                modifier = Modifier.weight(1f),
+                                            )
 
-                                        // Nothing to show and nothing to copy on a network with
-                                        // no key, so neither control is offered on one.
-                                        if (network.password.isNotEmpty()) {
-                                            IconButton(
-                                                onClick = {
-                                                    revealed = if (isRevealed) {
-                                                        revealed - network.ssid
-                                                    } else {
-                                                        revealed + network.ssid
-                                                    }
-                                                }
-                                            ) {
-                                                Icon(
-                                                    if (isRevealed) Icons.Outlined.VisibilityOff
-                                                    else Icons.Outlined.Visibility,
-                                                    contentDescription = stringResource(
-                                                        if (isRevealed) R.string.wifi_passwords_hide
-                                                        else R.string.wifi_passwords_show
-                                                    )
-                                                )
-                                            }
-
-                                            IconButton(
-                                                onClick = {
-                                                    if (copyPassword(context, label, network.password)) {
-                                                        toast(
-                                                            context,
-                                                            context.getString(R.string.toast_copied_to_clipboard)
-                                                        )
-                                                    }
-                                                }
-                                            ) {
-                                                Icon(
-                                                    Icons.Outlined.ContentCopy,
-                                                    contentDescription = stringResource(
-                                                        R.string.wifi_passwords_copy
-                                                    )
-                                                )
-                                            }
-                                        }
-
-                                        // Connecting and forgetting are what a saved network can be
-                                        // asked to do, and both are one shell command away.
-                                        Box {
-                                            IconButton(
-                                                enabled = network.id != null,
-                                                onClick = { menuFor = network.ssid }
-                                            ) {
-                                                Icon(
-                                                    Icons.Outlined.MoreVert,
-                                                    contentDescription = stringResource(
-                                                        R.string.wifi_passwords_actions
-                                                    )
-                                                )
-                                            }
-                                            DropdownMenu(
-                                                expanded = menuFor == network.ssid,
-                                                onDismissRequest = { menuFor = null }
-                                            ) {
-                                                DropdownMenuItem(
-                                                    text = {
-                                                        Text(stringResource(R.string.wifi_passwords_connect))
-                                                    },
-                                                    enabled = !busy && !isConnected,
+                                            // Nothing to show and nothing to copy on a network with
+                                            // no key, so neither control is offered on one.
+                                            if (network.password.isNotEmpty()) {
+                                                IconButton(
                                                     onClick = {
-                                                        menuFor = null
-                                                        perform {
-                                                            val joined = WifiControl.connect(
-                                                                network.ssid,
-                                                                network.security,
-                                                                network.password
-                                                            )
-                                                            // Three answers, said three ways: a
-                                                            // radio that is off is the one a person
-                                                            // can do something about, and "that did
-                                                            // not work" would send them looking for a
-                                                            // fault in the password instead.
-                                                            when (joined) {
-                                                                WifiControl.Join.CONNECTED ->
-                                                                    context.getString(
-                                                                        R.string.wifi_passwords_connected_toast,
-                                                                        network.ssid
-                                                                    )
-
-                                                                WifiControl.Join.RADIO_OFF ->
-                                                                    context.getString(R.string.wifi_passwords_wifi_off)
-
-                                                                WifiControl.Join.FAILED ->
-                                                                    context.getString(R.string.wifi_passwords_action_failed)
+                                                        revealed =
+                                                            if (isRevealed) {
+                                                                revealed - network.ssid
+                                                            } else {
+                                                                revealed + network.ssid
                                                             }
+                                                    }
+                                                ) {
+                                                    Icon(
+                                                        if (isRevealed) Icons.Outlined.VisibilityOff
+                                                        else Icons.Outlined.Visibility,
+                                                        contentDescription =
+                                                            stringResource(
+                                                                if (isRevealed) R.string.wifi_passwords_hide
+                                                                else R.string.wifi_passwords_show
+                                                            ),
+                                                    )
+                                                }
+
+                                                IconButton(
+                                                    onClick = {
+                                                        if (copyPassword(context, label, network.password)) {
+                                                            toast(
+                                                                context,
+                                                                context.getString(R.string.toast_copied_to_clipboard),
+                                                            )
                                                         }
                                                     }
-                                                )
-                                                DropdownMenuItem(
-                                                    text = {
-                                                        Text(stringResource(R.string.wifi_passwords_forget))
-                                                    },
-                                                    enabled = !busy,
-                                                    onClick = {
-                                                        menuFor = null
-                                                        forgetting = network
-                                                    }
-                                                )
+                                                ) {
+                                                    Icon(
+                                                        Icons.Outlined.ContentCopy,
+                                                        contentDescription =
+                                                            stringResource(R.string.wifi_passwords_copy),
+                                                    )
+                                                }
+                                            }
+
+                                            // Connecting and forgetting are what a saved network can be
+                                            // asked to do, and both are one shell command away.
+                                            Box {
+                                                IconButton(
+                                                    enabled = network.id != null,
+                                                    onClick = { menuFor = network.ssid },
+                                                ) {
+                                                    Icon(
+                                                        Icons.Outlined.MoreVert,
+                                                        contentDescription =
+                                                            stringResource(R.string.wifi_passwords_actions),
+                                                    )
+                                                }
+                                                DropdownMenu(
+                                                    expanded = menuFor == network.ssid,
+                                                    onDismissRequest = { menuFor = null },
+                                                ) {
+                                                    DropdownMenuItem(
+                                                        text = {
+                                                            Text(stringResource(R.string.wifi_passwords_connect))
+                                                        },
+                                                        enabled = !busy && !isConnected,
+                                                        onClick = {
+                                                            menuFor = null
+                                                            perform {
+                                                                val joined =
+                                                                    WifiControl.connect(
+                                                                        network.ssid,
+                                                                        network.security,
+                                                                        network.password,
+                                                                    )
+                                                                // Three answers, said three ways: a
+                                                                // radio that is off is the one a person
+                                                                // can do something about, and "that did
+                                                                // not work" would send them looking for a
+                                                                // fault in the password instead.
+                                                                when (joined) {
+                                                                    WifiControl.Join.CONNECTED ->
+                                                                        context.getString(
+                                                                            R.string.wifi_passwords_connected_toast,
+                                                                            network.ssid,
+                                                                        )
+
+                                                                    WifiControl.Join.RADIO_OFF ->
+                                                                        context.getString(
+                                                                            R.string.wifi_passwords_wifi_off
+                                                                        )
+
+                                                                    WifiControl.Join.FAILED ->
+                                                                        context.getString(
+                                                                            R.string.wifi_passwords_action_failed
+                                                                        )
+                                                                }
+                                                            }
+                                                        },
+                                                    )
+                                                    DropdownMenuItem(
+                                                        text = {
+                                                            Text(stringResource(R.string.wifi_passwords_forget))
+                                                        },
+                                                        enabled = !busy,
+                                                        onClick = {
+                                                            menuFor = null
+                                                            forgetting = network
+                                                        },
+                                                    )
+                                                }
                                             }
                                         }
-                                    }
-                                },
-                                centerSlots = true
-                            )
+                                    },
+                                    centerSlots = true,
+                                )
+                            }
                         }
                     }
-                }
 
                     ScrollToTopButton(
                         listState = listState,
                         bottomPadding = bottomPadding,
-                        modifier = Modifier.align(Alignment.BottomEnd)
+                        modifier = Modifier.align(Alignment.BottomEnd),
                     )
                 }
             }
@@ -552,27 +555,31 @@ fun WifiPasswordsScreen(bottomPadding: Dp, onBack: () -> Unit) {
             text = {
                 Text(
                     stringResource(R.string.wifi_passwords_forget_message, network.ssid),
-                    style = MaterialTheme.typography.bodyMedium
+                    style = MaterialTheme.typography.bodyMedium,
                 )
             },
             confirmButton = {
-                PillButton(onClick = {
-                    forgetting = null
-                    val id = network.id ?: return@PillButton
-                    perform {
-                        if (WifiControl.forget(id)) {
-                            context.getString(R.string.wifi_passwords_forgot, network.ssid)
-                        } else {
-                            context.getString(R.string.wifi_passwords_action_failed)
+                PillButton(
+                    onClick = {
+                        forgetting = null
+                        val id = network.id ?: return@PillButton
+                        perform {
+                            if (WifiControl.forget(id)) {
+                                context.getString(R.string.wifi_passwords_forgot, network.ssid)
+                            } else {
+                                context.getString(R.string.wifi_passwords_action_failed)
+                            }
                         }
                     }
-                }) { Text(stringResource(android.R.string.ok)) }
+                ) {
+                    Text(stringResource(android.R.string.ok))
+                }
             },
             dismissButton = {
                 PillButtonQuiet(onClick = { forgetting = null }) {
                     Text(stringResource(android.R.string.cancel))
                 }
-            }
+            },
         )
     }
 
@@ -583,23 +590,27 @@ fun WifiPasswordsScreen(bottomPadding: Dp, onBack: () -> Unit) {
             text = {
                 Text(
                     stringResource(R.string.wifi_passwords_forget_all_message),
-                    style = MaterialTheme.typography.bodyMedium
+                    style = MaterialTheme.typography.bodyMedium,
                 )
             },
             confirmButton = {
-                PillButton(onClick = {
-                    forgettingAll = false
-                    perform {
-                        val gone = WifiControl.forgetAll()
-                        context.getString(R.string.wifi_passwords_forgot_all, gone)
+                PillButton(
+                    onClick = {
+                        forgettingAll = false
+                        perform {
+                            val gone = WifiControl.forgetAll()
+                            context.getString(R.string.wifi_passwords_forgot_all, gone)
+                        }
                     }
-                }) { Text(stringResource(android.R.string.ok)) }
+                ) {
+                    Text(stringResource(android.R.string.ok))
+                }
             },
             dismissButton = {
                 PillButtonQuiet(onClick = { forgettingAll = false }) {
                     Text(stringResource(android.R.string.cancel))
                 }
-            }
+            },
         )
     }
 
@@ -611,13 +622,13 @@ fun WifiPasswordsScreen(bottomPadding: Dp, onBack: () -> Unit) {
                 Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text(
                         stringResource(R.string.wifi_backup_export_message),
-                        style = MaterialTheme.typography.bodySmall
+                        style = MaterialTheme.typography.bodySmall,
                     )
                     WifiBackup.Format.entries.forEach { format ->
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             RadioButton(
                                 selected = exportFormat == format,
-                                onClick = { exportFormat = format }
+                                onClick = { exportFormat = format },
                             )
                             Text(
                                 stringResource(
@@ -647,24 +658,26 @@ fun WifiPasswordsScreen(bottomPadding: Dp, onBack: () -> Unit) {
                                 )
                             )
                         },
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
                     )
                 }
             },
             confirmButton = {
-                PillButton(onClick = {
-                    choosingExport = false
-                    val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
-                    createFile.launch(
-                        WifiBackup.fileName(exportFormat, exportPassword.isNotEmpty(), stamp)
-                    )
-                }) { Text(stringResource(android.R.string.ok)) }
+                PillButton(
+                    onClick = {
+                        choosingExport = false
+                        val stamp = SimpleDateFormat("yyyyMMdd-HHmm", Locale.US).format(Date())
+                        createFile.launch(WifiBackup.fileName(exportFormat, exportPassword.isNotEmpty(), stamp))
+                    }
+                ) {
+                    Text(stringResource(android.R.string.ok))
+                }
             },
             dismissButton = {
                 PillButtonQuiet(onClick = { choosingExport = false }) {
                     Text(stringResource(android.R.string.cancel))
                 }
-            }
+            },
         )
     }
 
@@ -678,33 +691,38 @@ fun WifiPasswordsScreen(bottomPadding: Dp, onBack: () -> Unit) {
                     onValueChange = { importPassword = it },
                     singleLine = true,
                     label = { Text(stringResource(R.string.wifi_backup_password)) },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
                 )
             },
             confirmButton = {
-                PillButton(onClick = {
-                    pendingImport = null
-                    scope.launch {
-                        busy = true
-                        val decoded = withContext(Dispatchers.IO) {
-                            WifiBackup.decode(bytes, importPassword)
-                        }
-                        busy = false
-                        when (decoded) {
-                            is WifiBackup.Decoded.Networks -> importNetworks(decoded.networks)
-                            else -> {
-                                Diag.warn(TAG, "import failed with a password: $decoded")
-                                toast(context, context.getString(R.string.wifi_backup_unreadable))
+                PillButton(
+                    onClick = {
+                        pendingImport = null
+                        scope.launch {
+                            busy = true
+                            val decoded =
+                                withContext(Dispatchers.IO) {
+                                    WifiBackup.decode(bytes, importPassword)
+                                }
+                            busy = false
+                            when (decoded) {
+                                is WifiBackup.Decoded.Networks -> importNetworks(decoded.networks)
+                                else -> {
+                                    Diag.warn(TAG, "import failed with a password: $decoded")
+                                    toast(context, context.getString(R.string.wifi_backup_unreadable))
+                                }
                             }
                         }
                     }
-                }) { Text(stringResource(android.R.string.ok)) }
+                ) {
+                    Text(stringResource(android.R.string.ok))
+                }
             },
             dismissButton = {
                 PillButtonQuiet(onClick = { pendingImport = null }) {
                     Text(stringResource(android.R.string.cancel))
                 }
-            }
+            },
         )
     }
 }
@@ -726,16 +744,16 @@ private fun SearchField(query: String, onQuery: (String) -> Unit) {
             }
         },
         shape = MaterialTheme.shapes.extraLarge,
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 4.dp)
-            .televisionTextInput(MaterialTheme.shapes.extraLarge)
+        modifier =
+            Modifier.fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 4.dp)
+                .televisionTextInput(MaterialTheme.shapes.extraLarge),
     )
 }
 
 /**
- * The key under the name of the network, and, while the key is masked, what kind of network it is
- * and whether it is the one in use.
+ * The key under the name of the network, and, while the key is masked, what kind of network it is and whether it is the
+ * one in use.
  */
 @Composable
 private fun PasswordLine(
@@ -743,20 +761,21 @@ private fun PasswordLine(
     security: String,
     revealed: Boolean,
     connected: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
 ) {
     Row(
         modifier = modifier,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = when {
-                password.isEmpty() -> stringResource(R.string.wifi_passwords_none)
-                revealed -> breakable(password)
-                // A length that says nothing: the key's own would be a hint, and this is a mask.
-                else -> Mask
-            },
+            text =
+                when {
+                    password.isEmpty() -> stringResource(R.string.wifi_passwords_none)
+                    revealed -> breakable(password)
+                    // A length that says nothing: the key's own would be a hint, and this is a mask.
+                    else -> Mask
+                },
             style = MaterialTheme.typography.bodySmall,
             fontFamily = if (revealed) FontFamily.Monospace else FontFamily.Default,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -766,7 +785,7 @@ private fun PasswordLine(
             // the lines and the ellipsis are the backstop for a key longer than a real one.
             maxLines = if (revealed) 3 else 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false)
+            modifier = Modifier.weight(1f, fill = false),
         )
 
         // Not beside a key that is showing. Both labels together take most of the line, which
@@ -777,7 +796,7 @@ private fun PasswordLine(
             Text(
                 text = security,
                 style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
             // Said on the row rather than by a banner above the list: the state belongs to this
@@ -786,7 +805,7 @@ private fun PasswordLine(
                 Text(
                     text = stringResource(R.string.wifi_passwords_connected),
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary
+                    color = MaterialTheme.colorScheme.primary,
                 )
             }
         }
@@ -802,10 +821,9 @@ private const val Breakable = "\u200B"
 /**
  * A key with somewhere to wrap.
  *
- * Four characters at a time, joined by a zero-width space: a break opportunity the eye does not
- * see, which is the only way a run of characters with no spaces in it can be drawn over more than
- * one line. The copy button still copies the key itself, so nothing is inserted into what leaves
- * the screen.
+ * Four characters at a time, joined by a zero-width space: a break opportunity the eye does not see, which is the only
+ * way a run of characters with no spaces in it can be drawn over more than one line. The copy button still copies the
+ * key itself, so nothing is inserted into what leaves the screen.
  */
 internal fun breakable(password: String): String = password.chunked(4).joinToString(Breakable)
 
@@ -819,35 +837,40 @@ private const val TAG = "WifiBackup"
 /**
  * What the file picker is told a file is.
  *
- * A container is ciphertext and a compressed one is gzip, so neither is JSON whatever the text
- * inside started as; the stream is what is being named, not what it holds.
+ * A container is ciphertext and a compressed one is gzip, so neither is JSON whatever the text inside started as; the
+ * stream is what is being named, not what it holds.
  */
 private const val EXPORT_MIME = "application/octet-stream"
 
-private fun writeFile(context: Context, uri: Uri, bytes: ByteArray): Boolean = runCatching {
-    context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) } != null
-}.getOrDefault(false)
+private fun writeFile(context: Context, uri: Uri, bytes: ByteArray): Boolean =
+    runCatching {
+            context.contentResolver.openOutputStream(uri)?.use { it.write(bytes) } != null
+        }
+        .getOrDefault(false)
 
-private fun readFile(context: Context, uri: Uri): ByteArray? = runCatching {
-    context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-}.getOrNull()
+private fun readFile(context: Context, uri: Uri): ByteArray? =
+    runCatching {
+            context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+        }
+        .getOrNull()
 
 /**
  * Puts a key on the clipboard, marked sensitive.
  *
- * Written out rather than handed to a helper because of the flag: a plain text clip is previewed
- * by the system at the top of the screen and kept in the clipboard's history, and a wifi password
- * is the last thing that should be. The sensitive flag is the platform's own way of saying that,
- * and the one the Settings app marks its own copies with.
+ * Written out rather than handed to a helper because of the flag: a plain text clip is previewed by the system at the
+ * top of the screen and kept in the clipboard's history, and a wifi password is the last thing that should be. The
+ * sensitive flag is the platform's own way of saying that, and the one the Settings app marks its own copies with.
  */
-private fun copyPassword(context: Context, label: String, value: String): Boolean = runCatching {
-    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-        ?: return false
+private fun copyPassword(context: Context, label: String, value: String): Boolean =
+    runCatching {
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return false
 
-    val clip = ClipData.newPlainText(label, value)
-    clip.description.extras = PersistableBundle().apply {
-        putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
-    }
-    clipboard.setPrimaryClip(clip)
-    true
-}.getOrDefault(false)
+            val clip = ClipData.newPlainText(label, value)
+            clip.description.extras =
+                PersistableBundle().apply {
+                    putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+                }
+            clipboard.setPrimaryClip(clip)
+            true
+        }
+        .getOrDefault(false)

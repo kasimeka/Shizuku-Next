@@ -1,6 +1,5 @@
 package moe.shizuku.manager.receiver
 
-import moe.shizuku.manager.start.StartConfigPolicy
 import android.app.Notification
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -8,8 +7,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
-import android.provider.Settings
-import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.work.WorkManager
 import com.topjohnwu.superuser.Shell
@@ -17,32 +14,33 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
-import moe.shizuku.manager.R
 import moe.shizuku.manager.AppConstants
+import moe.shizuku.manager.R
 import moe.shizuku.manager.ShizukuSettings
 import moe.shizuku.manager.adb.AdbRoot
-import moe.shizuku.manager.start.StartFailureKind
+import moe.shizuku.manager.ktx.ensureWorkManager
+import moe.shizuku.manager.ktx.isUserUnlockedCompat
+import moe.shizuku.manager.service.LockedBootStartService
 import moe.shizuku.manager.service.WatchdogGuard
-import moe.shizuku.manager.start.StartStatusReporter
+import moe.shizuku.manager.start.AdbStartRun
+import moe.shizuku.manager.start.StartConfigPolicy
+import moe.shizuku.manager.start.StartFailureKind
 import moe.shizuku.manager.start.StartMethodGuard
+import moe.shizuku.manager.start.StartStatusReporter
 import moe.shizuku.manager.start.StartTransport
 import moe.shizuku.manager.start.canWriteSecureSettings
 import moe.shizuku.manager.start.needsWriteSecureSettingsFor
 import moe.shizuku.manager.start.startMethodLabelRes
 import moe.shizuku.manager.starter.Starter
 import moe.shizuku.manager.starter.StarterActivity
+import moe.shizuku.manager.utils.BootTimeline
+import moe.shizuku.manager.utils.Diag
 import moe.shizuku.manager.utils.EnvironmentUtils
 import moe.shizuku.manager.utils.SettingsPage
 import moe.shizuku.manager.utils.ShizukuStateMachine
 import moe.shizuku.manager.utils.UserHandleCompat
 import moe.shizuku.manager.utils.createChannelCompat
-import moe.shizuku.manager.ktx.ensureWorkManager
-import moe.shizuku.manager.ktx.isUserUnlockedCompat
-import moe.shizuku.manager.service.LockedBootStartService
-import moe.shizuku.manager.start.AdbStartRun
 import moe.shizuku.manager.worker.AdbStartWorker
-import moe.shizuku.manager.utils.BootTimeline
-import moe.shizuku.manager.utils.Diag
 
 object ShizukuReceiverStarter {
 
@@ -59,30 +57,27 @@ object ShizukuReceiverStarter {
         WAITING_FOR_UNLOCK,
         REQUESTING_WIRELESS,
         RUNNING,
-        STOPPED
+        STOPPED,
     }
 
     /**
-     * Starts Shizuku with [startMethod], defaulting to the method chosen in
-     * settings. Every entry point goes through here the Start button, start on
-     * boot, the watchdog, the manual-start intent and the pairing flow so they
-     * all behave the same instead of guessing from whichever method worked last.
+     * Starts Shizuku with [startMethod], defaulting to the method chosen in settings. Every entry point goes through
+     * here the Start button, start on boot, the watchdog, the manual-start intent and the pairing flow so they all
+     * behave the same instead of guessing from whichever method worked last.
      *
-     * [userInitiated] means a person asked for *this* start from a control in front of them, and
-     * nothing else counts. It is what decides whether a wireless start with no Wi-Fi fails at once
-     * or waits: somebody looking at the screen is owed the answer now, while a start that arrived
-     * from another app's intent, from the pairing flow or from a boot is nobody's tap and waits for
-     * the network - which is what the unattended starts have to do, since Wi-Fi routinely arrives a
-     * few seconds after they try.
+     * [userInitiated] means a person asked for *this* start from a control in front of them, and nothing else counts.
+     * It is what decides whether a wireless start with no Wi-Fi fails at once or waits: somebody looking at the screen
+     * is owed the answer now, while a start that arrived from another app's intent, from the pairing flow or from a
+     * boot is nobody's tap and waits for the network - which is what the unattended starts have to do, since Wi-Fi
+     * routinely arrives a few seconds after they try.
      *
      * [reason] names the entry point, for the log only.
      *
-     * [replaceInFlight] is for a start that has a reason to replace an attempt already under way
-     * without being a user's Restart, such as a pairing that just completed.
+     * [replaceInFlight] is for a start that has a reason to replace an attempt already under way without being a user's
+     * Restart, such as a pairing that just completed.
      *
-     * One start at a time: a request that arrives while another is under way joins it instead of
-     * queueing its own, unless somebody tapped a start or the pairing just completed. See
-     * [decideStart].
+     * One start at a time: a request that arrives while another is under way joins it instead of queueing its own,
+     * unless somebody tapped a start or the pairing just completed. See [decideStart].
      */
     fun start(
         context: Context,
@@ -90,14 +85,13 @@ object ShizukuReceiverStarter {
         userInitiated: Boolean = false,
         @ShizukuSettings.StartMethod startMethod: Int = ShizukuSettings.getStartMethod(),
         reason: String = "unspecified",
-        replaceInFlight: Boolean = false
+        replaceInFlight: Boolean = false,
     ) {
         // Who asked, written down for every request: a server replaced out of the blue has no
         // other trace of what replaced it.
         Diag.info(
             AppConstants.TAG,
-            "Start requested by $reason (forced=$forceStart, user=$userInitiated)" +
-                BootTimeline.suffix()
+            "Start requested by $reason (forced=$forceStart, user=$userInitiated)" + BootTimeline.suffix(),
         )
 
         // A start request from any entry point clears manual-stop suppression.
@@ -114,28 +108,31 @@ object ShizukuReceiverStarter {
         // Asked before anything is marked or queued: a request that is only joining a start
         // must leave the watchdog's guard, the running method and the status card as that start
         // set them.
-        val inFlightAgeMs = AdbStartRun.inFlightAgeMs()
-            ?: ShizukuStateMachine.startingAgeMs()?.takeIf { it < ShizukuStateMachine.STARTING_GRACE_MS }
-        val binderAlive = UserHandleCompat.myUserId() > 0 ||
-            ShizukuStateMachine.update() == ShizukuStateMachine.State.RUNNING
+        val inFlightAgeMs =
+            AdbStartRun.inFlightAgeMs()
+                ?: ShizukuStateMachine.startingAgeMs()?.takeIf { it < ShizukuStateMachine.STARTING_GRACE_MS }
+        val binderAlive =
+            UserHandleCompat.myUserId() > 0 || ShizukuStateMachine.update() == ShizukuStateMachine.State.RUNNING
         // Before the first unlock nothing below may touch WorkManager: its database is in storage
         // that cannot be read yet, and asking for it takes the process down. A wireless start is
         // made in the foreground service instead; any other waits for the unlock to ask again.
         val userUnlocked = context.isUserUnlockedCompat()
-        val decision = decideStart(
-            binderAlive,
-            forceStart,
-            userInitiated,
-            startInFlight = inFlightAgeMs != null,
-            userUnlocked = userUnlocked,
-            // A USB start has the TCP port to reach or it has nothing: the port that is
-            // already there is what makes it a locked start rather than one waiting for a cable.
-            canStartLocked = canStartBeforeUnlock(
-                startMethod,
-                tcpPortOpen = EnvironmentUtils.getAdbTcpPort() > 0
-            ),
-            replaceInFlight = replaceInFlight
-        )
+        val decision =
+            decideStart(
+                binderAlive,
+                forceStart,
+                userInitiated,
+                startInFlight = inFlightAgeMs != null,
+                userUnlocked = userUnlocked,
+                // A USB start has the TCP port to reach or it has nothing: the port that is
+                // already there is what makes it a locked start rather than one waiting for a cable.
+                canStartLocked =
+                    canStartBeforeUnlock(
+                        startMethod,
+                        tcpPortOpen = EnvironmentUtils.getAdbTcpPort() > 0,
+                    ),
+                replaceInFlight = replaceInFlight,
+            )
         when (decision) {
             StartDecision.IGNORE_RUNNING -> {
                 Diag.info(AppConstants.TAG, "Start ignored: the service is already running")
@@ -145,7 +142,7 @@ object ShizukuReceiverStarter {
                 Diag.info(
                     AppConstants.TAG,
                     "Start requested by $reason joined the one already in flight " +
-                        "(${(inFlightAgeMs ?: 0L) / 1000} s old)"
+                        "(${(inFlightAgeMs ?: 0L) / 1000} s old)",
                 )
                 return
             }
@@ -153,11 +150,13 @@ object ShizukuReceiverStarter {
                 Diag.info(
                     AppConstants.TAG,
                     "Start requested by $reason deferred: the user has not unlocked yet and " +
-                        "method $startMethod cannot start before that" + BootTimeline.suffix()
+                        "method $startMethod cannot start before that" +
+                        BootTimeline.suffix(),
                 )
                 return
             }
-            StartDecision.START, StartDecision.START_LOCKED -> Unit
+            StartDecision.START,
+            StartDecision.START_LOCKED -> Unit
         }
         val lockedStart = decision == StartDecision.START_LOCKED
 
@@ -175,7 +174,7 @@ object ShizukuReceiverStarter {
                     forceStart,
                     userInitiated,
                     startMethod,
-                    "$reason (after cancelling the start begun before the unlock)"
+                    "$reason (after cancelling the start begun before the unlock)",
                 )
             }
             return
@@ -216,26 +215,26 @@ object ShizukuReceiverStarter {
     }
 
     /**
-     * The system start runs the built-in exploit (or an external command) through
-     * [StarterActivity], which needs the app in the foreground a background start
-     * such as boot or the watchdog cannot drive it.
+     * The system start runs the built-in exploit (or an external command) through [StarterActivity], which needs the
+     * app in the foreground a background start such as boot or the watchdog cannot drive it.
      */
     private fun systemStart(context: Context) {
         // "Custom command" is the same start with the escalation left to the user: no
         // device exploit is attempted, and the activity says what to run and waits for the
         // binder instead. The setting used to be read by nothing at all, so choosing it
         // changed a preference and nothing else.
-        val custom =
-            ShizukuSettings.getSystemStartMethod() == ShizukuSettings.SYSTEM_START_CUSTOM
+        val custom = ShizukuSettings.getSystemStartMethod() == ShizukuSettings.SYSTEM_START_CUSTOM
 
-        val started = runCatching {
-            context.startActivity(
-                Intent(context, StarterActivity::class.java)
-                    .putExtra(StarterActivity.EXTRA_IS_SYSTEM, true)
-                    .putExtra(StarterActivity.EXTRA_SYSTEM_CUSTOM, custom)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
-        }.isSuccess
+        val started =
+            runCatching {
+                    context.startActivity(
+                        Intent(context, StarterActivity::class.java)
+                            .putExtra(StarterActivity.EXTRA_IS_SYSTEM, true)
+                            .putExtra(StarterActivity.EXTRA_SYSTEM_CUSTOM, custom)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                }
+                .isSuccess
 
         if (!started) {
             StartStatusReporter.failed(context.getString(R.string.start_failed_system_needs_app))
@@ -247,11 +246,12 @@ object ShizukuReceiverStarter {
         userInitiated: Boolean,
         startMethod: Int,
         lockedStart: Boolean = false,
-        adbRoot: Boolean = false
+        adbRoot: Boolean = false,
     ) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R
-            && !EnvironmentUtils.isTelevision()
-            && EnvironmentUtils.getAdbTcpPort() <= 0
+        if (
+            Build.VERSION.SDK_INT < Build.VERSION_CODES.R &&
+                !EnvironmentUtils.isTelevision() &&
+                EnvironmentUtils.getAdbTcpPort() <= 0
         ) {
             StartStatusReporter.failed(context.getString(R.string.start_failed_unsupported))
             Diag.warn(AppConstants.TAG, "Background start not supported")
@@ -269,11 +269,11 @@ object ShizukuReceiverStarter {
             StartStatusReporter.failed(
                 context.getString(
                     R.string.start_failed_write_secure_settings,
-                    context.packageName
+                    context.packageName,
                 ),
-                // The card opens Wireless debugging so the user can switch it on by hand 
+                // The card opens Wireless debugging so the user can switch it on by hand
                 // the permission is only how the app would have done it for them.
-                StartFailureKind.SETTINGS
+                StartFailureKind.SETTINGS,
             )
             showPermissionErrorNotification(context, startMethod)
             return
@@ -297,28 +297,32 @@ object ShizukuReceiverStarter {
         // as an intent went ahead, since an unattended start is never refused (issue #79).
         val overLoopback = startMethod == ShizukuSettings.StartMethod.LOOPBACK
         val wirelessStart = startMethod == ShizukuSettings.StartMethod.WIRELESS || overLoopback
-        val needsNetwork = wirelessStart && StartTransport.wifiRequired(
-            EnvironmentUtils.getAdbTcpPort(),
-            ShizukuSettings.getTcpMode(),
-            overLoopback
-        )
+        val needsNetwork =
+            wirelessStart &&
+                StartTransport.wifiRequired(
+                    EnvironmentUtils.getAdbTcpPort(),
+                    ShizukuSettings.getTcpMode(),
+                    overLoopback,
+                )
         if (userInitiated && needsNetwork && !hasWifi && !television) {
             StartStatusReporter.failed(
                 context.getString(R.string.start_failed_wifi_required),
-                StartFailureKind.WIFI
+                StartFailureKind.WIFI,
             )
             return
         }
 
         // User-initiated starts never wait for Wi-Fi; unattended background restarts
         // honour the "wait for Wi-Fi" setting, where the start method uses Wi-Fi at all.
-        val waitsForWifi = ShizukuSettings.getWaitForWifi() &&
-            StartConfigPolicy.evaluate(
-                StartConfigPolicy.Config(
-                    method = StartConfigPolicy.TransportMethod.fromInt(startMethod),
-                    tcpMode = ShizukuSettings.getTcpMode()
-                )
-            ).waitForWifi == StartConfigPolicy.Rule.ALLOWED
+        val waitsForWifi =
+            ShizukuSettings.getWaitForWifi() &&
+                StartConfigPolicy.evaluate(
+                        StartConfigPolicy.Config(
+                            method = StartConfigPolicy.TransportMethod.fromInt(startMethod),
+                            tcpMode = ShizukuSettings.getTcpMode(),
+                        )
+                    )
+                    .waitForWifi == StartConfigPolicy.Rule.ALLOWED
         val immediate = userInitiated || !waitsForWifi
 
         if (lockedStart) {
@@ -330,7 +334,7 @@ object ShizukuReceiverStarter {
                 StartStatusReporter.clear()
                 Diag.info(
                     AppConstants.TAG,
-                    "Start before the unlock left for the unlock: it needs Wi-Fi and there is none yet"
+                    "Start before the unlock left for the unlock: it needs Wi-Fi and there is none yet",
                 )
                 return
             }
@@ -340,11 +344,12 @@ object ShizukuReceiverStarter {
             return
         }
 
-        if (!AdbStartWorker.enqueue(
+        if (
+            !AdbStartWorker.enqueue(
                 context,
                 startMethod = startMethod,
                 immediate = immediate,
-                adbRoot = adbRoot
+                adbRoot = adbRoot,
             )
         ) {
             StartStatusReporter.failed(context.getString(R.string.start_failed))
@@ -355,27 +360,26 @@ object ShizukuReceiverStarter {
         // reads after a tap that already worked.
         updateNotification(
             context,
-            if (needsNetwork && !immediate) WorkerState.AWAITING_WIFI else WorkerState.RUNNING
+            if (needsNetwork && !immediate) WorkerState.AWAITING_WIFI else WorkerState.RUNNING,
         )
     }
 
     /**
      * A server that is up, and a start that was still waiting for a network.
      *
-     * The two only meet when the server arrived by another route: a root or system start from the
-     * card, or an `adb` connection from a computer, while this app's own wireless start sat on its
-     * Wi-Fi constraint. Nothing took that queued work back, so its notification stayed on the phone
-     * saying "Waiting for Wi-Fi" over a service that was already running - and the moment a network
-     * did appear, the worker would have started a second server on top of the one that was there,
-     * replacing the root server the user had just started by hand.
+     * The two only meet when the server arrived by another route: a root or system start from the card, or an `adb`
+     * connection from a computer, while this app's own wireless start sat on its Wi-Fi constraint. Nothing took that
+     * queued work back, so its notification stayed on the phone saying "Waiting for Wi-Fi" over a service that was
+     * already running - and the moment a network did appear, the worker would have started a second server on top of
+     * the one that was there, replacing the root server the user had just started by hand.
      *
-     * Called from the state machine on every RUNNING transition rather than from the starts
-     * themselves, because the start that won need not be one of ours.
+     * Called from the state machine on every RUNNING transition rather than from the starts themselves, because the
+     * start that won need not be one of ours.
      *
-     * A worker already in flight is left alone: that one is what brought this server up, it
-     * cancels its own notification when it is done, and cancelling it here would end a start
-     * mid-connect - the TCP port it opens afterwards, and the settle check that reconnects a
-     * server the platform took away again, both run after the binder appears.
+     * A worker already in flight is left alone: that one is what brought this server up, it cancels its own
+     * notification when it is done, and cancelling it here would end a start mid-connect - the TCP port it opens
+     * afterwards, and the settle check that reconnects a server the platform took away again, both run after the binder
+     * appears.
      */
     fun onServerRunning(context: Context) {
         if (AdbStartRun.inFlight) return
@@ -384,8 +388,9 @@ object ShizukuReceiverStarter {
         // is still ours to take down.
         if (context.isUserUnlockedCompat() && context.ensureWorkManager()) {
             runCatching {
-                WorkManager.getInstance(context).cancelUniqueWork(AdbStartWorker.UNIQUE_WORK_NAME)
-            }.onFailure { Diag.warn(AppConstants.TAG, "Could not drop the queued start", it) }
+                    WorkManager.getInstance(context).cancelUniqueWork(AdbStartWorker.UNIQUE_WORK_NAME)
+                }
+                .onFailure { Diag.warn(AppConstants.TAG, "Could not drop the queued start", it) }
         }
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.cancel(NOTIFICATION_ID)
@@ -394,52 +399,69 @@ object ShizukuReceiverStarter {
     fun buildNotification(
         context: Context,
         msg: String? = null,
-        @ShizukuSettings.StartMethod startMethod: Int = ShizukuSettings.getStartMethod()
+        @ShizukuSettings.StartMethod startMethod: Int = ShizukuSettings.getStartMethod(),
     ): Notification {
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.createChannelCompat(
             CHANNEL_ID,
             context.getString(R.string.wadb_notification_title),
-            NotificationManager.IMPORTANCE_LOW
+            NotificationManager.IMPORTANCE_LOW,
         )
 
         val cancelIntent = Intent(context, NotifCancelReceiver::class.java)
-        val cancelPendingIntent = PendingIntent.getBroadcast(
-            context, 0, cancelIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
+        val cancelPendingIntent =
+            PendingIntent.getBroadcast(
+                context,
+                0,
+                cancelIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
 
-        val attemptNowIntent = Intent(context, NotifAttemptReceiver::class.java)
-            // Keep the retry on the same method the start used.
-            .putExtra(AppConstants.EXTRA_START_METHOD, startMethod)
-        val attemptNowPendingIntent = PendingIntent.getBroadcast(
-            context, 0, attemptNowIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
+        val attemptNowIntent =
+            Intent(context, NotifAttemptReceiver::class.java)
+                // Keep the retry on the same method the start used.
+                .putExtra(AppConstants.EXTRA_START_METHOD, startMethod)
+        val attemptNowPendingIntent =
+            PendingIntent.getBroadcast(
+                context,
+                0,
+                attemptNowIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
 
         val restoreIntent = Intent(context, NotifRestoreReceiver::class.java)
-        val restorePendingIntent = PendingIntent.getBroadcast(
-            context, 0, restoreIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
+        val restorePendingIntent =
+            PendingIntent.getBroadcast(
+                context,
+                0,
+                restoreIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
 
         val wifiIntent = SettingsPage.InternetPanel.buildIntent(context)
-        val wifiPendingIntent = PendingIntent.getActivity(
-            context, 0, wifiIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
+        val wifiPendingIntent =
+            PendingIntent.getActivity(
+                context,
+                0,
+                wifiIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+            )
 
         val nb = NotificationCompat.Builder(context, CHANNEL_ID)
 
         // Say which method this start is using, next to the state, so the notification
         // answers "over wireless, USB, system or root?" on its own.
-        nb.setContentText(
-            listOfNotNull(context.getString(startMethodLabelRes(startMethod)), msg)
-                .joinToString(" · ")
-        )
+        nb.setContentText(listOfNotNull(context.getString(startMethodLabelRes(startMethod)), msg).joinToString(" · "))
 
-        return nb
-            .setSmallIcon(R.drawable.ic_system_icon)
+        return nb.setSmallIcon(R.drawable.ic_system_icon)
             .setContentTitle(context.getString(R.string.wadb_notification_title))
             .setOngoing(true)
             .setSilent(true)
-            .addAction(R.drawable.ic_server_restart, context.getString(R.string.wadb_notification_attempt_now), attemptNowPendingIntent)
+            .addAction(
+                R.drawable.ic_server_restart,
+                context.getString(R.string.wadb_notification_attempt_now),
+                attemptNowPendingIntent,
+            )
             .addAction(R.drawable.ic_close_24, context.getString(android.R.string.cancel), cancelPendingIntent)
             .setDeleteIntent(restorePendingIntent)
             .setContentIntent(wifiPendingIntent)
@@ -449,17 +471,18 @@ object ShizukuReceiverStarter {
     fun updateNotification(
         context: Context,
         state: WorkerState,
-        @ShizukuSettings.StartMethod startMethod: Int = ShizukuSettings.getStartMethod()
+        @ShizukuSettings.StartMethod startMethod: Int = ShizukuSettings.getStartMethod(),
     ) {
         if (state == WorkerState.STOPPED) return
-        val msgId = when (state) {
-            WorkerState.AWAITING_WIFI -> R.string.wadb_notification_wifi_required
-            WorkerState.AWAITING_RETRY -> R.string.wadb_notification_retry
-            WorkerState.CONNECTING -> R.string.wadb_notification_connecting
-            WorkerState.WAITING_FOR_UNLOCK -> R.string.wadb_notification_waiting_for_unlock
-            WorkerState.REQUESTING_WIRELESS -> R.string.wadb_notification_forcing_wireless
-            else -> null
-        }
+        val msgId =
+            when (state) {
+                WorkerState.AWAITING_WIFI -> R.string.wadb_notification_wifi_required
+                WorkerState.AWAITING_RETRY -> R.string.wadb_notification_retry
+                WorkerState.CONNECTING -> R.string.wadb_notification_connecting
+                WorkerState.WAITING_FOR_UNLOCK -> R.string.wadb_notification_waiting_for_unlock
+                WorkerState.REQUESTING_WIRELESS -> R.string.wadb_notification_forcing_wireless
+                else -> null
+            }
         val msg = if (msgId != null) context.getString(msgId) else null
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.notify(NOTIFICATION_ID, buildNotification(context, msg, startMethod))
@@ -468,15 +491,15 @@ object ShizukuReceiverStarter {
     /**
      * Starts the server as uid 0, with a root manager or with adbd's own root switch.
      *
-     * The root shell is tried first so a device with Magisk, KernelSU, Sui or a ROM root
-     * manager keeps exactly the start it has today. When there is no root shell, a debuggable
-     * build can still give adbd uid 0; the server is then started over USB and adbd is put back
-     * to the shell user afterwards. A production build has neither path and says so.
+     * The root shell is tried first so a device with Magisk, KernelSU, Sui or a ROM root manager keeps exactly the
+     * start it has today. When there is no root shell, a debuggable build can still give adbd uid 0; the server is then
+     * started over USB and adbd is put back to the shell user afterwards. A production build has neither path and says
+     * so.
      */
     private fun rootStart(
         context: Context,
         userInitiated: Boolean,
-        lockedStart: Boolean
+        lockedStart: Boolean,
     ) {
         rootScope.launch {
             // Reached before the unlock too, where a shell may not be ready at all: libsu is given
@@ -503,9 +526,7 @@ object ShizukuReceiverStarter {
             // them on.
             if (!ShizukuSettings.getAdbFallback()) {
                 Diag.warn(AppConstants.TAG, "No root shell and the ADB fallback is off")
-                StartStatusReporter.failed(
-                    context.getString(R.string.start_failed_root_no_fallback)
-                )
+                StartStatusReporter.failed(context.getString(R.string.start_failed_root_no_fallback))
                 ShizukuStateMachine.markStartFailed()
                 return@launch
             }
@@ -513,7 +534,7 @@ object ShizukuReceiverStarter {
             if (lockedStart) {
                 Diag.warn(
                     AppConstants.TAG,
-                    "No root shell before the unlock; the unlocked start can try adb root"
+                    "No root shell before the unlock; the unlocked start can try adb root",
                 )
                 StartStatusReporter.failed(context.getString(R.string.start_failed_root_unavailable))
                 ShizukuStateMachine.markStartFailed()
@@ -527,7 +548,7 @@ object ShizukuReceiverStarter {
                     userInitiated,
                     ShizukuSettings.StartMethod.USB,
                     lockedStart = false,
-                    adbRoot = true
+                    adbRoot = true,
                 )
                 return@launch
             }
@@ -540,33 +561,44 @@ object ShizukuReceiverStarter {
 
     private fun showPermissionErrorNotification(
         context: Context,
-        @ShizukuSettings.StartMethod startMethod: Int
+        @ShizukuSettings.StartMethod startMethod: Int,
     ) {
 
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.createChannelCompat(
             CHANNEL_ID,
             context.getString(R.string.wadb_notification_title),
-            NotificationManager.IMPORTANCE_LOW
+            NotificationManager.IMPORTANCE_LOW,
         )
 
-        val webpageIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/thedjchi/Shizuku/wiki#shizuku-isnt-starting-on-boot-for-me"))
-        val pendingWebpageIntent = PendingIntent.getActivity(
-            context, 0, webpageIntent, PendingIntent.FLAG_IMMUTABLE
-        )
+        val webpageIntent =
+            Intent(
+                Intent.ACTION_VIEW,
+                Uri.parse("https://github.com/thedjchi/Shizuku/wiki#shizuku-isnt-starting-on-boot-for-me"),
+            )
+        val pendingWebpageIntent =
+            PendingIntent.getActivity(
+                context,
+                0,
+                webpageIntent,
+                PendingIntent.FLAG_IMMUTABLE,
+            )
 
         // Name the method this start was using, like the other status notifications.
-        val msg = context.getString(R.string.wadb_permission_error_notification_content) +
-            " · " + context.getString(startMethodLabelRes(startMethod))
+        val msg =
+            context.getString(R.string.wadb_permission_error_notification_content) +
+                " · " +
+                context.getString(startMethodLabelRes(startMethod))
 
-        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_system_icon)
-            .setContentTitle(context.getString(R.string.wadb_permission_error_notification_title))
-            .setContentText(msg)
-            .setSilent(true)
-            .setContentIntent(pendingWebpageIntent)
-            .setStyle(NotificationCompat.BigTextStyle().bigText(msg))
-            .build()
+        val notification =
+            NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_system_icon)
+                .setContentTitle(context.getString(R.string.wadb_permission_error_notification_title))
+                .setContentText(msg)
+                .setSilent(true)
+                .setContentIntent(pendingWebpageIntent)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(msg))
+                .build()
 
         nm.notify(NOTIFICATION_ID, notification)
     }

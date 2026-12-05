@@ -32,11 +32,10 @@ import moe.shizuku.manager.ui.component.SegmentedListItem
 /**
  * The switch for the sound lock, and what it can and cannot do.
  *
- * One switch, because the feature is one rule: while the keyguard is up, the ringer mode goes
- * back to what it was before the device locked. The screen says the two things a person needs to
- * know before trusting it - it needs a running Shizuku, and it puts a change back a moment after
- * it is made rather than preventing it - because both are the difference between a phone that
- * rings and one that does not.
+ * One switch, because the feature is one rule: while the keyguard is up, the ringer mode goes back to what it was
+ * before the device locked. The screen says the two things a person needs to know before trusting it - it needs a
+ * running Shizuku, and it puts a change back a moment after it is made rather than preventing it - because both are the
+ * difference between a phone that rings and one that does not.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -52,24 +51,25 @@ fun RingerLockScreen(bottomPadding: Dp, onBack: () -> Unit) {
                 IconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
                 }
-            }
+            },
         )
 
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                top = 16.dp,
-                end = 16.dp,
-                bottom = bottomPadding
-            ),
-            verticalArrangement = Arrangement.spacedBy(13.dp)
+            contentPadding =
+                PaddingValues(
+                    start = 16.dp,
+                    top = 16.dp,
+                    end = 16.dp,
+                    bottom = bottomPadding,
+                ),
+            verticalArrangement = Arrangement.spacedBy(13.dp),
         ) {
             item {
                 Text(
                     text = stringResource(R.string.ringer_lock_summary),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodyMedium
+                    style = MaterialTheme.typography.bodyMedium,
                 )
             }
 
@@ -84,8 +84,7 @@ fun RingerLockScreen(bottomPadding: Dp, onBack: () -> Unit) {
                         supportingContent = {
                             Text(
                                 stringResource(
-                                    if (enabled) R.string.ringer_lock_on_summary
-                                    else R.string.ringer_lock_off_summary
+                                    if (enabled) R.string.ringer_lock_on_summary else R.string.ringer_lock_off_summary
                                 )
                             )
                         },
@@ -93,7 +92,7 @@ fun RingerLockScreen(bottomPadding: Dp, onBack: () -> Unit) {
                         onSwitchChange = { checked ->
                             RingerLock.setEnabled(context, checked)
                             enabled = RingerLock.isEnabled()
-                        }
+                        },
                     )
                 }
             }
@@ -102,7 +101,7 @@ fun RingerLockScreen(bottomPadding: Dp, onBack: () -> Unit) {
                 Text(
                     text = stringResource(R.string.ringer_lock_requirements),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    style = MaterialTheme.typography.bodySmall
+                    style = MaterialTheme.typography.bodySmall,
                 )
             }
         }

@@ -7,8 +7,8 @@ import org.junit.Test
 /**
  * What happens to a package name baked into the manifest when the app is hidden under another one.
  *
- * Getting this wrong in one direction leaves a hidden copy that advertises the old name (issue #86:
- * its own actions match no filter), and in the other rewrites a value that merely mentions the name
+ * Getting this wrong in one direction leaves a hidden copy that advertises the old name (issue #86: its own actions
+ * match no filter), and in the other rewrites a value that merely mentions the name
  * - a URL in a meta-data tag, say - into something that no longer means anything.
  */
 class PackageReferenceTest {
@@ -27,7 +27,7 @@ class PackageReferenceTest {
         assertEquals("$new.files", rewrittenPackageReference("$old.files", old, new))
         assertEquals(
             "$new.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION",
-            rewrittenPackageReference("$old.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION", old, new)
+            rewrittenPackageReference("$old.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION", old, new),
         )
     }
 

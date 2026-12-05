@@ -34,12 +34,12 @@ abstract class AuthenticatedReceiver : BroadcastReceiver() {
         if (authToken.isNullOrEmpty()) {
             context.notify(
                 R.string.notification_auth_missing_title,
-                R.string.notification_auth_missing_message
+                R.string.notification_auth_missing_message,
             )
         } else if (authToken != expectedToken) {
             context.notify(
                 R.string.notification_auth_invalid_title,
-                R.string.notification_auth_invalid_message
+                R.string.notification_auth_invalid_message,
             )
         } else {
             onAuthenticated(context, intent)
@@ -53,24 +53,28 @@ abstract class AuthenticatedReceiver : BroadcastReceiver() {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.createChannelCompat(CHANNEL_ID, CHANNEL_NAME, NotificationManager.IMPORTANCE_HIGH)
 
-        val launchIntent = Intent(this, MainActivity::class.java).apply {
-            addFlags(
-                Intent.FLAG_ACTIVITY_NEW_TASK or 
-                Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                Intent.FLAG_ACTIVITY_SINGLE_TOP
+        val launchIntent =
+            Intent(this, MainActivity::class.java).apply {
+                addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+                )
+            }
+        val launchPendingIntent =
+            PendingIntent.getActivity(
+                this,
+                0,
+                launchIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
-        }
-        val launchPendingIntent = PendingIntent.getActivity(
-            this, 0, launchIntent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
 
-        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle(titleStr)
-            .setContentText(messageStr)
-            .setContentIntent(launchPendingIntent)
-            .setAutoCancel(true)
-            .setSmallIcon(R.drawable.ic_system_icon)
-            .build()
+        val notification =
+            NotificationCompat.Builder(this, CHANNEL_ID)
+                .setContentTitle(titleStr)
+                .setContentText(messageStr)
+                .setContentIntent(launchPendingIntent)
+                .setAutoCancel(true)
+                .setSmallIcon(R.drawable.ic_system_icon)
+                .build()
 
         nm.notify(NOTIFICATION_ID, notification)
     }

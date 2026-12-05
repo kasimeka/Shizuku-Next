@@ -26,8 +26,9 @@ private const val kExportedKeySize = 64
 private const val kPairingPacketHeaderSize = 6
 
 private class PeerInfo(
-        val type: Byte,
-        data: ByteArray) {
+    val type: Byte,
+    data: ByteArray,
+) {
 
     val data = ByteArray(kMaxPeerInfoSize - 1)
 
@@ -69,13 +70,14 @@ private class PeerInfo(
 }
 
 private class PairingPacketHeader(
-        val version: Byte,
-        val type: Byte,
-        val payload: Int) {
+    val version: Byte,
+    val type: Byte,
+    val payload: Int,
+) {
 
     enum class Type(val value: Byte) {
         SPAKE2_MSG(0.toByte()),
-        PEER_INFO(1.toByte())
+        PEER_INFO(1.toByte()),
     }
 
     fun writeTo(buffer: ByteBuffer) {
@@ -156,19 +158,23 @@ private class PairingContext private constructor(private val nativePtr: Long) {
             return if (nativePtr != 0L) PairingContext(nativePtr) else null
         }
 
-        @JvmStatic
-        private external fun nativeConstructor(isClient: Boolean, password: ByteArray): Long
+        @JvmStatic private external fun nativeConstructor(isClient: Boolean, password: ByteArray): Long
     }
 }
 
 @RequiresApi(Build.VERSION_CODES.R)
-class AdbPairingClient(private val host: String, private val port: Int, private val pairCode: String, private val key: AdbKey) : Closeable {
+class AdbPairingClient(
+    private val host: String,
+    private val port: Int,
+    private val pairCode: String,
+    private val key: AdbKey,
+) : Closeable {
 
     private enum class State {
         Ready,
         ExchangingMsgs,
         ExchangingPeerInfo,
-        Stopped
+        Stopped,
     }
 
     private lateinit var socket: Socket
@@ -288,16 +294,13 @@ class AdbPairingClient(private val host: String, private val port: Int, private 
     override fun close() {
         try {
             inputStream.close()
-        } catch (e: Throwable) {
-        }
+        } catch (e: Throwable) {}
         try {
             outputStream.close()
-        } catch (e: Throwable) {
-        }
+        } catch (e: Throwable) {}
         try {
             socket.close()
-        } catch (e: Exception) {
-        }
+        } catch (e: Exception) {}
 
         if (state != State.Ready) {
             pairingContext.destroy()
@@ -310,7 +313,6 @@ class AdbPairingClient(private val host: String, private val port: Int, private 
             System.loadLibrary("adb")
         }
 
-        @JvmStatic
-        external fun available(): Boolean
+        @JvmStatic external fun available(): Boolean
     }
 }

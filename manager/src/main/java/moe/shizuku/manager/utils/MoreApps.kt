@@ -1,18 +1,17 @@
 package moe.shizuku.manager.utils
 
-import android.content.ContextWrapper
 import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.net.Uri
 
 /**
  * The community's index of Shizuku modules, which is a website and not something this app owns.
  *
- * It is opened in the browser whenever the device has one, because a list of other people's apps
- * belongs where the rest of the web is: it is bookmarked, shared and read in a browser, and the
- * page is built for one. The screen inside the app is a fallback with a real reason - a device
- * with no browser at all would otherwise have no way to reach the list.
+ * It is opened in the browser whenever the device has one, because a list of other people's apps belongs where the rest
+ * of the web is: it is bookmarked, shared and read in a browser, and the page is built for one. The screen inside the
+ * app is a fallback with a real reason - a device with no browser at all would otherwise have no way to reach the list.
  */
 object MoreApps {
 
@@ -22,12 +21,11 @@ object MoreApps {
     /**
      * Opens the list in the device's browser, and says whether there was one to open it in.
      *
-     * What a browser is here is the platform's own answer and not a guess: an activity that
-     * answers `CATEGORY_APP_BROWSER`. That distinction is the whole point. Almost anything can
-     * register for an `https` link - a document viewer, an office suite, a store page - so a
-     * device can answer this intent perfectly well while having no browser on it at all, and
-     * starting the intent blindly would put a chooser full of the wrong apps on screen instead of
-     * the page. Asking for a browser is the only question with a useful answer.
+     * What a browser is here is the platform's own answer and not a guess: an activity that answers
+     * `CATEGORY_APP_BROWSER`. That distinction is the whole point. Almost anything can register for an `https` link - a
+     * document viewer, an office suite, a store page - so a device can answer this intent perfectly well while having
+     * no browser on it at all, and starting the intent blindly would put a chooser full of the wrong apps on screen
+     * instead of the page. Asking for a browser is the only question with a useful answer.
      */
     fun openInBrowser(context: Context): Boolean {
         val browserPackage = browserPackage(context) ?: return false
@@ -61,11 +59,12 @@ object MoreApps {
         // "no browser" would hand every such device the fallback while a browser sat right there.
         // The first entry is the system's own preference order, so the default is still the one
         // that opens when there is one.
-        val candidates = try {
-            context.packageManager.queryIntentActivities(probe, 0)
-        } catch (tr: Throwable) {
-            emptyList()
-        }
+        val candidates =
+            try {
+                context.packageManager.queryIntentActivities(probe, 0)
+            } catch (tr: Throwable) {
+                emptyList()
+            }
 
         return candidates
             .mapNotNull { it.activityInfo?.packageName }

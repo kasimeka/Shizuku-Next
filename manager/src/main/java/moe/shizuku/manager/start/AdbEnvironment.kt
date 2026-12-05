@@ -72,18 +72,21 @@ data class AdbEnvironment(
 
     /** The environment after [event], with its consequence applied: a server that came through ADB dies with adbd. */
     fun after(event: Event): AdbEnvironment {
-        val next = when (event) {
-            is Event.UsbDebugging -> copy(usbDebugging = event.on)
-            is Event.WirelessDebugging -> copy(wirelessDebugging = event.on)
-            // AdbDebuggingManager watches Wi-Fi only while it serves, and writes the setting back to 0 when it goes.
-            is Event.Wifi -> copy(
-                wifiConnected = event.connected,
-                wirelessDebugging = wirelessDebugging && (event.connected || !wirelessServing),
-            )
-            is Event.TcpPortOpened -> copy(tcpPort = event.port)
-            is Event.ServerStarted -> copy(server = event.kind)
-            Event.ServerStopped -> copy(server = ServerKind.NOT_RUNNING)
-        }
+        val next =
+            when (event) {
+                is Event.UsbDebugging -> copy(usbDebugging = event.on)
+                is Event.WirelessDebugging -> copy(wirelessDebugging = event.on)
+                // AdbDebuggingManager watches Wi-Fi only while it serves, and writes the setting back to 0 when it
+                // goes.
+                is Event.Wifi ->
+                    copy(
+                        wifiConnected = event.connected,
+                        wirelessDebugging = wirelessDebugging && (event.connected || !wirelessServing),
+                    )
+                is Event.TcpPortOpened -> copy(tcpPort = event.port)
+                is Event.ServerStarted -> copy(server = event.kind)
+                Event.ServerStopped -> copy(server = ServerKind.NOT_RUNNING)
+            }
         return if (next.server.dependsOnAdbd && !next.adbdRuns) next.copy(server = ServerKind.NOT_RUNNING) else next
     }
 
@@ -92,7 +95,8 @@ data class AdbEnvironment(
         val next = after(event)
         return listOfNotNull(
             Loss.ShizukuStops.takeIf {
-                event != Event.ServerStopped && server != ServerKind.NOT_RUNNING &&
+                event != Event.ServerStopped &&
+                    server != ServerKind.NOT_RUNNING &&
                     next.server == ServerKind.NOT_RUNNING
             },
             tcpPortListening?.takeIf { next.tcpPortListening == null }?.let { Loss.TcpPortCloses(it.port) },

@@ -8,13 +8,13 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.compose.setContent
-import androidx.fragment.app.FragmentActivity
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.fragment.app.FragmentActivity
 import moe.shizuku.manager.adb.AdbPairingService
 import moe.shizuku.manager.home.showAccessibilityDialog
 import moe.shizuku.manager.receiver.ShizukuReceiverStarter
@@ -27,18 +27,14 @@ import moe.shizuku.manager.utils.EnvironmentUtils
 class MainActivity : FragmentActivity() {
 
     /**
-     * Starting Shizuku is announced in a notification, which also carries the buttons to
-     * retry or cancel the attempt but on Android 13+ the app has to ask for the
-     * notification permission at runtime, or none of it is ever shown.
+     * Starting Shizuku is announced in a notification, which also carries the buttons to retry or cancel the attempt
+     * but on Android 13+ the app has to ask for the notification permission at runtime, or none of it is ever shown.
      */
-    private val notificationPermission =
-        registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
+    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {}
 
     private fun requestNotificationPermission() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
-        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
-            == PackageManager.PERMISSION_GRANTED
-        ) return
+        if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) return
 
         notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
@@ -84,15 +80,16 @@ class MainActivity : FragmentActivity() {
     }
 
     /**
-     * Handles the extras that start Shizuku or ask for the pairing dialog, including the request
-     * sent by the accessibility service when it connects.
+     * Handles the extras that start Shizuku or ask for the pairing dialog, including the request sent by the
+     * accessibility service when it connects.
      */
     private fun handleIntent(intent: Intent?) {
         if (intent == null) return
 
         if (intent.getBooleanExtra(AppConstants.EXTRA_START_SERVICE_VIA_WADB, false)) {
-            (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
-                .cancel(AdbPairingService.NOTIFICATION_ID)
+            (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager).cancel(
+                AdbPairingService.NOTIFICATION_ID
+            )
             ShizukuReceiverStarter.start(this, forceStart = true, userInitiated = true, reason = "wadb-intent")
         }
 

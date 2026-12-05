@@ -10,21 +10,19 @@ import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.verticalScroll
@@ -42,7 +40,6 @@ import androidx.compose.material.icons.outlined.MoreVert
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material.icons.outlined.SelectAll
 import androidx.compose.material.icons.outlined.Sort
-import moe.shizuku.manager.ui.component.AppAlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -83,7 +80,6 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import moe.shizuku.manager.BuildConfig
 import moe.shizuku.manager.R
 import moe.shizuku.manager.files.FileKind
 import moe.shizuku.manager.files.FileOperations
@@ -91,10 +87,11 @@ import moe.shizuku.manager.files.PrivilegedFiles
 import moe.shizuku.manager.files.icon
 import moe.shizuku.manager.files.kindOf
 import moe.shizuku.manager.files.mimeOf
+import moe.shizuku.manager.ui.component.AppAlertDialog
 import moe.shizuku.manager.ui.component.CenteredMessage
 import moe.shizuku.manager.ui.component.PillButton
-import moe.shizuku.manager.ui.component.ScrollToTopButton
 import moe.shizuku.manager.ui.component.PillButtonQuiet
+import moe.shizuku.manager.ui.component.ScrollToTopButton
 import moe.shizuku.manager.ui.component.SegmentedCard
 import moe.shizuku.manager.ui.component.SegmentedListItem
 
@@ -102,7 +99,7 @@ import moe.shizuku.manager.ui.component.SegmentedListItem
 private enum class Sort {
     NAME,
     SIZE,
-    MODIFIED
+    MODIFIED,
 }
 
 /** A question the screen has to ask before it can do something: a name, usually. */
@@ -126,18 +123,17 @@ private sealed interface Ask {
 /**
  * The filesystem, as the shell sees it.
  *
- * The purpose is the directories this app cannot open by itself. `Android/data` is the one
- * everybody wants - an app's own files, where a game keeps its saves and a messenger keeps its
- * downloads - and on any modern Android it is readable only by that app, the shell, and root.
- * Shizuku is the shell, so this screen shows it, and everything it can do it does there too.
+ * The purpose is the directories this app cannot open by itself. `Android/data` is the one everybody wants - an app's
+ * own files, where a game keeps its saves and a messenger keeps its downloads - and on any modern Android it is
+ * readable only by that app, the shell, and root. Shizuku is the shell, so this screen shows it, and everything it can
+ * do it does there too.
  *
- * Tapping a file hands it to whatever app owns that kind of file, through a grant that lasts as
- * long as the intent. That matters more here than in an ordinary file manager: the file is one
- * this app cannot read, so "open with" is the only way to do anything with it at all.
+ * Tapping a file hands it to whatever app owns that kind of file, through a grant that lasts as long as the intent.
+ * That matters more here than in an ordinary file manager: the file is one this app cannot read, so "open with" is the
+ * only way to do anything with it at all.
  *
- * The operations are the app's own work over the service's descriptors - see [FileOperations] -
- * which is what lets a copy of a two-gigabyte folder show how far it has got and take no for an
- * answer part way through.
+ * The operations are the app's own work over the service's descriptors - see [FileOperations] - which is what lets a
+ * copy of a two-gigabyte folder show how far it has got and take no for an answer part way through.
  */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -179,21 +175,21 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
     /**
      * Runs one operation, with the progress and the cancelling it needs.
      *
-     * The state the operation reports into is written from the worker thread deliberately: it is
-     * the operation's own thread that knows how far it has got, and every write here is a single
-     * assignment of an immutable value.
+     * The state the operation reports into is written from the worker thread deliberately: it is the operation's own
+     * thread that knows how far it has got, and every write here is a single assignment of an immutable value.
      */
     fun start(
         stage: FileOperations.Stage,
-        work: suspend ((FileOperations.Progress) -> Unit, () -> Boolean) -> FileOperations.Outcome
+        work: suspend ((FileOperations.Progress) -> Unit, () -> Boolean) -> FileOperations.Outcome,
     ) {
         if (progress != null) return
         cancelling.set(false)
         progress = FileOperations.Progress(stage, "", 0, 0)
         scope.launch {
-            val result = withContext(Dispatchers.IO) {
-                work({ report -> progress = report }, { cancelling.get() })
-            }
+            val result =
+                withContext(Dispatchers.IO) {
+                    work({ report -> progress = report }, { cancelling.get() })
+                }
             progress = null
             if (result is FileOperations.Outcome.Failed) {
                 Toast.makeText(context, result.message, Toast.LENGTH_LONG).show()
@@ -202,9 +198,8 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
         }
     }
 
-    fun selectedPaths(): List<String> = entries.orEmpty()
-        .filter { join(path, it.name) in selected }
-        .map { join(path, it.name) }
+    fun selectedPaths(): List<String> =
+        entries.orEmpty().filter { join(path, it.name) in selected }.map { join(path, it.name) }
 
     LaunchedEffect(path, version) {
         entries = null
@@ -219,18 +214,19 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
     // A selection belongs to the folder it was made in; nothing below this is about the old one.
     LaunchedEffect(path) { selected = emptySet() }
 
-    val shown = remember(entries, sort, descending, showHidden) {
-        val visible = entries.orEmpty().filter { showHidden || !it.name.startsWith(".") }
-        val by = when (sort) {
-            Sort.NAME -> compareBy<PrivilegedFiles.Entry> { it.name.lowercase() }
-            Sort.SIZE -> compareBy { it.size }
-            Sort.MODIFIED -> compareBy { it.modified }
+    val shown =
+        remember(entries, sort, descending, showHidden) {
+            val visible = entries.orEmpty().filter { showHidden || !it.name.startsWith(".") }
+            val by =
+                when (sort) {
+                    Sort.NAME -> compareBy<PrivilegedFiles.Entry> { it.name.lowercase() }
+                    Sort.SIZE -> compareBy { it.size }
+                    Sort.MODIFIED -> compareBy { it.modified }
+                }
+            visible.sortedWith(
+                compareByDescending<PrivilegedFiles.Entry> { it.directory }.then(if (descending) by.reversed() else by)
+            )
         }
-        visible.sortedWith(
-            compareByDescending<PrivilegedFiles.Entry> { it.directory }
-                .then(if (descending) by.reversed() else by)
-        )
-    }
 
     installing?.let { file ->
         InstallerScreen(
@@ -241,7 +237,7 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
                 // An install can replace the package under it, so the listing is read again on
                 // the way back rather than left as it was.
                 version++
-            }
+            },
         )
         return
     }
@@ -256,7 +252,7 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
                     Text(
                         stringResource(R.string.files_selected_count, selected.size),
                         maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+                        overflow = TextOverflow.Ellipsis,
                     )
                 },
                 windowInsets = watchTopAppBarInsets(),
@@ -271,7 +267,7 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
                     IconButton(onClick = { confirmingDelete = true }) {
                         Icon(
                             Icons.Outlined.DeleteOutline,
-                            contentDescription = stringResource(R.string.files_action_delete)
+                            contentDescription = stringResource(R.string.files_action_delete),
                         )
                     }
                     IconButton(onClick = { actionsMenu = true }) {
@@ -284,7 +280,7 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
                             onClick = {
                                 actionsMenu = false
                                 selected = shown.map { join(path, it.name) }.toSet()
-                            }
+                            },
                         )
                         if (selected.size == 1) {
                             DropdownMenuItem(
@@ -296,7 +292,7 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
                                     actionsMenu = false
                                     val only = selectedPaths().firstOrNull() ?: return@DropdownMenuItem
                                     ask = Ask.Rename(only.substringAfterLast('/'))
-                                }
+                                },
                             )
                         }
                         DropdownMenuItem(
@@ -306,7 +302,7 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
                                 actionsMenu = false
                                 clipboard = selectedPaths() to false
                                 selected = emptySet()
-                            }
+                            },
                         )
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.files_action_cut)) },
@@ -315,7 +311,7 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
                                 actionsMenu = false
                                 clipboard = selectedPaths() to true
                                 selected = emptySet()
-                            }
+                            },
                         )
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.files_action_compress)) },
@@ -330,20 +326,20 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
                                             archive,
                                             join(
                                                 path,
-                                                archive.substringAfterLast('/').removeSuffix(".zip")
+                                                archive.substringAfterLast('/').removeSuffix(".zip"),
                                             ),
                                             report,
-                                            cancelled
+                                            cancelled,
                                         )
                                     }
                                 } else if (only.isNotEmpty()) {
                                     ask = Ask.Archive(defaultArchiveName(only))
                                 }
                                 selected = emptySet()
-                            }
+                            },
                         )
                     }
-                }
+                },
             )
         } else {
             TopAppBar(
@@ -356,41 +352,43 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
                 },
                 actions = {
                     clipboard?.let { (paths, cut) ->
-                        IconButton(onClick = {
-                            val target = paths
-                            start(
-                                if (cut) FileOperations.Stage.MOVING else FileOperations.Stage.COPYING
-                            ) { report, cancelled ->
-                                if (cut) {
-                                    FileOperations.move(target, path, report, cancelled)
-                                } else {
-                                    FileOperations.copy(target, path, report, cancelled)
+                        IconButton(
+                            onClick = {
+                                val target = paths
+                                start(if (cut) FileOperations.Stage.MOVING else FileOperations.Stage.COPYING) {
+                                    report,
+                                    cancelled ->
+                                    if (cut) {
+                                        FileOperations.move(target, path, report, cancelled)
+                                    } else {
+                                        FileOperations.copy(target, path, report, cancelled)
+                                    }
                                 }
+                                // A cut is spent once it is pasted; a copy is not, so the same files
+                                // can be dropped into a second folder afterwards.
+                                if (cut) clipboard = null
+                                selected = emptySet()
                             }
-                            // A cut is spent once it is pasted; a copy is not, so the same files
-                            // can be dropped into a second folder afterwards.
-                            if (cut) clipboard = null
-                            selected = emptySet()
-                        }) {
+                        ) {
                             Icon(
                                 Icons.Outlined.ContentPaste,
-                                contentDescription = stringResource(
-                                    if (cut) R.string.files_action_paste_move
-                                    else R.string.files_action_paste_copy
-                                )
+                                contentDescription =
+                                    stringResource(
+                                        if (cut) R.string.files_action_paste_move else R.string.files_action_paste_copy
+                                    ),
                             )
                         }
                     }
                     IconButton(onClick = { ask = Ask.Folder() }) {
                         Icon(
                             Icons.Outlined.CreateNewFolder,
-                            contentDescription = stringResource(R.string.files_action_new_folder)
+                            contentDescription = stringResource(R.string.files_action_new_folder),
                         )
                     }
                     IconButton(onClick = { sortMenu = true }) {
                         Icon(
                             Icons.Outlined.Sort,
-                            contentDescription = stringResource(R.string.files_sort)
+                            contentDescription = stringResource(R.string.files_sort),
                         )
                     }
                     DropdownMenu(expanded = sortMenu, onDismissRequest = { sortMenu = false }) {
@@ -407,7 +405,10 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
                                         )
                                     )
                                 },
-                                onClick = { sort = option; sortMenu = false }
+                                onClick = {
+                                    sort = option
+                                    sortMenu = false
+                                },
                             )
                         }
                         DropdownMenuItem(
@@ -419,27 +420,32 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
                                     )
                                 )
                             },
-                            onClick = { descending = !descending; sortMenu = false }
+                            onClick = {
+                                descending = !descending
+                                sortMenu = false
+                            },
                         )
                         DropdownMenuItem(
                             text = {
                                 Text(
                                     stringResource(
-                                        if (showHidden) R.string.files_hide_hidden
-                                        else R.string.files_show_hidden
+                                        if (showHidden) R.string.files_hide_hidden else R.string.files_show_hidden
                                     )
                                 )
                             },
-                            onClick = { showHidden = !showHidden; sortMenu = false }
+                            onClick = {
+                                showHidden = !showHidden
+                                sortMenu = false
+                            },
                         )
                     }
                     IconButton(onClick = { version++ }) {
                         Icon(
                             Icons.Outlined.Refresh,
-                            contentDescription = stringResource(R.string.device_refresh)
+                            contentDescription = stringResource(R.string.device_refresh),
                         )
                     }
-                }
+                },
             )
         }
 
@@ -450,24 +456,24 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 4.dp)
+            modifier =
+                Modifier.fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
         )
 
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 4.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            modifier =
+                Modifier.fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Roots.forEach { root ->
                 RootChip(
                     label = stringResource(root.label),
                     selected = path == root.path,
-                    onClick = { path = root.path }
+                    onClick = { path = root.path },
                 )
             }
         }
@@ -476,110 +482,109 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
         when {
             current == null && failure == null -> CenteredMessage { LoadingIndicator() }
 
-            !PrivilegedFiles.isAvailable() -> CenteredMessage {
-                Text(
-                    text = stringResource(R.string.files_needs_shizuku),
-                    style = MaterialTheme.typography.bodyMedium,
-                    textAlign = TextAlign.Center
-                )
-            }
+            !PrivilegedFiles.isAvailable() ->
+                CenteredMessage {
+                    Text(
+                        text = stringResource(R.string.files_needs_shizuku),
+                        style = MaterialTheme.typography.bodyMedium,
+                        textAlign = TextAlign.Center,
+                    )
+                }
 
             // A refusal is the platform's, and it is worth showing rather than flattening into
             // "empty": /data as the shell is denied, and saying so is the answer to the question
             // that sent somebody here.
-            failure != null -> CenteredMessage {
-                Text(
-                    text = stringResource(R.string.files_failed, path) +
-                        "\n\n" + failure.orEmpty(),
-                    style = MaterialTheme.typography.bodyMedium,
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            shown.isEmpty() -> CenteredMessage {
-                Text(
-                    text = stringResource(
-                        if (!showHidden && current.orEmpty().isNotEmpty()) {
-                            R.string.files_all_hidden
-                        } else {
-                            R.string.files_empty
-                        }
-                    ),
-                    style = MaterialTheme.typography.bodyMedium,
-                    textAlign = TextAlign.Center,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            else -> {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f)
-                ) {
-                val listState = rememberLazyListState()
-                LazyColumn(
-                    state = listState,
-                    modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    top = 4.dp,
-                    end = 16.dp,
-                    bottom = bottomPadding
-                ),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                File(path).parent?.let { parent ->
-                    item {
-                        FileRow(
-                            // The app's own back arrow rather than an up arrow: this row and the
-                            // button in the bar do the same thing one level apart, and they read
-                            // as the same control when they are drawn as the same mark.
-                            //
-                            // Where it goes is not written beside it: the path at the top of the
-                            // screen is where you are, and its last part is the folder this row
-                            // leaves for - saying it twice is what made this row read as a second
-                            // heading rather than as a way out.
-                            icon = Icons.AutoMirrored.Filled.ArrowBack,
-                            name = "..",
-                            detail = null,
-                            selected = false,
-                            selecting = selecting,
-                            onClick = { path = parent },
-                            onLongClick = {}
-                        )
-                    }
-                }
-
-                items(shown, key = { it.name }) { entry ->
-                    val full = join(path, entry.name)
-                    FileRow(
-                        icon = kindOf(entry.name, entry.directory).icon,
-                        name = entry.name,
-                        detail = if (entry.directory) null else detail(entry),
-                        selected = full in selected,
-                        selecting = selecting,
-                        onClick = {
-                            when {
-                                selecting -> selected = toggle(selected, full)
-                                entry.directory -> path = full
-                                kindOf(entry.name, false) == FileKind.PACKAGE -> installing = full
-                                !openWith(context, full, entry.name) ->
-                                    preview = Preview.Loading(full)
-                            }
-                        },
-                        onLongClick = { selected = toggle(selected, full) }
+            failure != null ->
+                CenteredMessage {
+                    Text(
+                        text = stringResource(R.string.files_failed, path) + "\n\n" + failure.orEmpty(),
+                        style = MaterialTheme.typography.bodyMedium,
+                        textAlign = TextAlign.Center,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-            }
 
-            ScrollToTopButton(
-                listState = listState,
-                bottomPadding = bottomPadding,
-                modifier = Modifier.align(Alignment.BottomEnd)
-            )
-            }
+            shown.isEmpty() ->
+                CenteredMessage {
+                    Text(
+                        text =
+                            stringResource(
+                                if (!showHidden && current.orEmpty().isNotEmpty()) {
+                                    R.string.files_all_hidden
+                                } else {
+                                    R.string.files_empty
+                                }
+                            ),
+                        style = MaterialTheme.typography.bodyMedium,
+                        textAlign = TextAlign.Center,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
+            else -> {
+                Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
+                    val listState = rememberLazyListState()
+                    LazyColumn(
+                        state = listState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding =
+                            PaddingValues(
+                                start = 16.dp,
+                                top = 4.dp,
+                                end = 16.dp,
+                                bottom = bottomPadding,
+                            ),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        File(path).parent?.let { parent ->
+                            item {
+                                FileRow(
+                                    // The app's own back arrow rather than an up arrow: this row and the
+                                    // button in the bar do the same thing one level apart, and they read
+                                    // as the same control when they are drawn as the same mark.
+                                    //
+                                    // Where it goes is not written beside it: the path at the top of the
+                                    // screen is where you are, and its last part is the folder this row
+                                    // leaves for - saying it twice is what made this row read as a second
+                                    // heading rather than as a way out.
+                                    icon = Icons.AutoMirrored.Filled.ArrowBack,
+                                    name = "..",
+                                    detail = null,
+                                    selected = false,
+                                    selecting = selecting,
+                                    onClick = { path = parent },
+                                    onLongClick = {},
+                                )
+                            }
+                        }
+
+                        items(shown, key = { it.name }) { entry ->
+                            val full = join(path, entry.name)
+                            FileRow(
+                                icon = kindOf(entry.name, entry.directory).icon,
+                                name = entry.name,
+                                detail = if (entry.directory) null else detail(entry),
+                                selected = full in selected,
+                                selecting = selecting,
+                                onClick = {
+                                    when {
+                                        selecting -> selected = toggle(selected, full)
+                                        entry.directory -> path = full
+                                        kindOf(entry.name, false) == FileKind.PACKAGE -> installing = full
+                                        !openWith(context, full, entry.name) -> preview = Preview.Loading(full)
+                                    }
+                                },
+                                onLongClick = { selected = toggle(selected, full) },
+                            )
+                        }
+                    }
+
+                    ScrollToTopButton(
+                        listState = listState,
+                        bottomPadding = bottomPadding,
+                        modifier = Modifier.align(Alignment.BottomEnd),
+                    )
+                }
             }
         }
     }
@@ -588,7 +593,7 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
         PreviewDialog(
             preview = shown,
             onDismiss = { preview = null },
-            onLoaded = { loaded -> preview = loaded }
+            onLoaded = { loaded -> preview = loaded },
         )
     }
 
@@ -610,24 +615,27 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
                         val to = join(path, trimmed)
                         start(FileOperations.Stage.MOVING) { _, _ ->
                             runCatching {
-                                if (PrivilegedFiles.rename(from, to)) {
-                                    FileOperations.Outcome.Done
-                                } else {
-                                    FileOperations.Outcome.Failed("could not rename to $trimmed")
+                                    if (PrivilegedFiles.rename(from, to)) {
+                                        FileOperations.Outcome.Done
+                                    } else {
+                                        FileOperations.Outcome.Failed("could not rename to $trimmed")
+                                    }
                                 }
-                            }.getOrElse { FileOperations.Outcome.Failed(it.message ?: "rename failed") }
+                                .getOrElse { FileOperations.Outcome.Failed(it.message ?: "rename failed") }
                         }
                         selected = emptySet()
                     }
 
-                    is Ask.Folder -> start(FileOperations.Stage.MOVING) { _, _ ->
-                        runCatching {
-                            PrivilegedFiles.mkdir(join(path, trimmed))
-                            FileOperations.Outcome.Done
-                        }.getOrElse {
-                            FileOperations.Outcome.Failed(it.message ?: "could not make the folder")
+                    is Ask.Folder ->
+                        start(FileOperations.Stage.MOVING) { _, _ ->
+                            runCatching {
+                                    PrivilegedFiles.mkdir(join(path, trimmed))
+                                    FileOperations.Outcome.Done
+                                }
+                                .getOrElse {
+                                    FileOperations.Outcome.Failed(it.message ?: "could not make the folder")
+                                }
                         }
-                    }
 
                     is Ask.Archive -> {
                         val target = join(path, ensureZipSuffix(trimmed))
@@ -637,7 +645,7 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
                         }
                     }
                 }
-            }
+            },
         )
     }
 
@@ -648,20 +656,24 @@ fun FilesScreen(bottomPadding: Dp, onBack: () -> Unit) {
             title = { Text(stringResource(R.string.files_dialog_delete_title, count)) },
             text = { Text(stringResource(R.string.files_dialog_delete_message)) },
             confirmButton = {
-                PillButton(onClick = {
-                    confirmingDelete = false
-                    val targets = selectedPaths()
-                    selected = emptySet()
-                    start(FileOperations.Stage.DELETING) { report, _ ->
-                        FileOperations.remove(targets, report)
+                PillButton(
+                    onClick = {
+                        confirmingDelete = false
+                        val targets = selectedPaths()
+                        selected = emptySet()
+                        start(FileOperations.Stage.DELETING) { report, _ ->
+                            FileOperations.remove(targets, report)
+                        }
                     }
-                }) { Text(stringResource(R.string.files_action_delete)) }
+                ) {
+                    Text(stringResource(R.string.files_action_delete))
+                }
             },
             dismissButton = {
                 PillButtonQuiet(onClick = { confirmingDelete = false }) {
                     Text(stringResource(android.R.string.cancel))
                 }
-            }
+            },
         )
     }
 }
@@ -676,16 +688,17 @@ private fun FileRow(
     selected: Boolean,
     selecting: Boolean,
     onClick: () -> Unit,
-    onLongClick: () -> Unit
+    onLongClick: () -> Unit,
 ) {
     SegmentedCard(
         // A selected row tints its card, so a multi-select pass reads at a glance instead of
         // needing the checkbox to be spotted on every row.
-        color = if (selected) {
-            MaterialTheme.colorScheme.secondaryContainer
-        } else {
-            MaterialTheme.colorScheme.surfaceContainerHigh
-        }
+        color =
+            if (selected) {
+                MaterialTheme.colorScheme.secondaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceContainerHigh
+            }
     ) {
         SegmentedListItem(
             modifier = Modifier.combinedClickable(onClick = onClick, onLongClick = onLongClick),
@@ -702,7 +715,7 @@ private fun FileRow(
                     Checkbox(checked = selected, onCheckedChange = null)
                 }
             },
-            centerSlots = true
+            centerSlots = true,
         )
     }
 }
@@ -710,41 +723,41 @@ private fun FileRow(
 /**
  * A place to start from.
  *
- * The chips the app's lists use carry a count of what they hold, which is the wrong shape here -
- * a folder's size is not known until it is listed, and a chip reading "0" beside "Internal" says
- * something untrue about it.
+ * The chips the app's lists use carry a count of what they hold, which is the wrong shape here - a folder's size is not
+ * known until it is listed, and a chip reading "0" beside "Internal" says something untrue about it.
  */
 @Composable
 private fun RootChip(label: String, selected: Boolean, onClick: () -> Unit) {
     Surface(
-        modifier = Modifier
-            .height(34.dp)
-            .clip(MaterialTheme.shapes.large)
-            .selectable(selected = selected, onClick = onClick),
+        modifier =
+            Modifier.height(34.dp).clip(MaterialTheme.shapes.large).selectable(selected = selected, onClick = onClick),
         shape = MaterialTheme.shapes.large,
-        color = if (selected) {
-            MaterialTheme.colorScheme.secondaryContainer
-        } else {
-            Color.Transparent
-        },
-        border = BorderStroke(
-            1.dp,
-            if (selected) Color.Transparent else MaterialTheme.colorScheme.outlineVariant
-        )
+        color =
+            if (selected) {
+                MaterialTheme.colorScheme.secondaryContainer
+            } else {
+                Color.Transparent
+            },
+        border =
+            BorderStroke(
+                1.dp,
+                if (selected) Color.Transparent else MaterialTheme.colorScheme.outlineVariant,
+            ),
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 14.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 label,
                 style = MaterialTheme.typography.labelLarge,
                 maxLines = 1,
-                color = if (selected) {
-                    MaterialTheme.colorScheme.onSecondaryContainer
-                } else {
-                    MaterialTheme.colorScheme.onSurfaceVariant
-                }
+                color =
+                    if (selected) {
+                        MaterialTheme.colorScheme.onSecondaryContainer
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
             )
         }
     }
@@ -780,16 +793,14 @@ private fun ProgressDialog(progress: FileOperations.Progress, onCancel: () -> Un
                 } else {
                     LinearProgressIndicator(
                         progress = { fraction },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(8.dp)
+                        modifier = Modifier.fillMaxWidth().height(8.dp),
                     )
                 }
             }
         },
         confirmButton = {
             PillButton(onClick = onCancel) { Text(stringResource(android.R.string.cancel)) }
-        }
+        },
     )
 }
 
@@ -806,7 +817,7 @@ private fun NameDialog(ask: Ask, onDismiss: () -> Unit, onConfirm: (String) -> U
                 value = value,
                 onValueChange = { value = it },
                 label = { Text(stringResource(R.string.files_field_name)) },
-                singleLine = true
+                singleLine = true,
             )
         },
         confirmButton = {
@@ -814,32 +825,34 @@ private fun NameDialog(ask: Ask, onDismiss: () -> Unit, onConfirm: (String) -> U
         },
         dismissButton = {
             PillButtonQuiet(onClick = onDismiss) { Text(stringResource(android.R.string.cancel)) }
-        }
+        },
     )
 }
 
 /**
  * Hands the file to another app.
  *
- * The uri points at this app's own provider, and the flag is what lets the receiving app read
- * through it - the grant is scoped to the uri and lasts as long as the intent, so nothing is
- * exposed to anybody the user did not just hand a file to.
+ * The uri points at this app's own provider, and the flag is what lets the receiving app read through it - the grant is
+ * scoped to the uri and lasts as long as the intent, so nothing is exposed to anybody the user did not just hand a file
+ * to.
  *
  * Returns whether anything took it, so the caller can fall back to showing the file.
  */
 private fun openWith(context: Context, path: String, name: String): Boolean {
-    val uri = Uri.Builder()
-        .scheme("content")
-        // The authority as it is now: the rename rewrites the manifest's authorities to the new
-        // package, so a URI built from the build-time id addresses a provider that is not there.
-        .authority("${context.packageName}.files")
-        .path(path)
-        .build()
+    val uri =
+        Uri.Builder()
+            .scheme("content")
+            // The authority as it is now: the rename rewrites the manifest's authorities to the new
+            // package, so a URI built from the build-time id addresses a provider that is not there.
+            .authority("${context.packageName}.files")
+            .path(path)
+            .build()
 
-    val intent = Intent(Intent.ACTION_VIEW)
-        .setDataAndType(uri, mimeOf(name))
-        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    val intent =
+        Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, mimeOf(name))
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
     return runCatching { context.startActivity(intent) }.isSuccess
 }
@@ -847,15 +860,16 @@ private fun openWith(context: Context, path: String, name: String): Boolean {
 /**
  * Reads the start of a file for the preview dialog.
  *
- * Off the main thread and capped, because this is a path the app has no idea about: a directory
- * entry saying 40 GB is a real thing in `/proc` and reading it would be the end of the app.
+ * Off the main thread and capped, because this is a path the app has no idea about: a directory entry saying 40 GB is a
+ * real thing in `/proc` and reading it would be the end of the app.
  */
 private fun loadPreview(path: String): Preview {
-    val descriptor = try {
-        PrivilegedFiles.openRead(path)
-    } catch (t: Throwable) {
-        return Preview.Unreadable(path)
-    }
+    val descriptor =
+        try {
+            PrivilegedFiles.openRead(path)
+        } catch (t: Throwable) {
+            return Preview.Unreadable(path)
+        }
 
     return try {
         ParcelFileDescriptor.AutoCloseInputStream(descriptor).use { input -> readHead(input, path) }
@@ -886,15 +900,18 @@ private fun readHead(input: java.io.InputStream, path: String): Preview {
 /**
  * What the preview dialog is showing, including the two states before there is anything to.
  *
- * The names avoid `Text`, which in this file would be the Material composable rather than the
- * state: a state called Text inside a @Composable reads as the thing that draws it.
+ * The names avoid `Text`, which in this file would be the Material composable rather than the state: a state called
+ * Text inside a @Composable reads as the thing that draws it.
  */
 private sealed interface Preview {
     val path: String
 
     data class Loading(override val path: String) : Preview
+
     data class Shown(override val path: String, val text: String, val truncated: Boolean) : Preview
+
     data class NotText(override val path: String) : Preview
+
     data class Unreadable(override val path: String) : Preview
 }
 
@@ -914,30 +931,29 @@ private fun PreviewDialog(preview: Preview, onDismiss: () -> Unit, onLoaded: (Pr
             Text(
                 preview.path.substringAfterLast('/'),
                 maxLines = 1,
-                overflow = TextOverflow.Ellipsis
+                overflow = TextOverflow.Ellipsis,
             )
         },
         text = {
             when (preview) {
                 is Preview.Loading -> LoadingIndicator()
 
-                is Preview.Shown -> Column(
-                    modifier = Modifier.verticalScroll(rememberScrollState())
-                ) {
-                    Text(
-                        text = preview.text,
-                        style = MaterialTheme.typography.bodySmall,
-                        fontFamily = FontFamily.Monospace
-                    )
-                    if (preview.truncated) {
-                        Spacer(modifier = Modifier.height(8.dp))
+                is Preview.Shown ->
+                    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
                         Text(
-                            text = stringResource(R.string.files_preview_truncated),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = preview.text,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = FontFamily.Monospace,
                         )
+                        if (preview.truncated) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = stringResource(R.string.files_preview_truncated),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
-                }
 
                 is Preview.NotText -> Text(stringResource(R.string.files_preview_binary))
 
@@ -946,7 +962,7 @@ private fun PreviewDialog(preview: Preview, onDismiss: () -> Unit, onLoaded: (Pr
         },
         confirmButton = {
             PillButton(onClick = onDismiss) { Text(stringResource(android.R.string.ok)) }
-        }
+        },
     )
 }
 
@@ -955,35 +971,35 @@ private data class Root(val path: String, val label: Int)
 
 private val Internal = "/sdcard"
 
-private val Roots = listOf(
-    Root(Internal, R.string.files_root_internal),
-    Root("/sdcard/Android/data", R.string.files_root_app_data),
-    Root("/sdcard/Android/obb", R.string.files_root_app_obb),
-    // Where the shell itself keeps things, and where every instruction that starts a daemon or
-    // pushes a binary into place points: somewhere an app can neither read nor write.
-    Root("/data/local/tmp", R.string.files_root_tmp),
-    Root("/system", R.string.files_root_system),
-    Root("/", R.string.files_root_root)
-)
+private val Roots =
+    listOf(
+        Root(Internal, R.string.files_root_internal),
+        Root("/sdcard/Android/data", R.string.files_root_app_data),
+        Root("/sdcard/Android/obb", R.string.files_root_app_obb),
+        // Where the shell itself keeps things, and where every instruction that starts a daemon or
+        // pushes a binary into place points: somewhere an app can neither read nor write.
+        Root("/data/local/tmp", R.string.files_root_tmp),
+        Root("/system", R.string.files_root_system),
+        Root("/", R.string.files_root_root),
+    )
 
 /** How much of a file the preview reads. Enough for a config, a log tail or a script. */
 private const val PreviewLimit = 64 * 1024
 
-private fun join(parent: String, name: String): String =
-    if (parent.endsWith("/")) parent + name else "$parent/$name"
+private fun join(parent: String, name: String): String = if (parent.endsWith("/")) parent + name else "$parent/$name"
 
 private fun toggle(selection: Set<String>, path: String): Set<String> =
     if (path in selection) selection - path else selection + path
 
 /** What to call a new zip: one item's name, or the count when several were picked. */
-private fun defaultArchiveName(paths: List<String>): String = when {
-    paths.isEmpty() -> "archive"
-    paths.size == 1 -> paths.first().substringAfterLast('/')
-    else -> "${paths.size} items"
-}
+private fun defaultArchiveName(paths: List<String>): String =
+    when {
+        paths.isEmpty() -> "archive"
+        paths.size == 1 -> paths.first().substringAfterLast('/')
+        else -> "${paths.size} items"
+    }
 
-private fun ensureZipSuffix(name: String): String =
-    if (name.endsWith(".zip", ignoreCase = true)) name else "$name.zip"
+private fun ensureZipSuffix(name: String): String = if (name.endsWith(".zip", ignoreCase = true)) name else "$name.zip"
 
 /** Size and date on one line: the two things that decide whether a file is the one you want. */
 private fun detail(entry: PrivilegedFiles.Entry): String {
@@ -992,9 +1008,10 @@ private fun detail(entry: PrivilegedFiles.Entry): String {
 }
 
 /** Sizes as a person reads them, because a byte count in a list is a number nobody parses. */
-private fun sizeText(bytes: Long): String = when {
-    bytes < 1024 -> "$bytes B"
-    bytes < 1024 * 1024 -> String.format(java.util.Locale.US, "%.1f KB", bytes / 1024.0)
-    bytes < 1024 * 1024 * 1024 -> String.format(java.util.Locale.US, "%.1f MB", bytes / (1024.0 * 1024))
-    else -> String.format(java.util.Locale.US, "%.1f GB", bytes / (1024.0 * 1024 * 1024))
-}
+private fun sizeText(bytes: Long): String =
+    when {
+        bytes < 1024 -> "$bytes B"
+        bytes < 1024 * 1024 -> String.format(java.util.Locale.US, "%.1f KB", bytes / 1024.0)
+        bytes < 1024 * 1024 * 1024 -> String.format(java.util.Locale.US, "%.1f MB", bytes / (1024.0 * 1024))
+        else -> String.format(java.util.Locale.US, "%.1f GB", bytes / (1024.0 * 1024 * 1024))
+    }

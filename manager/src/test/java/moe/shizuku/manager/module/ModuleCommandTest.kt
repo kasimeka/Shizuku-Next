@@ -1,24 +1,22 @@
 package moe.shizuku.manager.module
 
+import java.io.File
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
-import java.io.File
 
 /**
  * The command a module's script is run as.
  *
- * This string is the whole of the module's contract: the environment variables it may rely on, the
- * directory it is run from, and nothing else. A module in this format is written against the names
- * here, so they are asserted rather than assumed - a typo in one of them is a module that silently
- * finds nothing where it expects itself to be.
+ * This string is the whole of the module's contract: the environment variables it may rely on, the directory it is run
+ * from, and nothing else. A module in this format is written against the names here, so they are asserted rather than
+ * assumed - a typo in one of them is a module that silently finds nothing where it expects itself to be.
  */
 class ModuleCommandTest {
 
-    @get:Rule
-    val folder = TemporaryFolder()
+    @get:Rule val folder = TemporaryFolder()
 
     private fun module(name: String = "my-module"): AdbModule {
         val dir = folder.newFolder(name)
@@ -32,7 +30,7 @@ class ModuleCommandTest {
             script = File(module.directory, "action.sh"),
             mode = mode,
             trusted = false,
-            background = false
+            background = false,
         )
 
     @Test
@@ -62,13 +60,14 @@ class ModuleCommandTest {
     fun `trust and background are passed as the 1 or 0 the format uses`() {
         val module = module()
 
-        val command = moduleScriptCommand(
-            module = module,
-            script = File(module.directory, "service.sh"),
-            mode = ModuleAccessMode.FULL,
-            trusted = true,
-            background = true
-        )
+        val command =
+            moduleScriptCommand(
+                module = module,
+                script = File(module.directory, "service.sh"),
+                mode = ModuleAccessMode.FULL,
+                trusted = true,
+                background = true,
+            )
 
         assertTrue(command.contains("SHIZUKU_MODULE_TRUSTED=1"))
         assertTrue(command.contains("SHIZUKU_MODULE_BACKGROUND=1"))

@@ -5,8 +5,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
- * The force-dark engine is shell strings, and a shell string is where a feature like this goes
- * quietly wrong: a switch named wrongly is a switch that is never read, and nothing fails.
+ * The force-dark engine is shell strings, and a shell string is where a feature like this goes quietly wrong: a switch
+ * named wrongly is a switch that is never read, and nothing fails.
  */
 class ForceDarkTest {
 
@@ -33,8 +33,8 @@ class ForceDarkTest {
     }
 
     /**
-     * `cmd uimode night` takes words and the setting stores numbers, and the two numberings are the
-     * part that is easy to get backwards: 2 is dark, 1 is light, and 0 is the schedule.
+     * `cmd uimode night` takes words and the setting stores numbers, and the two numberings are the part that is easy
+     * to get backwards: 2 is dark, 1 is light, and 0 is the schedule.
      */
     @Test
     fun `the stored night mode becomes the word the command wants`() {

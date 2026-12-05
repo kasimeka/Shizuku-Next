@@ -2,7 +2,6 @@ package moe.shizuku.manager.ui.screen
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -46,13 +45,12 @@ import moe.shizuku.manager.ui.component.ScrollToTopButton
 /**
  * A module's action, on its own screen.
  *
- * Their screen, and their reason for having one: an action is something a person sits and watches,
- * and what it printed is what they came for - so the output stays on the screen instead of leaving
- * with a dialog, it appears while the script is still printing rather than after it stops, and
- * running it again is one button in the bar.
+ * Their screen, and their reason for having one: an action is something a person sits and watches, and what it printed
+ * is what they came for - so the output stays on the screen instead of leaving with a dialog, it appears while the
+ * script is still printing rather than after it stops, and running it again is one button in the bar.
  *
- * The command still goes through the review first, which is this fork's own rule and not theirs:
- * an action here runs as shell through Shizuku rather than as root.
+ * The command still goes through the review first, which is this fork's own rule and not theirs: an action here runs as
+ * shell through Shizuku rather than as root.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -85,9 +83,10 @@ fun ModuleActionScreen(module: AdbModule, onBack: () -> Unit) {
 
             // The console fills while the script runs: each piece is appended as it is read,
             // instead of everything appearing at once when the script is already over.
-            val result = AdbModuleManager.runAction(module, approve) { piece ->
-                output += piece
-            }
+            val result =
+                AdbModuleManager.runAction(module, approve) { piece ->
+                    output += piece
+                }
 
             // A script that printed nothing is still a script that finished, and this is how the
             // console said so when the whole output arrived at the end.
@@ -112,74 +111,69 @@ fun ModuleActionScreen(module: AdbModule, onBack: () -> Unit) {
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-    Column(modifier = Modifier.fillMaxSize()) {
-        TopAppBar(
-            title = { Text(module.name) },
-            windowInsets = watchTopAppBarInsets(),
-            navigationIcon = {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
-                }
-            },
-            actions = {
-                if (running) {
-                    // The bar's one button stops the run it started. A script that will not end on
-                    // its own is the reason to have it, and the bar's progress line says which
-                    // state this button is in without the icon having to.
-                    IconButton(onClick = { AdbModuleManager.stopAction(module) }) {
-                        Icon(
-                            imageVector = Icons.Outlined.Stop,
-                            contentDescription = stringResource(R.string.modules_action_stop)
-                        )
+        Column(modifier = Modifier.fillMaxSize()) {
+            TopAppBar(
+                title = { Text(module.name) },
+                windowInsets = watchTopAppBarInsets(),
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
                     }
-                } else {
-                    IconButton(onClick = { run() }) {
-                        Icon(
-                            imageVector = Icons.Outlined.PlayArrow,
-                            contentDescription = stringResource(R.string.modules_action_run)
-                        )
+                },
+                actions = {
+                    if (running) {
+                        // The bar's one button stops the run it started. A script that will not end on
+                        // its own is the reason to have it, and the bar's progress line says which
+                        // state this button is in without the icon having to.
+                        IconButton(onClick = { AdbModuleManager.stopAction(module) }) {
+                            Icon(
+                                imageVector = Icons.Outlined.Stop,
+                                contentDescription = stringResource(R.string.modules_action_stop),
+                            )
+                        }
+                    } else {
+                        IconButton(onClick = { run() }) {
+                            Icon(
+                                imageVector = Icons.Outlined.PlayArrow,
+                                contentDescription = stringResource(R.string.modules_action_run),
+                            )
+                        }
                     }
-                }
+                },
+            )
+
+            if (running) {
+                LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
             }
-        )
 
-        if (running) {
-            LinearWavyProgressIndicator(modifier = Modifier.fillMaxWidth())
-        }
+            exitCode?.let { code ->
+                Text(
+                    text = stringResource(R.string.modules_result_exit, code),
+                    style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp),
+                )
+            }
 
-        exitCode?.let { code ->
-            Text(
-                text = stringResource(R.string.modules_result_exit, code),
-                style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.padding(start = 16.dp, top = 12.dp, end = 16.dp)
-            )
-        }
-
-        // Their console: what the script printed, in the font it printed in.
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            color = MaterialTheme.colorScheme.surfaceVariant,
-            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
-            shape = MaterialTheme.shapes.large
-        ) {
-            Text(
-                text = output,
-                style = MaterialTheme.typography.bodySmall,
-                fontFamily = FontFamily.Monospace,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(consoleScroll)
-                    .padding(14.dp)
-            )
-        }
+            // Their console: what the script printed, in the font it printed in.
+            Surface(
+                modifier = Modifier.fillMaxWidth().padding(16.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                shape = MaterialTheme.shapes.large,
+            ) {
+                Text(
+                    text = output,
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                    modifier = Modifier.fillMaxWidth().verticalScroll(consoleScroll).padding(14.dp),
+                )
+            }
         }
 
         ScrollToTopButton(
             scrollState = consoleScroll,
             bottomPadding = 16.dp,
-            modifier = Modifier.align(Alignment.BottomEnd)
+            modifier = Modifier.align(Alignment.BottomEnd),
         )
     }
 
@@ -195,7 +189,7 @@ fun ModuleActionScreen(module: AdbModule, onBack: () -> Unit) {
                 pendingCommand = null
                 approval?.complete(false)
                 approval = null
-            }
+            },
         )
     }
 }

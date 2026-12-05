@@ -3,6 +3,9 @@ package moe.shizuku.manager.settings
 import android.content.Context
 import android.content.SharedPreferences
 import android.net.Uri
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import moe.shizuku.manager.BuildConfig
 import moe.shizuku.manager.ShizukuSettings
 import moe.shizuku.manager.accessibility.AccessibilityKeepAlive
@@ -16,18 +19,14 @@ import moe.shizuku.manager.worker.UpdateCheckWorker
 import org.json.JSONArray
 import org.json.JSONObject
 import rikka.shizuku.Shizuku
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 
 /**
  * A file the user can keep of everything they configured, and put back after a reinstall.
  *
- * The preference files are written by name rather than through the app's own getters, because
- * this has to include the Labs lists, the accessibility locks and the shell's bookmarks, and not
- * the shell's history. Runtime bookkeeping - the auth token, the ADB key, the last port, the last
- * boot, the hiding originals - is left out on purpose: those are facts about this install, not
- * settings.
+ * The preference files are written by name rather than through the app's own getters, because this has to include the
+ * Labs lists, the accessibility locks and the shell's bookmarks, and not the shell's history. Runtime bookkeeping - the
+ * auth token, the ADB key, the last port, the last boot, the hiding originals - is left out on purpose: those are facts
+ * about this install, not settings.
  */
 object SettingsBackup {
 
@@ -48,39 +47,40 @@ object SettingsBackup {
     /**
      * Keys that describe what the app is doing right now, or that must not travel in a plain file.
      *
-     * The ADB private key and the intent auth token are per-install credentials. The rest are
-     * observations - boot count, the last port, whether a hiding operation is in progress - and
-     * restoring an old observation would make the app act on something that is no longer true.
+     * The ADB private key and the intent auth token are per-install credentials. The rest are observations - boot
+     * count, the last port, whether a hiding operation is in progress - and restoring an old observation would make the
+     * app act on something that is no longer true.
      */
-    private val EXCLUDED_KEYS = setOf(
-        "adbkey",
-        // The software fallback is the other half of "adbkey": exporting it alone would put the
-        // AES key in a plain file, and restoring it alone would point the app at a key that
-        // cannot open the ciphertext this install holds.
-        "adbkey_encryption_mode",
-        "adbkey_software_key",
-        "auth_token",
-        "boot_count",
-        "force_dark_applied",
-        "force_dark_saved_night_mode",
-        "hiding_paused",
-        "hiding_since",
-        "hiding_vpn_client",
-        "hotspot_displaces_wifi_build",
-        "lastPromptedVersion",
-        "last_notified_update",
-        "last_adb_port",
-        "last_adb_port_boot",
-        "last_adb_transport",
-        "manually_stopped",
-        "mode",
-        "persist_adb_port_auto",
-        "persist_adb_port_refused_build",
-        "running_start_method",
-        "ringer_lock_mode",
-        "server_ran_since_boot",
-        "setup_done"
-    )
+    private val EXCLUDED_KEYS =
+        setOf(
+            "adbkey",
+            // The software fallback is the other half of "adbkey": exporting it alone would put the
+            // AES key in a plain file, and restoring it alone would point the app at a key that
+            // cannot open the ciphertext this install holds.
+            "adbkey_encryption_mode",
+            "adbkey_software_key",
+            "auth_token",
+            "boot_count",
+            "force_dark_applied",
+            "force_dark_saved_night_mode",
+            "hiding_paused",
+            "hiding_since",
+            "hiding_vpn_client",
+            "hotspot_displaces_wifi_build",
+            "lastPromptedVersion",
+            "last_notified_update",
+            "last_adb_port",
+            "last_adb_port_boot",
+            "last_adb_transport",
+            "manually_stopped",
+            "mode",
+            "persist_adb_port_auto",
+            "persist_adb_port_refused_build",
+            "running_start_method",
+            "ringer_lock_mode",
+            "server_ran_since_boot",
+            "setup_done",
+        )
 
     /** The values remembered to put a hidden setting back, which are not settings themselves. */
     private val EXCLUDED_PREFIXES = listOf("hiding_originals_")
@@ -92,11 +92,10 @@ object SettingsBackup {
         /** Null means it was not read because Shizuku was not running, so do not touch it. */
         val autostart: Set<String>? = null,
         /** Null means the backup predates bookmark support, so leave the current list alone. */
-        val bookmarks: Map<String, Value>? = null
+        val bookmarks: Map<String, Value>? = null,
     ) {
         val count: Int
-            get() = settings.size + accessibility.size + (bookmarks?.size ?: 0) +
-                if (autostart != null) 1 else 0
+            get() = settings.size + accessibility.size + (bookmarks?.size ?: 0) + if (autostart != null) 1 else 0
     }
 
     sealed interface Value {
@@ -148,78 +147,81 @@ object SettingsBackup {
     /** Writes the current settings to [uri], returning how many were written, or null on failure. */
     fun export(context: Context, uri: Uri): Int? {
         return runCatching {
-            val settings = encode(ShizukuSettings.getPreferences())
-            val accessibility = encode(accessibilityPreferences(context))
-            val bookmarks = encode(bookmarkPreferences(context))
-            val autostart = if (shellAvailable()) {
-                PackageTools.readOpDeniedInstalled(AutoStartGate.OP)
-            } else {
-                null
+                val settings = encode(ShizukuSettings.getPreferences())
+                val accessibility = encode(accessibilityPreferences(context))
+                val bookmarks = encode(bookmarkPreferences(context))
+                val autostart =
+                    if (shellAvailable()) {
+                        PackageTools.readOpDeniedInstalled(AutoStartGate.OP)
+                    } else {
+                        null
+                    }
+                val root =
+                    JSONObject()
+                        .put(KEY_FORMAT, FORMAT)
+                        .put(KEY_VERSION, VERSION)
+                        .put(KEY_EXPORTED_AT, SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssZ", Locale.US).format(Date()))
+                        .put(KEY_APP_VERSION, BuildConfig.VERSION_NAME)
+                        .put(KEY_SETTINGS, settings)
+                        .put(KEY_ACCESSIBILITY, accessibility)
+                        .put(KEY_BOOKMARKS, bookmarks)
+                autostart?.let { root.put(KEY_AUTOSTART, JSONArray(it.sorted())) }
+
+                context.contentResolver.openOutputStream(uri)?.use { output ->
+                    output.write(root.toString(2).toByteArray(Charsets.UTF_8))
+                } ?: return@runCatching null
+
+                settings.length() + accessibility.length() + bookmarks.length() + if (autostart != null) 1 else 0
             }
-            val root = JSONObject()
-                .put(KEY_FORMAT, FORMAT)
-                .put(KEY_VERSION, VERSION)
-                .put(KEY_EXPORTED_AT, SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ssZ", Locale.US).format(Date()))
-                .put(KEY_APP_VERSION, BuildConfig.VERSION_NAME)
-                .put(KEY_SETTINGS, settings)
-                .put(KEY_ACCESSIBILITY, accessibility)
-                .put(KEY_BOOKMARKS, bookmarks)
-            autostart?.let { root.put(KEY_AUTOSTART, JSONArray(it.sorted())) }
-
-            context.contentResolver.openOutputStream(uri)?.use { output ->
-                output.write(root.toString(2).toByteArray(Charsets.UTF_8))
-            } ?: return@runCatching null
-
-            settings.length() + accessibility.length() + bookmarks.length() +
-                if (autostart != null) 1 else 0
-        }.getOrNull()
+            .getOrNull()
     }
 
     /** Reads a backup chosen by the user, or null when the file is not one of ours. */
     fun read(context: Context, uri: Uri): Backup? {
         return runCatching {
-            val text = context.contentResolver.openInputStream(uri)
-                ?.bufferedReader(Charsets.UTF_8)
-                ?.use { it.readText() }
-                ?: return@runCatching null
+                val text =
+                    context.contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
+                        ?: return@runCatching null
 
-            val root = JSONObject(text)
-            if (root.optString(KEY_FORMAT) != FORMAT) return@runCatching null
-            if (root.optInt(KEY_VERSION, -1) != VERSION) return@runCatching null
+                val root = JSONObject(text)
+                if (root.optString(KEY_FORMAT) != FORMAT) return@runCatching null
+                if (root.optInt(KEY_VERSION, -1) != VERSION) return@runCatching null
 
-            val settings = decode(root.getJSONObject(KEY_SETTINGS)) ?: return@runCatching null
-            val accessibility = root.optJSONObject(KEY_ACCESSIBILITY)?.let(::decode) ?: emptyMap()
-            val bookmarks = if (root.has(KEY_BOOKMARKS)) {
-                decode(root.getJSONObject(KEY_BOOKMARKS)) ?: return@runCatching null
-            } else {
-                null
+                val settings = decode(root.getJSONObject(KEY_SETTINGS)) ?: return@runCatching null
+                val accessibility = root.optJSONObject(KEY_ACCESSIBILITY)?.let(::decode) ?: emptyMap()
+                val bookmarks =
+                    if (root.has(KEY_BOOKMARKS)) {
+                        decode(root.getJSONObject(KEY_BOOKMARKS)) ?: return@runCatching null
+                    } else {
+                        null
+                    }
+                val exportedAt = root.optString(KEY_EXPORTED_AT, "").takeIf { it.isNotEmpty() }
+                val autostart =
+                    root.optJSONArray(KEY_AUTOSTART)?.let { array ->
+                        decodePackages(array) ?: return@runCatching null
+                    }
+                Backup(settings, accessibility, exportedAt, autostart, bookmarks)
             }
-            val exportedAt = root.optString(KEY_EXPORTED_AT, "").takeIf { it.isNotEmpty() }
-            val autostart = root.optJSONArray(KEY_AUTOSTART)?.let { array ->
-                decodePackages(array) ?: return@runCatching null
-            }
-            Backup(settings, accessibility, exportedAt, autostart, bookmarks)
-        }.getOrNull()
+            .getOrNull()
     }
 
     /**
      * Replaces the current settings with [backup].
      *
-     * Existing user-facing keys are removed first, not the whole preference file: clearing it
-     * would also take the auth token and the ADB key, which are deliberately not in the backup.
+     * Existing user-facing keys are removed first, not the whole preference file: clearing it would also take the auth
+     * token and the ADB key, which are deliberately not in the backup.
      */
     fun apply(context: Context, backup: Backup): Int? {
-        val oldAutostart = if (backup.autostart != null && shellAvailable()) {
-            PackageTools.readOpDeniedInstalled(AutoStartGate.OP)
-        } else {
-            null
-        }
+        val oldAutostart =
+            if (backup.autostart != null && shellAvailable()) {
+                PackageTools.readOpDeniedInstalled(AutoStartGate.OP)
+            } else {
+                null
+            }
 
         val preferences = ShizukuSettings.getPreferences()
         val editor = preferences.edit()
-        preferences.all.keys
-            .filter { isEligible(it) }
-            .forEach { editor.remove(it) }
+        preferences.all.keys.filter { isEligible(it) }.forEach { editor.remove(it) }
 
         var applied = 0
         backup.settings.forEach { (key, value) ->
@@ -272,13 +274,13 @@ object SettingsBackup {
     private fun accessibilityPreferences(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences(
             AccessibilityKeepAlive.FILE,
-            Context.MODE_PRIVATE
+            Context.MODE_PRIVATE,
         )
 
     private fun bookmarkPreferences(context: Context): SharedPreferences =
         context.applicationContext.getSharedPreferences(
             ShellBookmarks.PREFS,
-            Context.MODE_PRIVATE
+            Context.MODE_PRIVATE,
         )
 
     private fun isEligible(key: String): Boolean =
@@ -321,16 +323,17 @@ object SettingsBackup {
             is String -> JSONObject().put(KEY_TYPE, "string").put(KEY_VALUE, value)
             is Int -> JSONObject().put(KEY_TYPE, "int").put(KEY_VALUE, value)
             is Long -> JSONObject().put(KEY_TYPE, "long").put(KEY_VALUE, value)
-            is Float -> value.takeIf { it.isFinite() }?.let { finite ->
-                JSONObject().put(KEY_TYPE, "float").put(KEY_VALUE, finite)
-            }
+            is Float ->
+                value
+                    .takeIf { it.isFinite() }
+                    ?.let { finite ->
+                        JSONObject().put(KEY_TYPE, "float").put(KEY_VALUE, finite)
+                    }
 
             is Set<*> -> {
                 val strings = value.mapNotNull { it as? String }
                 if (strings.size != value.size) return null
-                JSONObject()
-                    .put(KEY_TYPE, "string_set")
-                    .put(KEY_VALUE, JSONArray(strings.sorted()))
+                JSONObject().put(KEY_TYPE, "string_set").put(KEY_VALUE, JSONArray(strings.sorted()))
             }
 
             else -> null
@@ -345,9 +348,10 @@ object SettingsBackup {
             "string" -> Value.Text(json.optString(KEY_VALUE))
             "int" -> (json.opt(KEY_VALUE) as? Number)?.let { Value.IntValue(it.toInt()) }
             "long" -> (json.opt(KEY_VALUE) as? Number)?.let { Value.LongValue(it.toLong()) }
-            "float" -> (json.opt(KEY_VALUE) as? Number)
-                ?.let { it.toFloat().takeIf { value -> value.isFinite() } }
-                ?.let { Value.FloatValue(it) }
+            "float" ->
+                (json.opt(KEY_VALUE) as? Number)
+                    ?.let { it.toFloat().takeIf { value -> value.isFinite() } }
+                    ?.let { Value.FloatValue(it) }
 
             "string_set" -> {
                 val array = json.optJSONArray(KEY_VALUE) ?: return null

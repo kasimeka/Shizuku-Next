@@ -10,10 +10,10 @@ import android.os.Build
 import android.os.SystemClock
 import android.os.SystemProperties
 import android.provider.Settings
+import com.topjohnwu.superuser.Shell
 import moe.shizuku.manager.ShizukuApplication
 import moe.shizuku.manager.ShizukuSettings
 import moe.shizuku.manager.start.StartTransport
-import com.topjohnwu.superuser.Shell
 
 private val appContext = ShizukuApplication.appContext
 
@@ -26,7 +26,7 @@ enum class DebugSwitchState {
     OFF,
 
     /** The setting was hidden or could not be read, so 0 is not proof that it is off. */
-    UNKNOWN
+    UNKNOWN,
 }
 
 object EnvironmentUtils {
@@ -34,68 +34,66 @@ object EnvironmentUtils {
     /**
      * The debug switches Android 17 redacts to 0 for third-party apps.
      *
-     * A read of 0 there no longer means off, and neither does a read after this app has written
-     * the switch on. Android 17 QPR3 also hides wireless debugging, which the first Android 17
-     * release left readable, so all three have to be treated as unknown rather than off.
+     * A read of 0 there no longer means off, and neither does a read after this app has written the switch on. Android
+     * 17 QPR3 also hides wireless debugging, which the first Android 17 release left readable, so all three have to be
+     * treated as unknown rather than off.
      */
-    private val REDACTED_DEBUG_SETTINGS = setOf(
-        Settings.Global.ADB_ENABLED,
-        DEVELOPMENT_SETTINGS_ENABLED,
-        ADB_WIFI_ENABLED
-    )
+    private val REDACTED_DEBUG_SETTINGS =
+        setOf(
+            Settings.Global.ADB_ENABLED,
+            DEVELOPMENT_SETTINGS_ENABLED,
+            ADB_WIFI_ENABLED,
+        )
 
     @JvmStatic
     fun isWatch(): Boolean {
-        return (appContext.getSystemService(UiModeManager::class.java).currentModeType
-                == Configuration.UI_MODE_TYPE_WATCH)
+        return (appContext.getSystemService(UiModeManager::class.java).currentModeType ==
+            Configuration.UI_MODE_TYPE_WATCH)
     }
 
     @JvmStatic
     fun isTelevision(): Boolean {
-        return (appContext.getSystemService(UiModeManager::class.java).currentModeType
-                == Configuration.UI_MODE_TYPE_TELEVISION ||
-                appContext.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK))
+        return (appContext.getSystemService(UiModeManager::class.java).currentModeType ==
+            Configuration.UI_MODE_TYPE_TELEVISION ||
+            appContext.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK))
     }
 
     fun isTlsSupported(): Boolean {
-        return if (isTelevision())
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-            else Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+        return if (isTelevision()) Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+        else Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
     }
 
     /** Whether a start has to wait for a network before it can reach the TLS port. */
-    fun isWifiRequired(): Boolean = StartTransport.wifiRequired(
-        getAdbTcpPort(),
-        ShizukuSettings.getTcpMode(),
-        ShizukuSettings.startsOverLoopback()
-    )
+    fun isWifiRequired(): Boolean =
+        StartTransport.wifiRequired(
+            getAdbTcpPort(),
+            ShizukuSettings.getTcpMode(),
+            ShizukuSettings.startsOverLoopback(),
+        )
 
     /** When root was last asked for, -1 before it ever was. See [isRooted]. */
-    @Volatile
-    private var lastRootProbeAt = -1L
+    @Volatile private var lastRootProbeAt = -1L
 
     /**
      * How long a "not root" answer stands before the question is asked again.
      *
-     * Long enough that a screen which refreshes cannot spawn a shell on every refresh, short
-     * enough that somebody who has just put root back sees it used on their next start.
+     * Long enough that a screen which refreshes cannot spawn a shell on every refresh, short enough that somebody who
+     * has just put root back sees it used on their next start.
      */
     private const val ROOT_REPROBE_MS = 10_000L
 
     /**
      * Whether this app can escalate to root right now.
      *
-     * Asked through a shell, because that is the honest question: a device whose root manager
-     * grants this app is one a start can escalate on, and one where it does not is not.
+     * Asked through a shell, because that is the honest question: a device whose root manager grants this app is one a
+     * start can escalate on, and one where it does not is not.
      *
-     * The catch is on the library's side: `Shell.getShell()` builds a shell once and hands the
-     * same one back for the life of the process, and a shell built while root was away is a plain
-     * one. So this used to answer "no root" until the process died, whatever came back
-     * afterwards. That answer is what the start method reads, so a start that fell back to
-     * wireless while root was gone stayed on wireless after root returned - the Root method was
-     * never offered again and the watchdog kept restarting over wireless, which is the whole of
-     * the bug. A cached shell that is not root is therefore dropped before the question is asked
-     * again, at most once per [ROOT_REPROBE_MS].
+     * The catch is on the library's side: `Shell.getShell()` builds a shell once and hands the same one back for the
+     * life of the process, and a shell built while root was away is a plain one. So this used to answer "no root" until
+     * the process died, whatever came back afterwards. That answer is what the start method reads, so a start that fell
+     * back to wireless while root was gone stayed on wireless after root returned - the Root method was never offered
+     * again and the watchdog kept restarting over wireless, which is the whole of the bug. A cached shell that is not
+     * root is therefore dropped before the question is asked again, at most once per [ROOT_REPROBE_MS].
      */
     fun isRooted(): Boolean {
         val cached = Shell.getCachedShell()
@@ -113,13 +111,12 @@ object EnvironmentUtils {
     /**
      * Whether adbd is allowed to switch itself to root.
      *
-     * This is a build property, not a root manager. userdebug and eng builds allow `adb root`;
-     * production user builds do not. The property is the one adbd reads, with Build.TYPE as a
-     * fallback for images where the property is not readable by an app.
+     * This is a build property, not a root manager. userdebug and eng builds allow `adb root`; production user builds
+     * do not. The property is the one adbd reads, with Build.TYPE as a fallback for images where the property is not
+     * readable by an app.
      */
     fun isDebuggableBuild(): Boolean =
-        SystemProperties.getInt("ro.debuggable", 0) == 1 ||
-            Build.TYPE == "userdebug" || Build.TYPE == "eng"
+        SystemProperties.getInt("ro.debuggable", 0) == 1 || Build.TYPE == "userdebug" || Build.TYPE == "eng"
 
     fun getAdbTcpPort(): Int {
         var port = SystemProperties.getInt("service.adb.tcp.port", -1)
@@ -131,36 +128,32 @@ object EnvironmentUtils {
     /**
      * The port adbd's wireless (TLS) server listens on, or -1 when the property does not say.
      *
-     * The platform sets it when the wireless server comes up and clears it with the daemon, and
-     * init resets every `service.*` property at boot, so a value here belongs to this boot - which a
-     * remembered port cannot promise. Whether an app may read it is the platform's and the vendor's
-     * decision (SELinux), and an unreadable property reads as unset, so -1 means "not known" and not
-     * "no wireless server".
+     * The platform sets it when the wireless server comes up and clears it with the daemon, and init resets every
+     * `service.*` property at boot, so a value here belongs to this boot - which a remembered port cannot promise.
+     * Whether an app may read it is the platform's and the vendor's decision (SELinux), and an unreadable property
+     * reads as unset, so -1 means "not known" and not "no wireless server".
      */
     fun getAdbTlsPort(): Int = SystemProperties.getInt("service.adb.tls.port", -1)
 
     /** The platform's count of boots, or -1 where it is not available. */
-    fun getBootCount(): Int =
-        Settings.Global.getInt(appContext.contentResolver, Settings.Global.BOOT_COUNT, -1)
+    fun getBootCount(): Int = Settings.Global.getInt(appContext.contentResolver, Settings.Global.BOOT_COUNT, -1)
 
     /**
      * Whether the platform's Developer options switch is on.
      *
-     * This is the platform setting, not whether this app makes the screen reachable: the
-     * context helper `isDeveloperOptionsEnabled` answers that, including this app's own hiding
-     * setting. Android 17 redacts the raw value, so it reads as on there.
+     * This is the platform setting, not whether this app makes the screen reachable: the context helper
+     * `isDeveloperOptionsEnabled` answers that, including this app's own hiding setting. Android 17 redacts the raw
+     * value, so it reads as on there.
      */
-    fun isDeveloperOptionsSwitchOn(): Boolean =
-        isDebugSwitchOn(DEVELOPMENT_SETTINGS_ENABLED)
+    fun isDeveloperOptionsSwitchOn(): Boolean = isDebugSwitchOn(DEVELOPMENT_SETTINGS_ENABLED)
 
     /**
      * Whether USB debugging is on.
      *
-     * Android 17 (SDK 37) redacts `Settings.Global.ADB_ENABLED` to 0 for third-party apps,
-     * so a 0 there no longer means the toggle is off. Believing it made the app announce
-     * that USB debugging was disabled on devices where it was on, and made the TCP-mode
-     * path refuse to run at all. On that platform the setting says nothing and the
-     * toggle is assumed on, which is what the redaction is asking apps to do.
+     * Android 17 (SDK 37) redacts `Settings.Global.ADB_ENABLED` to 0 for third-party apps, so a 0 there no longer means
+     * the toggle is off. Believing it made the app announce that USB debugging was disabled on devices where it was on,
+     * and made the TCP-mode path refuse to run at all. On that platform the setting says nothing and the toggle is
+     * assumed on, which is what the redaction is asking apps to do.
      */
     fun isAdbEnabled(): Boolean = isDebugSwitchOn(Settings.Global.ADB_ENABLED)
 
@@ -169,35 +162,34 @@ object EnvironmentUtils {
     /**
      * Whether wireless debugging is switched on, or unknown when the platform hides it.
      *
-     * The platform keeps it in the `adb_wifi_enabled` global setting - the one its own Developer
-     * options page writes, and the one this app already writes when a start needs it - and offers
-     * no API for reading it back. A zero is "not on" only where the setting is still readable;
-     * Android 17 QPR3 hides it from third-party apps, so there it is unknown.
+     * The platform keeps it in the `adb_wifi_enabled` global setting - the one its own Developer options page writes,
+     * and the one this app already writes when a start needs it - and offers no API for reading it back. A zero is "not
+     * on" only where the setting is still readable; Android 17 QPR3 hides it from third-party apps, so there it is
+     * unknown.
      */
     fun wirelessDebuggingState(): DebugSwitchState =
         debugSwitchState(
             ADB_WIFI_ENABLED,
             runCatching {
-                Settings.Global.getInt(appContext.contentResolver, ADB_WIFI_ENABLED, 0) != 0
-            }.getOrNull(),
-            Build.VERSION.SDK_INT
+                    Settings.Global.getInt(appContext.contentResolver, ADB_WIFI_ENABLED, 0) != 0
+                }
+                .getOrNull(),
+            Build.VERSION.SDK_INT,
         )
 
     /**
      * Whether wireless debugging is switched on.
      *
-     * Unknown is treated as on: a redacted zero is not evidence that the toggle is off, and the
-     * start paths that ask this question have their own fallback when discovery finds no port.
+     * Unknown is treated as on: a redacted zero is not evidence that the toggle is off, and the start paths that ask
+     * this question have their own fallback when discovery finds no port.
      */
-    fun isWirelessDebuggingEnabled(): Boolean =
-        wirelessDebuggingState() != DebugSwitchState.OFF
+    fun isWirelessDebuggingEnabled(): Boolean = wirelessDebuggingState() != DebugSwitchState.OFF
 
     /**
      * How a platform debugging switch reads when the raw setting is [rawOn].
      *
-     * Android 17 redacts these settings to 0, so on that platform a 0 means the value cannot be
-     * read rather than off. They read as on, which is the answer the redaction leaves available.
-     * Everything else keeps the raw value.
+     * Android 17 redacts these settings to 0, so on that platform a 0 means the value cannot be read rather than off.
+     * They read as on, which is the answer the redaction leaves available. Everything else keeps the raw value.
      */
     internal fun platformDebugSwitchOn(key: String, rawOn: Boolean, sdkInt: Int): Boolean =
         platformDebugSwitchState(key, rawOn, sdkInt) != DebugSwitchState.OFF
@@ -206,23 +198,24 @@ object EnvironmentUtils {
     internal fun platformDebugSwitchState(
         key: String,
         rawOn: Boolean,
-        sdkInt: Int
-    ): DebugSwitchState = when {
-        rawOn -> DebugSwitchState.ON
-        sdkInt >= 37 && key in REDACTED_DEBUG_SETTINGS -> DebugSwitchState.UNKNOWN
-        else -> DebugSwitchState.OFF
-    }
+        sdkInt: Int,
+    ): DebugSwitchState =
+        when {
+            rawOn -> DebugSwitchState.ON
+            sdkInt >= 37 && key in REDACTED_DEBUG_SETTINGS -> DebugSwitchState.UNKNOWN
+            else -> DebugSwitchState.OFF
+        }
 
     /** Whether [key] is one of the settings Android 17 redacts on this platform. */
     internal fun isDebugSwitchReadRedacted(
         key: String,
-        sdkInt: Int = Build.VERSION.SDK_INT
+        sdkInt: Int = Build.VERSION.SDK_INT,
     ): Boolean = sdkInt >= 37 && key in REDACTED_DEBUG_SETTINGS
 
     private fun debugSwitchState(
         key: String,
         rawOn: Boolean?,
-        sdkInt: Int
+        sdkInt: Int,
     ): DebugSwitchState {
         if (rawOn == null) return DebugSwitchState.UNKNOWN
         return platformDebugSwitchState(key, rawOn, sdkInt)
@@ -232,20 +225,20 @@ object EnvironmentUtils {
         debugSwitchState(
             key,
             runCatching {
-                Settings.Global.getInt(appContext.contentResolver, key, 0) != 0
-            }.getOrNull(),
-            Build.VERSION.SDK_INT
+                    Settings.Global.getInt(appContext.contentResolver, key, 0) != 0
+                }
+                .getOrNull(),
+            Build.VERSION.SDK_INT,
         ) != DebugSwitchState.OFF
 
     /**
      * Whether this platform will not run wireless debugging without a wireless network.
      *
-     * Android 17 (SDK 37) is that release: its AdbWifiNetworkMonitor answers "Not connected to any
-     * wireless network. Not enabling adbwifi." and stops adbd again within milliseconds, measured
-     * with this app's own local-only hotspot up. Older releases start the server and stop it only
-     * when their own constraint check fires, which is the race a no-network start rides - so the
-     * behaviour written for Android 17 is kept to Android 17, and older platforms keep what they
-     * had.
+     * Android 17 (SDK 37) is that release: its AdbWifiNetworkMonitor answers "Not connected to any wireless network.
+     * Not enabling adbwifi." and stops adbd again within milliseconds, measured with this app's own local-only hotspot
+     * up. Older releases start the server and stop it only when their own constraint check fires, which is the race a
+     * no-network start rides - so the behaviour written for Android 17 is kept to Android 17, and older platforms keep
+     * what they had.
      */
     fun isAdbWifiOverhauled(): Boolean = Build.VERSION.SDK_INT >= 37
 

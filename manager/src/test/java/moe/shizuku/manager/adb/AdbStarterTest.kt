@@ -1,20 +1,19 @@
 package moe.shizuku.manager.adb
 
+import java.net.ServerSocket
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.net.ServerSocket
 
 /**
  * The decision in front of closing the TCP port.
  *
- * Closing it is `usb:` on adbd, not a change to a port, so it can take away the session the phone
- * is currently being debugged over. Which of those states the phone is in is checked here rather
- * than on a device, because the failure it prevents is one nobody sees until their connection
- * drops.
+ * Closing it is `usb:` on adbd, not a change to a port, so it can take away the session the phone is currently being
+ * debugged over. Which of those states the phone is in is checked here rather than on a device, because the failure it
+ * prevents is one nobody sees until their connection drops.
  */
 class AdbStarterTest {
 
@@ -22,7 +21,7 @@ class AdbStarterTest {
     fun `wireless debugging in the way is answered before anything is tried`() {
         assertEquals(
             AdbStarter.CloseOutcome.WIRELESS_IN_USE,
-            AdbStarter.closeBlocker(wirelessDebugging = true, usbDebugging = true)
+            AdbStarter.closeBlocker(wirelessDebugging = true, usbDebugging = true),
         )
     }
 
@@ -32,7 +31,7 @@ class AdbStarterTest {
         // that would be dropped is the one worth saying first.
         assertEquals(
             AdbStarter.CloseOutcome.WIRELESS_IN_USE,
-            AdbStarter.closeBlocker(wirelessDebugging = true, usbDebugging = false)
+            AdbStarter.closeBlocker(wirelessDebugging = true, usbDebugging = false),
         )
     }
 
@@ -42,7 +41,7 @@ class AdbStarterTest {
         // on to issue it: the answer names the toggle instead, and nothing is attempted.
         assertEquals(
             AdbStarter.CloseOutcome.USB_DEBUGGING_OFF,
-            AdbStarter.closeBlocker(wirelessDebugging = false, usbDebugging = false)
+            AdbStarter.closeBlocker(wirelessDebugging = false, usbDebugging = false),
         )
     }
 

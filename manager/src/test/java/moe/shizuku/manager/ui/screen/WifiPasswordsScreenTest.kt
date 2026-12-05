@@ -8,9 +8,9 @@ import org.junit.Test
 /**
  * The break opportunities a revealed wifi key is drawn with.
  *
- * The point of them is that a key is one unbroken word and cannot wrap without them, and the risk
- * of them is the other half: a character added to a key that somebody is reading off the screen (or
- * off a photograph of it) the wrong one. Both are checked here, on the one function that decides.
+ * The point of them is that a key is one unbroken word and cannot wrap without them, and the risk of them is the other
+ * half: a character added to a key that somebody is reading off the screen (or off a photograph of it) the wrong one.
+ * Both are checked here, on the one function that decides.
  */
 class WifiPasswordsScreenTest {
 

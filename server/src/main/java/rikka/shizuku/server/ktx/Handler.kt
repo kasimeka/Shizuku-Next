@@ -8,9 +8,10 @@ val mainHandler by lazy {
     Handler(Looper.getMainLooper())
 }
 
-private val workerThread by lazy(LazyThreadSafetyMode.NONE) {
-    HandlerThread("Worker").apply { start() }
-}
+private val workerThread by
+    lazy(LazyThreadSafetyMode.NONE) {
+        HandlerThread("Worker").apply { start() }
+    }
 
 val workerHandler by lazy {
     Handler(workerThread.looper)

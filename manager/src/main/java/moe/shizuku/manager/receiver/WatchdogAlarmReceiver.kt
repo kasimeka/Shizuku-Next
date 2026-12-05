@@ -18,26 +18,24 @@ import moe.shizuku.manager.utils.createChannelCompat
 /**
  * Brings the watchdog back after something killed it, from outside the app.
  *
- * The watchdog is a foreground service in this app's one process, and it is the whole of the
- * app's self-healing: it watches the server, and nothing watches it. That is fine while the
- * process is alive and useless the moment it is not - a task killer, or an OEM battery manager of
- * the kind that freezes an entire app on screen lock, takes [WatchdogService] down with everything
- * else, and a dead process cannot notice its own death. Samsung's "Sleeping apps" is the case
- * this was written for.
+ * The watchdog is a foreground service in this app's one process, and it is the whole of the app's self-healing: it
+ * watches the server, and nothing watches it. That is fine while the process is alive and useless the moment it is
+ * not - a task killer, or an OEM battery manager of the kind that freezes an entire app on screen lock, takes
+ * [WatchdogService] down with everything else, and a dead process cannot notice its own death. Samsung's "Sleeping
+ * apps" is the case this was written for.
  *
- * An alarm is the one trigger that does not live in this process. It is held by the platform, and
- * the broadcast is dispatched by `system_server`, which will cold-start a fresh process to deliver
- * it even when the previous one was killed or frozen. So the interval below is a bound on how long
- * the watchdog can stay dead, which nothing inside the app could have bounded.
+ * An alarm is the one trigger that does not live in this process. It is held by the platform, and the broadcast is
+ * dispatched by `system_server`, which will cold-start a fresh process to deliver it even when the previous one was
+ * killed or frozen. So the interval below is a bound on how long the watchdog can stay dead, which nothing inside the
+ * app could have bounded.
  *
- * This is a backstop, not a second recovery loop: it asks only whether the watchdog is alive, and
- * a running watchdog already polls the server every thirty seconds on its own. It says nothing
- * about the server, deliberately - that is the watchdog's job, and duplicating it here would give
- * two loops that can disagree.
+ * This is a backstop, not a second recovery loop: it asks only whether the watchdog is alive, and a running watchdog
+ * already polls the server every thirty seconds on its own. It says nothing about the server, deliberately - that is
+ * the watchdog's job, and duplicating it here would give two loops that can disagree.
  *
- * Deliberately a mitigation. The gap it cannot close is the interval itself: a watchdog killed
- * just after an alarm fired stays dead until the next one. Fifteen minutes is the trade - tight
- * enough to be worth having, loose enough not to be a battery complaint on its own.
+ * Deliberately a mitigation. The gap it cannot close is the interval itself: a watchdog killed just after an alarm
+ * fired stays dead until the next one. Fifteen minutes is the trade - tight enough to be worth having, loose enough not
+ * to be a battery complaint on its own.
  */
 class WatchdogAlarmReceiver : BroadcastReceiver() {
 
@@ -86,36 +84,34 @@ class WatchdogAlarmReceiver : BroadcastReceiver() {
     /**
      * The only way back when the revive was refused.
      *
-     * A plain notification, posted from a receiver, which needs no service of any kind - which is
-     * the whole point, since the thing it is reporting is that a service could not be started. Its
-     * content intent opens the app, because starting the watchdog is something the app
-     * already does when it comes up, and a tap is a user action on a notification: the start is
-     * then the user's own, which the platform allows.
+     * A plain notification, posted from a receiver, which needs no service of any kind - which is the whole point,
+     * since the thing it is reporting is that a service could not be started. Its content intent opens the app, because
+     * starting the watchdog is something the app already does when it comes up, and a tap is a user action on a
+     * notification: the start is then the user's own, which the platform allows.
      */
     private fun showNotRunningNotification(context: Context) {
-        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-            ?: return
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
         manager.createChannelCompat(
             WatchdogService.CRASH_CHANNEL_ID,
             "Crash Reports",
-            NotificationManager.IMPORTANCE_DEFAULT
+            NotificationManager.IMPORTANCE_DEFAULT,
         )
-        val notification = NotificationCompat.Builder(context, WatchdogService.CRASH_CHANNEL_ID)
-            .setContentTitle(context.getString(R.string.watchdog_not_running_title))
-            .setContentText(context.getString(R.string.watchdog_not_running_text))
-            .setSmallIcon(R.drawable.ic_system_icon)
-            .setContentIntent(
-                PendingIntent.getActivity(
-                    context,
-                    0,
-                    Intent(context, MainActivity::class.java).addFlags(
-                        Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                    ),
-                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        val notification =
+            NotificationCompat.Builder(context, WatchdogService.CRASH_CHANNEL_ID)
+                .setContentTitle(context.getString(R.string.watchdog_not_running_title))
+                .setContentText(context.getString(R.string.watchdog_not_running_text))
+                .setSmallIcon(R.drawable.ic_system_icon)
+                .setContentIntent(
+                    PendingIntent.getActivity(
+                        context,
+                        0,
+                        Intent(context, MainActivity::class.java)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+                        PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+                    )
                 )
-            )
-            .setAutoCancel(true)
-            .build()
+                .setAutoCancel(true)
+                .build()
         runCatching { manager.notify(WatchdogService.NOTIFICATION_ID_NOT_RUNNING, notification) }
     }
 
@@ -125,12 +121,11 @@ class WatchdogAlarmReceiver : BroadcastReceiver() {
         /**
          * The gap between the watchdog dying and this noticing, and the reason it is not smaller.
          *
-         * An inexact alarm in Doze is delivered at the platform's convenience, so a fifteen-minute
-         * ask already costs battery in a way a five-minute one would make worse for no real gain:
-         * a server that is down is already being retried by the watchdog whenever it *is* alive,
-         * and this only covers the case where nothing is alive to retry anything. Fifteen minutes
-         * is also the tightest interval WorkManager will accept for periodic work, so it is the
-         * same number this would have chosen had the backstop been built that way.
+         * An inexact alarm in Doze is delivered at the platform's convenience, so a fifteen-minute ask already costs
+         * battery in a way a five-minute one would make worse for no real gain: a server that is down is already being
+         * retried by the watchdog whenever it *is* alive, and this only covers the case where nothing is alive to retry
+         * anything. Fifteen minutes is also the tightest interval WorkManager will accept for periodic work, so it is
+         * the same number this would have chosen had the backstop been built that way.
          */
         private const val INTERVAL_MS = 15 * 60 * 1000L
 
@@ -142,8 +137,7 @@ class WatchdogAlarmReceiver : BroadcastReceiver() {
 
         private val FIRED_LOCK = Any()
 
-        @Volatile
-        private var lastFiredAt = 0L
+        @Volatile private var lastFiredAt = 0L
 
         private fun pendingIntent(context: Context): PendingIntent =
             PendingIntent.getBroadcast(
@@ -151,15 +145,15 @@ class WatchdogAlarmReceiver : BroadcastReceiver() {
                 REQUEST_CODE,
                 Intent(context, WatchdogAlarmReceiver::class.java),
                 // UPDATE_CURRENT so the same identity is reused and cancel() finds it.
-                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
 
         /**
          * Arms the next check, replacing any that was already set.
          *
-         * Called wherever the watchdog is switched on or the app finds itself running: on the
-         * setting itself, at boot (alarms do not survive a reboot) and at startup, because an
-         * update replaces the app and takes its alarms with it.
+         * Called wherever the watchdog is switched on or the app finds itself running: on the setting itself, at boot
+         * (alarms do not survive a reboot) and at startup, because an update replaces the app and takes its alarms with
+         * it.
          */
         @JvmStatic
         fun schedule(context: Context) {
@@ -191,8 +185,7 @@ class WatchdogAlarmReceiver : BroadcastReceiver() {
         @JvmStatic
         fun cancel(context: Context) {
             try {
-                val manager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager
-                    ?: return
+                val manager = context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
                 manager.cancel(pendingIntent(context))
             } catch (e: Exception) {
                 Diag.warn(TAG, "Could not cancel the watchdog backstop", e)

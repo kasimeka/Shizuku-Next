@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -27,7 +26,6 @@ import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.ScreenLockLandscape
 import androidx.compose.material.icons.outlined.ScreenLockPortrait
 import androidx.compose.material.icons.outlined.ScreenRotation
-import moe.shizuku.manager.ui.component.AppAlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -67,6 +65,7 @@ import moe.shizuku.manager.manage.InstalledPackages
 import moe.shizuku.manager.manage.RotationMode
 import moe.shizuku.manager.manage.RotationOverride
 import moe.shizuku.manager.service.HidingWatchService
+import moe.shizuku.manager.ui.component.AppAlertDialog
 import moe.shizuku.manager.ui.component.AppFilterChip
 import moe.shizuku.manager.ui.component.AppIcon
 import moe.shizuku.manager.ui.component.AppRowLine
@@ -77,30 +76,30 @@ import moe.shizuku.manager.ui.component.ExpressiveSwitch
 import moe.shizuku.manager.ui.component.PillButtonQuiet
 import moe.shizuku.manager.ui.component.ScrollToTopButton
 import moe.shizuku.manager.ui.component.SegmentedCard
+import moe.shizuku.manager.ui.component.WatchDialogPanel
+import moe.shizuku.manager.ui.component.WatchSearchField
 import moe.shizuku.manager.ui.component.appLabel
 import moe.shizuku.manager.ui.component.packageLine
 import moe.shizuku.manager.ui.component.rowKey
 import moe.shizuku.manager.ui.component.televisionTextInput
-import moe.shizuku.manager.ui.component.WatchDialogPanel
-import moe.shizuku.manager.ui.component.WatchSearchField
 import moe.shizuku.manager.ui.theme.LocalWatch
 import moe.shizuku.manager.utils.Diag
 import moe.shizuku.manager.utils.ShizukuStateMachine
 
-private fun RotationMode.icon(): ImageVector = when (this) {
-    RotationMode.OFF -> Icons.Outlined.Block
-    RotationMode.AUTO -> Icons.Outlined.ScreenRotation
-    RotationMode.PORTRAIT -> Icons.Outlined.ScreenLockPortrait
-    RotationMode.LANDSCAPE -> Icons.Outlined.ScreenLockLandscape
-}
+private fun RotationMode.icon(): ImageVector =
+    when (this) {
+        RotationMode.OFF -> Icons.Outlined.Block
+        RotationMode.AUTO -> Icons.Outlined.ScreenRotation
+        RotationMode.PORTRAIT -> Icons.Outlined.ScreenLockPortrait
+        RotationMode.LANDSCAPE -> Icons.Outlined.ScreenLockLandscape
+    }
 
 /**
  * One rotation mode per app.
  *
- * Auto is the compat change from issue #210. It makes an app that requests landscape follow the
- * system rotation, but an app targeting Android 16 can keep its own request, which is why the two
- * forced modes exist. Those hold the display in portrait or landscape for as long as the app is
- * in front and put it back when the app leaves.
+ * Auto is the compat change from issue #210. It makes an app that requests landscape follow the system rotation, but an
+ * app targeting Android 16 can keep its own request, which is why the two forced modes exist. Those hold the display in
+ * portrait or landscape for as long as the app is in front and put it back when the app leaves.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -124,18 +123,18 @@ fun RotationScreen(bottomPadding: Dp, onBack: () -> Unit) {
 
     LaunchedEffect(version) {
         loading = true
-        apps = withContext(Dispatchers.IO) {
-            val all = InstalledPackages.all(context, 0)
-            val launchable = InstalledPackages.launchable()
-            if (launchable != null) {
-                all.filter { it.packageName in launchable }
-            } else {
-                all.filter {
-                    runCatching { pm.getLaunchIntentForPackage(it.packageName) != null }
-                        .getOrDefault(false)
+        apps =
+            withContext(Dispatchers.IO) {
+                val all = InstalledPackages.all(context, 0)
+                val launchable = InstalledPackages.launchable()
+                if (launchable != null) {
+                    all.filter { it.packageName in launchable }
+                } else {
+                    all.filter {
+                        runCatching { pm.getLaunchIntentForPackage(it.packageName) != null }.getOrDefault(false)
+                    }
                 }
             }
-        }
         gateOn = withContext(Dispatchers.IO) { RotationOverride.isEnabled() }
         modes = withContext(Dispatchers.IO) { RotationOverride.modes() }
         running = ShizukuStateMachine.isRunning()
@@ -146,10 +145,10 @@ fun RotationScreen(bottomPadding: Dp, onBack: () -> Unit) {
         picking = null
         if (!running || !gateOn) return
         scope.launch {
-            val changed = withContext(Dispatchers.IO) {
-                runCatching { RotationOverride.setMode(packageName, mode) }
-                    .getOrDefault(false)
-            }
+            val changed =
+                withContext(Dispatchers.IO) {
+                    runCatching { RotationOverride.setMode(packageName, mode) }.getOrDefault(false)
+                }
             if (!changed) {
                 Diag.warn(AppConstants.TAG, "rotation: $packageName would not change")
                 Toast.makeText(context, R.string.app_action_failed, Toast.LENGTH_SHORT).show()
@@ -162,16 +161,17 @@ fun RotationScreen(bottomPadding: Dp, onBack: () -> Unit) {
     }
 
     /**
-     * Flips the whole feature. The modes stay on the list while it is off; only this switch
-     * decides whether the watch and the compat overrides are allowed to run.
+     * Flips the whole feature. The modes stay on the list while it is off; only this switch decides whether the watch
+     * and the compat overrides are allowed to run.
      */
     fun setGate(checked: Boolean) {
         if (!running) return
         gateOn = checked
         scope.launch {
-            val ok = withContext(Dispatchers.IO) {
-                runCatching { RotationOverride.setEnabled(checked) }.getOrDefault(false)
-            }
+            val ok =
+                withContext(Dispatchers.IO) {
+                    runCatching { RotationOverride.setEnabled(checked) }.getOrDefault(false)
+                }
             withContext(Dispatchers.IO) { HidingWatchService.refresh(context) }
             modes = withContext(Dispatchers.IO) { RotationOverride.modes() }
             gateOn = withContext(Dispatchers.IO) { RotationOverride.isEnabled() }
@@ -182,34 +182,37 @@ fun RotationScreen(bottomPadding: Dp, onBack: () -> Unit) {
         }
     }
 
-    val shown = remember(apps, modes, query, showOnlyConfigured, sort.order, sort.keepInPlace) {
-        val byState = if (showOnlyConfigured) {
-            apps.filter { it.packageName in modes }
-        } else {
-            apps
+    val shown =
+        remember(apps, modes, query, showOnlyConfigured, sort.order, sort.keepInPlace) {
+            val byState =
+                if (showOnlyConfigured) {
+                    apps.filter { it.packageName in modes }
+                } else {
+                    apps
+                }
+            val trimmed = query.trim()
+            val searched =
+                if (trimmed.isBlank()) {
+                    byState
+                } else {
+                    byState.filter {
+                        appLabel(pm, it).contains(trimmed, ignoreCase = true) ||
+                            it.packageName.contains(trimmed, ignoreCase = true)
+                    }
+                }
+            // The chosen order, then the apps this mode applies to on top of it: the app somebody
+            // opens this screen for is usually one already set. A stable sort keeps the chosen order
+            // inside each group, and keeping them in place is the same list without that second pass.
+            val ordered = searched.sortedForDisplay(sort.order) { appLabel(pm, it) }
+            if (sort.keepInPlace) ordered else ordered.sortedBy { it.packageName !in modes }
         }
-        val trimmed = query.trim()
-        val searched = if (trimmed.isBlank()) {
-            byState
-        } else {
-            byState.filter {
-                appLabel(pm, it).contains(trimmed, ignoreCase = true) ||
-                    it.packageName.contains(trimmed, ignoreCase = true)
-            }
-        }
-        // The chosen order, then the apps this mode applies to on top of it: the app somebody
-        // opens this screen for is usually one already set. A stable sort keeps the chosen order
-        // inside each group, and keeping them in place is the same list without that second pass.
-        val ordered = searched.sortedForDisplay(sort.order) { appLabel(pm, it) }
-        if (sort.keepInPlace) ordered else ordered.sortedBy { it.packageName !in modes }
-    }
 
     picking?.let { app ->
         val current = modes[app.packageName] ?: RotationMode.OFF
         if (LocalWatch.current) {
             WatchDialogPanel(
                 title = stringResource(R.string.rotation_mode_title),
-                onDismiss = { picking = null }
+                onDismiss = { picking = null },
             ) {
                 Text(appLabel(pm, app), style = MaterialTheme.typography.titleSmall)
                 RotationMode.entries.forEach { option ->
@@ -217,7 +220,7 @@ fun RotationScreen(bottomPadding: Dp, onBack: () -> Unit) {
                         selected = current == option,
                         label = stringResource(option.labelRes),
                         supporting = stringResource(option.noteRes),
-                        onClick = { choose(app.packageName, option) }
+                        onClick = { choose(app.packageName, option) },
                     )
                 }
             }
@@ -229,14 +232,14 @@ fun RotationScreen(bottomPadding: Dp, onBack: () -> Unit) {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             appLabel(pm, app),
-                            style = MaterialTheme.typography.titleSmall
+                            style = MaterialTheme.typography.titleSmall,
                         )
                         RotationMode.entries.forEach { option ->
                             ChoiceRow(
                                 selected = current == option,
                                 label = stringResource(option.labelRes),
                                 supporting = stringResource(option.noteRes),
-                                onClick = { choose(app.packageName, option) }
+                                onClick = { choose(app.packageName, option) },
                             )
                         }
                     }
@@ -245,7 +248,7 @@ fun RotationScreen(bottomPadding: Dp, onBack: () -> Unit) {
                     PillButtonQuiet(onClick = { picking = null }) {
                         Text(stringResource(android.R.string.cancel))
                     }
-                }
+                },
             )
         }
     }
@@ -256,22 +259,24 @@ fun RotationScreen(bottomPadding: Dp, onBack: () -> Unit) {
                 Column {
                     Text(
                         stringResource(R.string.tab_rotation),
-                        style = if (LocalWatch.current) {
-                            MaterialTheme.typography.titleSmall
-                        } else {
-                            MaterialTheme.typography.titleLarge
-                        },
+                        style =
+                            if (LocalWatch.current) {
+                                MaterialTheme.typography.titleSmall
+                            } else {
+                                MaterialTheme.typography.titleLarge
+                            },
                         maxLines = if (LocalWatch.current) 1 else Int.MAX_VALUE,
-                        overflow = if (LocalWatch.current) TextOverflow.Ellipsis else TextOverflow.Clip
+                        overflow = if (LocalWatch.current) TextOverflow.Ellipsis else TextOverflow.Clip,
                     )
                     Text(
-                        text = if (!gateOn) {
-                            stringResource(R.string.rotation_gate_off, modes.size)
-                        } else {
-                            stringResource(R.string.rotation_count, modes.size)
-                        },
+                        text =
+                            if (!gateOn) {
+                                stringResource(R.string.rotation_gate_off, modes.size)
+                            } else {
+                                stringResource(R.string.rotation_count, modes.size)
+                            },
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             },
@@ -287,16 +292,16 @@ fun RotationScreen(bottomPadding: Dp, onBack: () -> Unit) {
                         sortOrder = sort.order,
                         onSortOrderChange = { sort.order = it },
                         keepInPlace = sort.keepInPlace,
-                        onKeepInPlaceChange = { sort.keepInPlace = it }
+                        onKeepInPlaceChange = { sort.keepInPlace = it },
                     )
                 }
                 ExpressiveSwitch(
                     checked = gateOn,
                     onCheckedChange = { checked -> setGate(checked) },
                     enabled = running,
-                    modifier = Modifier.padding(end = 16.dp)
+                    modifier = Modifier.padding(end = 16.dp),
                 )
-            }
+            },
         )
 
         val contentAlpha = if (gateOn) 1f else GateOffAlpha
@@ -306,17 +311,14 @@ fun RotationScreen(bottomPadding: Dp, onBack: () -> Unit) {
                 text = stringResource(R.string.rotation_note),
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
 
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .alpha(contentAlpha)
-                .padding(horizontal = 16.dp, vertical = 4.dp),
+            modifier = Modifier.fillMaxWidth().alpha(contentAlpha).padding(horizontal = 16.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             AppFilterChip(
                 modifier = Modifier.weight(1f),
@@ -324,7 +326,7 @@ fun RotationScreen(bottomPadding: Dp, onBack: () -> Unit) {
                 count = apps.size,
                 selected = !showOnlyConfigured,
                 enabled = gateOn,
-                onClick = { showOnlyConfigured = false }
+                onClick = { showOnlyConfigured = false },
             )
             AppFilterChip(
                 modifier = Modifier.weight(1f),
@@ -332,16 +334,18 @@ fun RotationScreen(bottomPadding: Dp, onBack: () -> Unit) {
                 count = apps.count { it.packageName in modes },
                 selected = showOnlyConfigured,
                 enabled = gateOn,
-                onClick = { showOnlyConfigured = true }
+                onClick = { showOnlyConfigured = true },
             )
             if (LocalWatch.current) {
-                IconButton(onClick = {
-                    searchOpen = !searchOpen
-                    if (!searchOpen) query = ""
-                }) {
+                IconButton(
+                    onClick = {
+                        searchOpen = !searchOpen
+                        if (!searchOpen) query = ""
+                    }
+                ) {
                     Icon(
                         if (searchOpen) Icons.Filled.Close else Icons.Filled.Search,
-                        contentDescription = stringResource(R.string.app_management_search_hint)
+                        contentDescription = stringResource(R.string.app_management_search_hint),
                     )
                 }
             }
@@ -353,17 +357,17 @@ fun RotationScreen(bottomPadding: Dp, onBack: () -> Unit) {
                     query = query,
                     hint = stringResource(R.string.app_management_search_hint),
                     enabled = gateOn,
-                    onQuery = { query = it }
+                    onQuery = { query = it },
                 )
             } else {
                 OutlinedTextField(
                     value = query,
                     onValueChange = { query = it },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .alpha(contentAlpha)
-                        .padding(horizontal = 16.dp, vertical = 8.dp)
-                        .televisionTextInput(MaterialTheme.shapes.extraLarge),
+                    modifier =
+                        Modifier.fillMaxWidth()
+                            .alpha(contentAlpha)
+                            .padding(horizontal = 16.dp, vertical = 8.dp)
+                            .televisionTextInput(MaterialTheme.shapes.extraLarge),
                     enabled = gateOn,
                     placeholder = { Text(stringResource(R.string.app_management_search_hint)) },
                     leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
@@ -372,17 +376,18 @@ fun RotationScreen(bottomPadding: Dp, onBack: () -> Unit) {
                             IconButton(onClick = { query = "" }) {
                                 Icon(
                                     Icons.Filled.Close,
-                                    contentDescription = stringResource(android.R.string.cancel)
+                                    contentDescription = stringResource(android.R.string.cancel),
                                 )
                             }
                         }
                     },
                     singleLine = true,
                     shape = MaterialTheme.shapes.extraLarge,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
-                        focusedBorderColor = MaterialTheme.colorScheme.primary
-                    )
+                    colors =
+                        OutlinedTextFieldDefaults.colors(
+                            unfocusedBorderColor = MaterialTheme.colorScheme.outlineVariant,
+                            focusedBorderColor = MaterialTheme.colorScheme.primary,
+                        ),
                 )
             }
         }
@@ -392,13 +397,14 @@ fun RotationScreen(bottomPadding: Dp, onBack: () -> Unit) {
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    top = 4.dp,
-                    end = 16.dp,
-                    bottom = bottomPadding
-                ),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                contentPadding =
+                    PaddingValues(
+                        start = 16.dp,
+                        top = 4.dp,
+                        end = 16.dp,
+                        bottom = bottomPadding,
+                    ),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(shown, key = { it.rowKey() }) { pi ->
                     val mode = modes[pi.packageName] ?: RotationMode.OFF
@@ -417,22 +423,23 @@ fun RotationScreen(bottomPadding: Dp, onBack: () -> Unit) {
                                     Icon(
                                         imageVector = mode.icon(),
                                         contentDescription = stringResource(mode.labelRes),
-                                        tint = if (mode == RotationMode.OFF) {
-                                            MaterialTheme.colorScheme.onSurfaceVariant
-                                        } else {
-                                            MaterialTheme.colorScheme.primary
-                                        }
+                                        tint =
+                                            if (mode == RotationMode.OFF) {
+                                                MaterialTheme.colorScheme.onSurfaceVariant
+                                            } else {
+                                                MaterialTheme.colorScheme.primary
+                                            },
                                     )
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Icon(
                                         Icons.Filled.ChevronRight,
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
                             },
                             verticalAlignment = Alignment.CenterVertically,
-                            colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                         ) {
                             Text(appLabel(pm, pi))
                         }
@@ -446,29 +453,33 @@ fun RotationScreen(bottomPadding: Dp, onBack: () -> Unit) {
                 } else {
                     CenteredMessage {
                         when {
-                            !running -> Text(
-                                text = stringResource(R.string.rotation_needs_shizuku),
-                                style = MaterialTheme.typography.bodyMedium,
-                                textAlign = TextAlign.Center
-                            )
+                            !running ->
+                                Text(
+                                    text = stringResource(R.string.rotation_needs_shizuku),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    textAlign = TextAlign.Center,
+                                )
 
-                            query.isNotBlank() -> Text(
-                                text = stringResource(R.string.apps_no_match),
-                                style = MaterialTheme.typography.bodyMedium,
-                                textAlign = TextAlign.Center
-                            )
+                            query.isNotBlank() ->
+                                Text(
+                                    text = stringResource(R.string.apps_no_match),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    textAlign = TextAlign.Center,
+                                )
 
-                            showOnlyConfigured -> Text(
-                                text = stringResource(R.string.rotation_empty),
-                                style = MaterialTheme.typography.bodyMedium,
-                                textAlign = TextAlign.Center
-                            )
+                            showOnlyConfigured ->
+                                Text(
+                                    text = stringResource(R.string.rotation_empty),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    textAlign = TextAlign.Center,
+                                )
 
-                            else -> Text(
-                                text = stringResource(R.string.apps_empty),
-                                style = MaterialTheme.typography.bodyMedium,
-                                textAlign = TextAlign.Center
-                            )
+                            else ->
+                                Text(
+                                    text = stringResource(R.string.apps_empty),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    textAlign = TextAlign.Center,
+                                )
                         }
                     }
                 }
@@ -477,7 +488,7 @@ fun RotationScreen(bottomPadding: Dp, onBack: () -> Unit) {
             ScrollToTopButton(
                 listState = listState,
                 bottomPadding = bottomPadding,
-                modifier = Modifier.align(Alignment.BottomEnd)
+                modifier = Modifier.align(Alignment.BottomEnd),
             )
         }
     }

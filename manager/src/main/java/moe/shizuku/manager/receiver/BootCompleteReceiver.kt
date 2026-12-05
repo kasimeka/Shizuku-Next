@@ -24,16 +24,15 @@ class BootCompleteReceiver : BroadcastReceiver() {
     /**
      * The first signal of a boot, delivered before the user has unlocked.
      *
-     * A wireless start is begun here, in [LockedBootStartService]: it needs the saved settings and
-     * key (device-protected storage), the system settings and the network, none of which wait for
-     * the unlock, and it goes through no WorkManager, whose database does. Every other method keeps
-     * waiting for the unlock, which [UserUnlockedStarter] is registered for. The start is asked for
-     * through [ShizukuReceiverStarter] like any other, so that it is one start at a time and shows
-     * up in the log as a request with a reason.
+     * A wireless start is begun here, in [LockedBootStartService]: it needs the saved settings and key
+     * (device-protected storage), the system settings and the network, none of which wait for the unlock, and it goes
+     * through no WorkManager, whose database does. Every other method keeps waiting for the unlock, which
+     * [UserUnlockedStarter] is registered for. The start is asked for through [ShizukuReceiverStarter] like any other,
+     * so that it is one start at a time and shows up in the log as a request with a reason.
      *
-     * The watchdog is not started here: it is not direct-boot aware, so the platform cannot find it
-     * before the unlock. [UserUnlockedStarter] starts it then, and the alarm backstop below is the
-     * one thing of the watchdog's that can be armed now.
+     * The watchdog is not started here: it is not direct-boot aware, so the platform cannot find it before the unlock.
+     * [UserUnlockedStarter] starts it then, and the alarm backstop below is the one thing of the watchdog's that can be
+     * armed now.
      */
     private fun onLockedBoot(context: Context) {
         Diag.info(TAG, "Locked boot completed received${BootTimeline.suffix()}")
@@ -43,28 +42,30 @@ class BootCompleteReceiver : BroadcastReceiver() {
         reapplyAdbWithoutDeveloperOptionsIfEnabled(context)
 
         val startOnBoot = ShizukuSettings.getStartOnBoot(context)
-        when (decideStartNow(
-            userUnlocked = context.isUserUnlockedCompat(),
-            startWanted = startOnBoot,
-            manuallyStopped = ShizukuSettings.getManuallyStopped(),
-            canStartLocked = canStartBeforeUnlock(
-                ShizukuSettings.getStartMethod(),
-                // A TCP port left open across the reboot is all a USB start needs.
-                tcpPortOpen = EnvironmentUtils.getAdbTcpPort() > 0
+        when (
+            decideStartNow(
+                userUnlocked = context.isUserUnlockedCompat(),
+                startWanted = startOnBoot,
+                manuallyStopped = ShizukuSettings.getManuallyStopped(),
+                canStartLocked =
+                    canStartBeforeUnlock(
+                        ShizukuSettings.getStartMethod(),
+                        // A TCP port left open across the reboot is all a USB start needs.
+                        tcpPortOpen = EnvironmentUtils.getAdbTcpPort() > 0,
+                    ),
             )
-        )) {
-            StartNowDecision.START_LOCKED ->
-                ShizukuReceiverStarter.start(context, reason = "locked-boot")
+        ) {
+            StartNowDecision.START_LOCKED -> ShizukuReceiverStarter.start(context, reason = "locked-boot")
 
             StartNowDecision.SKIP_STOPPED ->
                 Diag.info(TAG, "Start before the unlock skipped: the service was stopped deliberately")
 
-            StartNowDecision.SKIP_NOT_WANTED ->
-                Diag.info(TAG, "Start before the unlock skipped: start on boot is off")
+            StartNowDecision.SKIP_NOT_WANTED -> Diag.info(TAG, "Start before the unlock skipped: start on boot is off")
 
             // The method needs the unlock (or the user unlocked already, and BOOT_COMPLETED is
             // about to ask): nothing to do here.
-            StartNowDecision.DEFER_UNTIL_UNLOCK, StartNowDecision.START -> Unit
+            StartNowDecision.DEFER_UNTIL_UNLOCK,
+            StartNowDecision.START -> Unit
         }
 
         WatchdogAlarmReceiver.schedule(context)

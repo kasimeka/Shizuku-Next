@@ -9,14 +9,12 @@ import android.service.quicksettings.TileService
 /**
  * The quick settings tiles this app declares, and whether each one is offered to the system.
  *
- * A tile is a component, not a setting: the panel lists the services that answer
- * [TileService.ACTION_QS_TILE] and are enabled. Disabling the component is therefore the whole
- * record of the choice, with nothing else to keep in step with it, and a tile added by a later
- * version starts enabled like every tile this app has ever declared.
+ * A tile is a component, not a setting: the panel lists the services that answer [TileService.ACTION_QS_TILE] and are
+ * enabled. Disabling the component is therefore the whole record of the choice, with nothing else to keep in step with
+ * it, and a tile added by a later version starts enabled like every tile this app has ever declared.
  *
- * The list is read from the package manager rather than written out here, so it cannot drift from
- * the manifest: a tile that is declared is a tile this screen can switch, and one that is removed
- * stops being a row.
+ * The list is read from the package manager rather than written out here, so it cannot drift from the manifest: a tile
+ * that is declared is a tile this screen can switch, and one that is removed stops being a row.
  */
 object QuickTiles {
 
@@ -28,15 +26,14 @@ object QuickTiles {
         val component: ComponentName,
         val label: String,
         val iconRes: Int,
-        val enabled: Boolean
+        val enabled: Boolean,
     )
 
     /**
      * Every tile this app declares, enabled or not.
      *
-     * [PackageManager.MATCH_DISABLED_COMPONENTS] is what makes the off rows visible: without it a
-     * tile that was switched off would disappear from the list that is supposed to switch it back
-     * on.
+     * [PackageManager.MATCH_DISABLED_COMPONENTS] is what makes the off rows visible: without it a tile that was
+     * switched off would disappear from the list that is supposed to switch it back on.
      */
     fun all(context: Context): List<Tile> {
         val pm = context.packageManager
@@ -50,7 +47,7 @@ object QuickTiles {
                     component = component,
                     label = info.loadLabel(pm).toString(),
                     iconRes = info.icon,
-                    enabled = isEnabled(pm, component)
+                    enabled = isEnabled(pm, component),
                 )
             }
             .sortedBy { it.label.lowercase() }
@@ -59,8 +56,8 @@ object QuickTiles {
     /**
      * Offers [tile] to the system, or takes it away.
      *
-     * [PackageManager.DONT_KILL_APP] is what keeps switching one tile from restarting the app and
-     * every other tile with it.
+     * [PackageManager.DONT_KILL_APP] is what keeps switching one tile from restarting the app and every other tile with
+     * it.
      */
     fun setEnabled(context: Context, tile: Tile, enabled: Boolean) {
         context.packageManager.setComponentEnabledSetting(
@@ -70,7 +67,7 @@ object QuickTiles {
             } else {
                 PackageManager.COMPONENT_ENABLED_STATE_DISABLED
             },
-            PackageManager.DONT_KILL_APP
+            PackageManager.DONT_KILL_APP,
         )
     }
 

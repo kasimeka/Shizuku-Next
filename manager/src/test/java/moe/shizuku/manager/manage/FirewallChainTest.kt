@@ -9,10 +9,9 @@ import org.junit.Test
 /**
  * How the chain's own answer is read.
  *
- * The tile shows exactly what this says, and it is the half of the switch that runs without a
- * device: a ROM is free to answer something else entirely, and "something else" has to come out as
- * unknown rather than as off, or a firewall that cannot be asked would tell the user it is off
- * while every block is still in force.
+ * The tile shows exactly what this says, and it is the half of the switch that runs without a device: a ROM is free to
+ * answer something else entirely, and "something else" has to come out as unknown rather than as off, or a firewall
+ * that cannot be asked would tell the user it is off while every block is still in force.
  */
 class FirewallChainTest {
 

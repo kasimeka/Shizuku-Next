@@ -3,14 +3,12 @@ package moe.shizuku.manager.module
 /**
  * What a module says about itself, read from the `module.prop` at the root of its zip.
  *
- * The format is the one the ADB module format uses across the forks that implement it, so a module
- * written for one of those installs here unchanged: `id`, `name` and `versionCode` are what the
- * manager keys on, `banner` and `webui` name files inside the module, and `action` overrides the
- * script the module card runs.
+ * The format is the one the ADB module format uses across the forks that implement it, so a module written for one of
+ * those installs here unchanged: `id`, `name` and `versionCode` are what the manager keys on, `banner` and `webui` name
+ * files inside the module, and `action` overrides the script the module card runs.
  *
- * Parsing is deliberately not [java.util.Properties]: a properties file treats `:`, `!` and
- * backslashes as syntax and unescapes what it reads, and a description holding any of those would
- * come out different from what the author wrote.
+ * Parsing is deliberately not [java.util.Properties]: a properties file treats `:`, `!` and backslashes as syntax and
+ * unescapes what it reads, and a description holding any of those would come out different from what the author wrote.
  */
 data class ModuleProp(
     val id: String,
@@ -35,8 +33,8 @@ data class ModuleProp(
         const val SERVICE_SCRIPT = "service.sh"
 
         /**
-         * What an id may be: a letter, then letters, digits, dots, underscores or hyphens. The one
-         * place a module's id is used as a path, so it is the one place that has to be strict.
+         * What an id may be: a letter, then letters, digits, dots, underscores or hyphens. The one place a module's id
+         * is used as a path, so it is the one place that has to be strict.
          */
         val ID_PATTERN = Regex("^[A-Za-z][A-Za-z0-9._-]{1,63}$")
 
@@ -51,8 +49,8 @@ data class ModuleProp(
         /**
          * [text] as a module, or null when it is not one.
          *
-         * Null covers both a missing id and one that could not be a directory name: a module zip is
-         * an arbitrary file from the internet, and the id is what its contents are written under.
+         * Null covers both a missing id and one that could not be a directory name: a module zip is an arbitrary file
+         * from the internet, and the id is what its contents are written under.
          */
         fun parse(text: String): ModuleProp? {
             val values = linkedMapOf<String, String>()
@@ -81,7 +79,7 @@ data class ModuleProp(
                 banner = values["banner"],
                 webUi = values["webui"],
                 action = values["action"] ?: DEFAULT_ACTION,
-                usesShellBridge = values["usesshellbridge"]?.lowercase() == "true"
+                usesShellBridge = values["usesshellbridge"]?.lowercase() == "true",
             )
         }
     }

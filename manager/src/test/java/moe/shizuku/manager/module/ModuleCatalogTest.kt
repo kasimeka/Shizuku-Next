@@ -7,10 +7,9 @@ import org.junit.Test
 /**
  * How the module list is put together out of GitHub's answers.
  *
- * One repository is one module however many topics it carries, and each topic is a separate search -
- * so the same module arrives more than once, and a list that added the answers up would show it once
- * per topic. These hold the merge to one entry per repository, and hold the topics to the names
- * GitHub actually matches.
+ * One repository is one module however many topics it carries, and each topic is a separate search - so the same module
+ * arrives more than once, and a list that added the answers up would show it once per topic. These hold the merge to
+ * one entry per repository, and hold the topics to the names GitHub actually matches.
  */
 class ModuleCatalogTest {
 
@@ -18,23 +17,25 @@ class ModuleCatalogTest {
 
     @Test
     fun `one repository tagged for two platforms is listed once`() {
-        val merged = ModuleCatalog.mergeModules(
-            listOf(repo("author/module", stars = 5), repo("other/one")),
-            listOf(repo("author/module", stars = 5), repo("other/two"))
-        )
+        val merged =
+            ModuleCatalog.mergeModules(
+                listOf(repo("author/module", stars = 5), repo("other/one")),
+                listOf(repo("author/module", stars = 5), repo("other/two")),
+            )
 
         assertEquals(
             listOf("author/module", "other/one", "other/two"),
-            merged.map { it.fullName }
+            merged.map { it.fullName },
         )
     }
 
     @Test
     fun `a name differing only in case is the same repository`() {
-        val merged = ModuleCatalog.mergeModules(
-            listOf(repo("Author/Module")),
-            listOf(repo("author/module"))
-        )
+        val merged =
+            ModuleCatalog.mergeModules(
+                listOf(repo("Author/Module")),
+                listOf(repo("author/module")),
+            )
 
         assertEquals(1, merged.size)
         assertEquals("Author/Module", merged.first().fullName)
@@ -42,10 +43,11 @@ class ModuleCatalogTest {
 
     @Test
     fun `the first answer for a repository is the one kept`() {
-        val merged = ModuleCatalog.mergeModules(
-            listOf(repo("author/module", stars = 3)),
-            listOf(repo("author/module", stars = 99))
-        )
+        val merged =
+            ModuleCatalog.mergeModules(
+                listOf(repo("author/module", stars = 3)),
+                listOf(repo("author/module", stars = 99)),
+            )
 
         assertEquals(3, merged.single().stars)
     }
@@ -73,7 +75,7 @@ class ModuleCatalogTest {
 
         assertEquals(
             listOf(url, "https://gh-proxy.com/$url"),
-            ModuleCatalog.candidateUrls(url)
+            ModuleCatalog.candidateUrls(url),
         )
     }
 
@@ -86,9 +88,9 @@ class ModuleCatalogTest {
                 url,
                 "https://gh-proxy.com/$url",
                 "https://ghfast.top/$url",
-                "https://ghproxy.net/$url"
+                "https://ghproxy.net/$url",
             ),
-            ModuleCatalog.candidateUrls(url)
+            ModuleCatalog.candidateUrls(url),
         )
     }
 

@@ -1,20 +1,15 @@
 package moe.shizuku.manager.authorization
 
-import android.content.Context
 import android.content.pm.PackageInfo
-import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Parcel
-import moe.shizuku.manager.BuildConfig
-import moe.shizuku.manager.Manifest
+import java.util.*
 import moe.shizuku.manager.utils.Logger.LOGGER
-import moe.shizuku.manager.utils.ShizukuSystemApis
-import rikka.shizuku.server.ServerConstants
 import rikka.parcelablelist.ParcelableListSlice
 import rikka.shizuku.Shizuku
 import rikka.shizuku.ShizukuManager
 import rikka.shizuku.protocol.Grant
-import java.util.*
+import rikka.shizuku.server.ServerConstants
 
 /** One process that attached to the Shizuku service. */
 data class ClientProcessInfo(
@@ -22,7 +17,7 @@ data class ClientProcessInfo(
     val pid: Int,
     val packageName: String,
     val apiVersion: Int,
-    val allowed: Boolean
+    val allowed: Boolean,
 )
 
 object AuthorizationManager {
@@ -34,7 +29,8 @@ object AuthorizationManager {
             data.writeInterfaceToken("moe.shizuku.server.IShizukuService")
             data.writeInt(userId)
             try {
-                checkNotNull(Shizuku.binder).transact(ServerConstants.BINDER_TRANSACTION_getApplications, data, reply, 0)
+                checkNotNull(Shizuku.binder)
+                    .transact(ServerConstants.BINDER_TRANSACTION_getApplications, data, reply, 0)
             } catch (e: Throwable) {
                 throw RuntimeException(e)
             }
@@ -53,8 +49,8 @@ object AuthorizationManager {
     /**
      * The processes of [uids] that are attached to the service right now.
      *
-     * This is the list behind the expandable rows in the Apps screen. It is not a list of
-     * every process the app has running, and it does not persist anything.
+     * This is the list behind the expandable rows in the Apps screen. It is not a list of every process the app has
+     * running, and it does not persist anything.
      */
     fun getClientProcesses(uids: IntArray): List<ClientProcessInfo> {
         if (uids.isEmpty() || Shizuku.binder == null) return emptyList()
@@ -65,9 +61,13 @@ object AuthorizationManager {
             data.writeInterfaceToken("moe.shizuku.server.IShizukuService")
             data.writeInt(uids.size)
             data.writeIntArray(uids)
-            checkNotNull(Shizuku.binder).transact(
-                ServerConstants.BINDER_TRANSACTION_getClientProcesses, data, reply, 0
-            )
+            checkNotNull(Shizuku.binder)
+                .transact(
+                    ServerConstants.BINDER_TRANSACTION_getClientProcesses,
+                    data,
+                    reply,
+                    0,
+                )
             reply.readException()
             @Suppress("UNCHECKED_CAST")
             val slice = ParcelableListSlice.CREATOR.createFromParcel(reply) as ParcelableListSlice<Bundle>
@@ -79,7 +79,7 @@ object AuthorizationManager {
                     pid = pid,
                     packageName = bundle.getString(ServerConstants.KEY_CLIENT_PROCESS_PACKAGE) ?: "",
                     apiVersion = bundle.getInt(ServerConstants.KEY_CLIENT_PROCESS_API_VERSION, 0),
-                    allowed = bundle.getBoolean(ServerConstants.KEY_CLIENT_PROCESS_ALLOWED, false)
+                    allowed = bundle.getBoolean(ServerConstants.KEY_CLIENT_PROCESS_ALLOWED, false),
                 )
             }
         } catch (e: Throwable) {
@@ -101,9 +101,13 @@ object AuthorizationManager {
             data.writeInterfaceToken("moe.shizuku.server.IShizukuService")
             data.writeInt(uid)
             data.writeInt(pid)
-            checkNotNull(Shizuku.binder).transact(
-                ServerConstants.BINDER_TRANSACTION_stopClientProcess, data, reply, 0
-            )
+            checkNotNull(Shizuku.binder)
+                .transact(
+                    ServerConstants.BINDER_TRANSACTION_stopClientProcess,
+                    data,
+                    reply,
+                    0,
+                )
             reply.readException()
             reply.readInt() == 1
         } catch (e: Throwable) {

@@ -9,11 +9,6 @@ import android.util.Base64
 import android.util.Log
 import androidx.annotation.RequiresApi
 import androidx.core.content.edit
-import moe.shizuku.manager.ShizukuApplication
-import moe.shizuku.manager.ktx.isUserUnlockedCompat
-import moe.shizuku.manager.utils.Diag
-import moe.shizuku.manager.utils.SelfSignedX509
-import rikka.core.ktx.unsafeLazy
 import java.math.BigInteger
 import java.net.Socket
 import java.nio.ByteBuffer
@@ -34,6 +29,11 @@ import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLEngine
 import javax.net.ssl.X509ExtendedKeyManager
 import javax.net.ssl.X509ExtendedTrustManager
+import moe.shizuku.manager.ShizukuApplication
+import moe.shizuku.manager.ktx.isUserUnlockedCompat
+import moe.shizuku.manager.utils.Diag
+import moe.shizuku.manager.utils.SelfSignedX509
+import rikka.core.ktx.unsafeLazy
 
 private const val TAG = "AdbKey"
 
@@ -54,26 +54,245 @@ class AdbKey(private val adbKeyStore: AdbKeyStore, name: String) {
         private const val IV_SIZE_IN_BYTES = 12
         private const val TAG_SIZE_IN_BYTES = 16
 
-        private val PADDING = byteArrayOf(
-                0x00, 0x01, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-                -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-                -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-                -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-                -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-                -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-                -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-                -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-                -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-                -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-                -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-                -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-                -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-                -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-                -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-                -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1,
-                -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, 0x00,
-                0x30, 0x21, 0x30, 0x09, 0x06, 0x05, 0x2b, 0x0e, 0x03, 0x02, 0x1a, 0x05, 0x00,
-                0x04, 0x14)
+        private val PADDING =
+            byteArrayOf(
+                0x00,
+                0x01,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                -1,
+                0x00,
+                0x30,
+                0x21,
+                0x30,
+                0x09,
+                0x06,
+                0x05,
+                0x2b,
+                0x0e,
+                0x03,
+                0x02,
+                0x1a,
+                0x05,
+                0x00,
+                0x04,
+                0x14,
+            )
     }
 
     private val encryptionKey: Key
@@ -86,16 +305,19 @@ class AdbKey(private val adbKeyStore: AdbKeyStore, name: String) {
         this.encryptionKey = getOrCreateEncryptionKey()
 
         this.privateKey = getOrCreatePrivateKey()
-        this.publicKey = KeyFactory.getInstance("RSA").generatePublic(RSAPublicKeySpec(privateKey.modulus, RSAKeyGenParameterSpec.F4)) as RSAPublicKey
+        this.publicKey =
+            KeyFactory.getInstance("RSA")
+                .generatePublic(RSAPublicKeySpec(privateKey.modulus, RSAKeyGenParameterSpec.F4)) as RSAPublicKey
 
-        this.certificate = SelfSignedX509.generate(
-            commonName = "00",
-            serialNumber = BigInteger.ONE,
-            notBefore = Date(0),
-            notAfter = Date(2461449600L * 1000L),
-            publicKey = publicKey,
-            privateKey = privateKey,
-        )
+        this.certificate =
+            SelfSignedX509.generate(
+                commonName = "00",
+                serialNumber = BigInteger.ONE,
+                notBefore = Date(0),
+                notAfter = Date(2461449600L * 1000L),
+                publicKey = publicKey,
+                privateKey = privateKey,
+            )
 
         Log.d(TAG, privateKey.toString())
     }
@@ -107,25 +329,25 @@ class AdbKey(private val adbKeyStore: AdbKeyStore, name: String) {
     /**
      * The key that encrypts the stored ADB private key.
      *
-     * The Android Keystore is the one this app wants: the key never leaves the TEE, and a copy of
-     * the preferences cannot take it to another device. Some devices cannot create that key at
-     * all - a OnePlus Nord CE 5G on Android 13 answers with `ProviderException: Keystore key
-     * generation failed` - and refusing to start there leaves Shizuku permanently broken over a
-     * KeyMint that will not make an AES key. So the failure is answered with a software key kept in
-     * this app's preferences, and the choice is written down so every later run uses the same one:
-     * a run that went back to the keystore would find the ADB key stored under the software key
-     * unreadable and replace it, losing the pairing.
+     * The Android Keystore is the one this app wants: the key never leaves the TEE, and a copy of the preferences
+     * cannot take it to another device. Some devices cannot create that key at all - a OnePlus Nord CE 5G on Android 13
+     * answers with `ProviderException: Keystore key generation failed` - and refusing to start there leaves Shizuku
+     * permanently broken over a KeyMint that will not make an AES key. So the failure is answered with a software key
+     * kept in this app's preferences, and the choice is written down so every later run uses the same one: a run that
+     * went back to the keystore would find the ADB key stored under the software key unreadable and replace it, losing
+     * the pairing.
      */
     private fun getOrCreateEncryptionKey(): Key {
         if (adbKeyStore.getString(PREF_ENCRYPTION_MODE) == MODE_SOFTWARE) {
             return softwareEncryptionKey()
         }
 
-        val fromKeyStore = runCatching { getOrCreateKeyStoreKey() }
-            .onFailure {
-                Diag.warn(TAG, "AndroidKeyStore cannot make the ADB key encryption key", it)
-            }
-            .getOrNull()
+        val fromKeyStore =
+            runCatching { getOrCreateKeyStoreKey() }
+                .onFailure {
+                    Diag.warn(TAG, "AndroidKeyStore cannot make the ADB key encryption key", it)
+                }
+                .getOrNull()
         if (fromKeyStore != null) {
             adbKeyStore.putString(PREF_ENCRYPTION_MODE, MODE_KEYSTORE)
             return fromKeyStore
@@ -142,7 +364,9 @@ class AdbKey(private val adbKeyStore: AdbKeyStore, name: String) {
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE)
         keyStore.load(null)
 
-        keyStore.getKey(ENCRYPTION_KEY_ALIAS, null)?.let { return it }
+        keyStore.getKey(ENCRYPTION_KEY_ALIAS, null)?.let {
+            return it
+        }
 
         // Tried more than once because a KeyMint under load reports transient failures as the same
         // exception, and a phone that answers this way three times is one to fall back on rather
@@ -150,22 +374,24 @@ class AdbKey(private val adbKeyStore: AdbKeyStore, name: String) {
         var failure: Throwable? = null
         repeat(3) { attempt ->
             try {
-                val parameterSpec = KeyGenParameterSpec.Builder(
-                    ENCRYPTION_KEY_ALIAS,
-                    KeyProperties.PURPOSE_DECRYPT or KeyProperties.PURPOSE_ENCRYPT
-                )
-                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                    .setKeySize(256)
+                val parameterSpec =
+                    KeyGenParameterSpec.Builder(
+                            ENCRYPTION_KEY_ALIAS,
+                            KeyProperties.PURPOSE_DECRYPT or KeyProperties.PURPOSE_ENCRYPT,
+                        )
+                        .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                        .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                        .setKeySize(256)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
                     // Naming the ordinary TEE rather than leaving it to a device that may report a
                     // StrongBox it cannot reach and fail the generation for that reason.
                     parameterSpec.setIsStrongBoxBacked(false)
                 }
-                val keyGenerator = KeyGenerator.getInstance(
-                    KeyProperties.KEY_ALGORITHM_AES,
-                    ANDROID_KEYSTORE
-                )
+                val keyGenerator =
+                    KeyGenerator.getInstance(
+                        KeyProperties.KEY_ALGORITHM_AES,
+                        ANDROID_KEYSTORE,
+                    )
                 keyGenerator.init(parameterSpec.build())
                 return keyGenerator.generateKey()
             } catch (t: Throwable) {
@@ -184,10 +410,9 @@ class AdbKey(private val adbKeyStore: AdbKeyStore, name: String) {
     /**
      * A key this app can always make.
      *
-     * It is not hardware-backed and it sits beside the ciphertext, so it is not the protection the
-     * keystore is. It is what keeps a phone whose keystore cannot make an AES key able to start
-     * Shizuku at all: the ADB private key is still not stored as plain text, and both halves stay
-     * inside this app's sandbox.
+     * It is not hardware-backed and it sits beside the ciphertext, so it is not the protection the keystore is. It is
+     * what keeps a phone whose keystore cannot make an AES key able to start Shizuku at all: the ADB private key is
+     * still not stored as plain text, and both halves stay inside this app's sandbox.
      */
     private fun softwareEncryptionKey(): Key {
         adbKeyStore.getString(PREF_SOFTWARE_KEY)?.let { stored ->
@@ -247,7 +472,8 @@ class AdbKey(private val adbKeyStore: AdbKeyStore, name: String) {
                 // (a restored backup, a reset keystore) and a new one is the only way forward.
                 if (!ShizukuApplication.appContext.isUserUnlockedCompat()) {
                     throw IllegalStateException(
-                        "The ADB key could not be read while the user is locked", e
+                        "The ADB key could not be read while the user is locked",
+                        e,
                     )
                 }
             }
@@ -274,40 +500,51 @@ class AdbKey(private val adbKeyStore: AdbKeyStore, name: String) {
     }
 
     private val keyManager
-        get() = object : X509ExtendedKeyManager() {
-            private val alias = "key"
+        get() =
+            object : X509ExtendedKeyManager() {
+                private val alias = "key"
 
-            override fun chooseClientAlias(keyTypes: Array<out String>, issuers: Array<out Principal>?, socket: Socket?): String? {
-                Log.d(TAG, "chooseClientAlias: keyType=${keyTypes.contentToString()}, issuers=${issuers?.contentToString()}")
-                for (keyType in keyTypes) {
-                    if (keyType == "RSA") return alias
+                override fun chooseClientAlias(
+                    keyTypes: Array<out String>,
+                    issuers: Array<out Principal>?,
+                    socket: Socket?,
+                ): String? {
+                    Log.d(
+                        TAG,
+                        "chooseClientAlias: keyType=${keyTypes.contentToString()}, issuers=${issuers?.contentToString()}",
+                    )
+                    for (keyType in keyTypes) {
+                        if (keyType == "RSA") return alias
+                    }
+                    return null
                 }
-                return null
-            }
 
-            override fun getCertificateChain(alias: String?): Array<X509Certificate>? {
-                Log.d(TAG, "getCertificateChain: alias=$alias")
-                return if (alias == this.alias) arrayOf(certificate) else null
-            }
+                override fun getCertificateChain(alias: String?): Array<X509Certificate>? {
+                    Log.d(TAG, "getCertificateChain: alias=$alias")
+                    return if (alias == this.alias) arrayOf(certificate) else null
+                }
 
-            override fun getPrivateKey(alias: String?): PrivateKey? {
-                Log.d(TAG, "getPrivateKey: alias=$alias")
-                return if (alias == this.alias) privateKey else null
-            }
+                override fun getPrivateKey(alias: String?): PrivateKey? {
+                    Log.d(TAG, "getPrivateKey: alias=$alias")
+                    return if (alias == this.alias) privateKey else null
+                }
 
-            override fun getClientAliases(keyType: String?, issuers: Array<out Principal>?): Array<String>? {
-                return null
-            }
+                override fun getClientAliases(keyType: String?, issuers: Array<out Principal>?): Array<String>? {
+                    return null
+                }
 
-            override fun getServerAliases(keyType: String, issuers: Array<out Principal>?): Array<String>? {
-                return null
-            }
+                override fun getServerAliases(keyType: String, issuers: Array<out Principal>?): Array<String>? {
+                    return null
+                }
 
-            override fun chooseServerAlias(keyType: String, issuers: Array<out Principal>?, socket: Socket?): String? {
-                return null
+                override fun chooseServerAlias(
+                    keyType: String,
+                    issuers: Array<out Principal>?,
+                    socket: Socket?,
+                ): String? {
+                    return null
+                }
             }
-        }
-
 
     private val trustManager
         get() =
@@ -315,28 +552,38 @@ class AdbKey(private val adbKeyStore: AdbKeyStore, name: String) {
             object : X509ExtendedTrustManager() {
 
                 @SuppressLint("TrustAllX509TrustManager")
-                override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?, socket: Socket?) {
-                }
+                override fun checkClientTrusted(
+                    chain: Array<out X509Certificate>?,
+                    authType: String?,
+                    socket: Socket?,
+                ) {}
 
                 @SuppressLint("TrustAllX509TrustManager")
-                override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?, engine: SSLEngine?) {
-                }
+                override fun checkClientTrusted(
+                    chain: Array<out X509Certificate>?,
+                    authType: String?,
+                    engine: SSLEngine?,
+                ) {}
 
                 @SuppressLint("TrustAllX509TrustManager")
-                override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) {
-                }
+                override fun checkClientTrusted(chain: Array<out X509Certificate>?, authType: String?) {}
 
                 @SuppressLint("TrustAllX509TrustManager")
-                override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?, socket: Socket?) {
-                }
+                override fun checkServerTrusted(
+                    chain: Array<out X509Certificate>?,
+                    authType: String?,
+                    socket: Socket?,
+                ) {}
 
                 @SuppressLint("TrustAllX509TrustManager")
-                override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?, engine: SSLEngine?) {
-                }
+                override fun checkServerTrusted(
+                    chain: Array<out X509Certificate>?,
+                    authType: String?,
+                    engine: SSLEngine?,
+                ) {}
 
                 @SuppressLint("TrustAllX509TrustManager")
-                override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {
-                }
+                override fun checkServerTrusted(chain: Array<out X509Certificate>?, authType: String?) {}
 
                 override fun getAcceptedIssuers(): Array<X509Certificate> {
                     return emptyArray()

@@ -49,17 +49,19 @@ data class ModuleRepo(
     )
 
     /** The half of a `owner/name` a list shows, the owner being the less interesting one. */
-    val name: String get() = fullName.substringAfter('/')
+    val name: String
+        get() = fullName.substringAfter('/')
 
-    val avatarUrl: String? get() = owner?.avatarUrl?.takeIf { it.isNotEmpty() }
+    val avatarUrl: String?
+        get() = owner?.avatarUrl?.takeIf { it.isNotEmpty() }
 
     /** When the newest release was published, which is what the site sorts "Latest release" by. */
-    val releasedAt: String get() = release?.publishedAt.orEmpty()
+    val releasedAt: String
+        get() = release?.publishedAt.orEmpty()
 }
 
 /** The shape GitHub's repository search answers in. */
-@Serializable
-private data class RepoSearch(val items: List<ModuleRepo> = emptyList())
+@Serializable private data class RepoSearch(val items: List<ModuleRepo> = emptyList())
 
 /** One file of a release. A module is the one among them that is a zip. */
 @Serializable
@@ -80,45 +82,45 @@ data class Release(
         get() = assets.firstOrNull { it.name.endsWith(".zip", ignoreCase = true) }
 
     /** What a row calls this release: its name if it has one, its tag otherwise. */
-    val label: String get() = name.ifEmpty { tag }
+    val label: String
+        get() = name.ifEmpty { tag }
 }
 
 /**
  * Where modules to install are found.
  *
- * Two sources, and neither of them needs a GitHub token. The list of repositories is a plain file
- * over https - the community's own index - so reading it costs nothing and never runs into a rate
- * limit. A repository's releases do come from the GitHub API, which without a token is rate limited
- * to sixty calls an hour: that is a limit on *browsing*, which a person does slowly, and it is
- * reported as what it is rather than hidden behind a token nobody asked for.
+ * Two sources, and neither of them needs a GitHub token. The list of repositories is a plain file over https - the
+ * community's own index - so reading it costs nothing and never runs into a rate limit. A repository's releases do come
+ * from the GitHub API, which without a token is rate limited to sixty calls an hour: that is a limit on *browsing*,
+ * which a person does slowly, and it is reported as what it is rather than hidden behind a token nobody asked for.
  */
 object ModuleCatalog {
 
     /** The community index: repositories worth looking at, in the shape the index publishes. */
-    const val INDEX_URL =
-        "https://raw.githubusercontent.com/rushiranpise/shizuku-modules/main/data/repos.json"
+    const val INDEX_URL = "https://raw.githubusercontent.com/rushiranpise/shizuku-modules/main/data/repos.json"
 
     /**
      * Public GitHub proxies, tried only after a direct request fails.
      *
-     * gh-proxy serves the REST API as well as files; the other two refuse API requests, so they
-     * are only used for raw files and release assets. No token or other credential is sent to
-     * any of them, and only public GitHub URLs are ever proxied.
+     * gh-proxy serves the REST API as well as files; the other two refuse API requests, so they are only used for raw
+     * files and release assets. No token or other credential is sent to any of them, and only public GitHub URLs are
+     * ever proxied.
      */
     private const val GH_PROXY = "https://gh-proxy.com/"
     private val API_MIRRORS = listOf(GH_PROXY)
-    private val FILE_MIRRORS = listOf(
-        GH_PROXY,
-        "https://ghfast.top/",
-        "https://ghproxy.net/"
-    )
+    private val FILE_MIRRORS =
+        listOf(
+            GH_PROXY,
+            "https://ghfast.top/",
+            "https://ghproxy.net/",
+        )
 
     /**
-     * What a module is, as far as anything on the internet can tell: a repository whose owner put
-     * the modules' topic on it.
+     * What a module is, as far as anything on the internet can tell: a repository whose owner put the modules' topic on
+     * it.
      *
-     * The format's own name for the topic, and the same way the format's own implementations find
-     * modules. A topic search is a claim by the author rather than a proof - anyone can add a topic
+     * The format's own name for the topic, and the same way the format's own implementations find modules. A topic
+     * search is a claim by the author rather than a proof - anyone can add a topic
      * - which is why every answer is checked before it is offered; see [modules].
      */
     const val MODULE_TOPIC = "shevery-modules"
@@ -126,28 +128,27 @@ object ModuleCatalog {
     /**
      * Every topic a module repository is tagged with.
      *
-     * The format's own name and this app's two, because an author tags their repository with
-     * whichever implementation they wrote it against - a module for one of these is a module for
-     * the others, and a list that knew only one of the names would not show the rest at all.
+     * The format's own name and this app's two, because an author tags their repository with whichever implementation
+     * they wrote it against - a module for one of these is a module for the others, and a list that knew only one of
+     * the names would not show the rest at all.
      */
     val MODULE_TOPICS = listOf(MODULE_TOPIC, "shizuku-modules", "shizuku-next-modules")
 
     /**
      * The modules written for this format, most starred first.
      *
-     * Every topic is searched and the answers are merged, because one repository is one module
-     * however many of these names are on it ([mergeModules]).
+     * Every topic is searched and the answers are merged, because one repository is one module however many of these
+     * names are on it ([mergeModules]).
      *
-     * Then each answer is checked, and that is the part worth being plain about: a topic is a claim
-     * anyone can make, and the claims are wrong often enough to matter - the community's own apps
-     * directory carries `shizuku-modules` and holds no module at all. What settles it is the file a
-     * module *is*, `module.prop` at the repository's root, read by the same parser the installer
-     * uses. A repository that does not answer with one is not a module and is not listed.
+     * Then each answer is checked, and that is the part worth being plain about: a topic is a claim anyone can make,
+     * and the claims are wrong often enough to matter - the community's own apps directory carries `shizuku-modules`
+     * and holds no module at all. What settles it is the file a module *is*, `module.prop` at the repository's root,
+     * read by the same parser the installer uses. A repository that does not answer with one is not a module and is not
+     * listed.
      *
-     * The search API is unauthenticated here and rate limited to ten calls a minute, which a person
-     * browsing a list will never reach. The checks are not API calls at all: a `module.prop` is
-     * read from the raw host, which is a file server with no such limit, a few repositories at a
-     * time rather than all of them at once.
+     * The search API is unauthenticated here and rate limited to ten calls a minute, which a person browsing a list
+     * will never reach. The checks are not API calls at all: a `module.prop` is read from the raw host, which is a file
+     * server with no such limit, a few repositories at a time rather than all of them at once.
      */
     suspend fun modules(topics: List<String> = MODULE_TOPICS): List<ModuleRepo> =
         withContext(Dispatchers.IO) {
@@ -160,21 +161,23 @@ object ModuleCatalog {
 
             val candidates = mergeModules(*answers.mapNotNull { it.getOrNull() }.toTypedArray())
 
-            candidates.chunked(MODULE_CHECKS_AT_ONCE).flatMap { chunk ->
-                coroutineScope {
-                    chunk.map { repo -> async { repo.takeIf { isModule(it) } } }.awaitAll()
+            candidates
+                .chunked(MODULE_CHECKS_AT_ONCE)
+                .flatMap { chunk ->
+                    coroutineScope {
+                        chunk.map { repo -> async { repo.takeIf { isModule(it) } } }.awaitAll()
+                    }
                 }
-            }.filterNotNull()
+                .filterNotNull()
         }
 
     /**
      * The repositories of [lists], one entry per repository.
      *
-     * The same repository carries a topic per platform it was written against, so searching each
-     * topic and adding the answers up would otherwise show one module once per topic it happens to
-     * be tagged with. The first answer for a repository is the one kept, and a name differing only
-     * in case is the same repository: GitHub spells a repository's name one way, but an answer from
-     * a search does not have to agree with it.
+     * The same repository carries a topic per platform it was written against, so searching each topic and adding the
+     * answers up would otherwise show one module once per topic it happens to be tagged with. The first answer for a
+     * repository is the one kept, and a name differing only in case is the same repository: GitHub spells a
+     * repository's name one way, but an answer from a search does not have to agree with it.
      */
     internal fun mergeModules(vararg lists: List<ModuleRepo>): List<ModuleRepo> {
         val seen = HashSet<String>()
@@ -183,14 +186,18 @@ object ModuleCatalog {
     }
 
     private suspend fun searchTopic(topic: String): List<ModuleRepo> =
-        json.decodeFromString<RepoSearch>(
-            get("https://api.github.com/search/repositories?q=topic:$topic&sort=stars&per_page=50")
-        ).items
+        json
+            .decodeFromString<RepoSearch>(
+                get("https://api.github.com/search/repositories?q=topic:$topic&sort=stars&per_page=50")
+            )
+            .items
 
     /** Whether [repo] holds a module at its root, asked once per repository per run. */
     private suspend fun isModule(repo: ModuleRepo): Boolean {
         val key = repo.fullName.lowercase()
-        verified[key]?.let { return it }
+        verified[key]?.let {
+            return it
+        }
 
         val holds = holdsModule(repo)
         verified[key] = holds
@@ -201,20 +208,19 @@ object ModuleCatalog {
     /**
      * Whether a `module.prop` at the repository's root reads as a module.
      *
-     * The file the format names, read by the format's own parser: an id that could have been a
-     * directory name and a name to show are the whole of what a repository has to prove to be
-     * listed. The branch is the repository's own, with the two conventions tried after it, because
-     * a search answer does not always carry one.
+     * The file the format names, read by the format's own parser: an id that could have been a directory name and a
+     * name to show are the whole of what a repository has to prove to be listed. The branch is the repository's own,
+     * with the two conventions tried after it, because a search answer does not always carry one.
      */
     private suspend fun holdsModule(repo: ModuleRepo): Boolean {
-        val branches = (listOf(repo.defaultBranch) + listOf("main", "master"))
-            .filter { it.isNotBlank() }
-            .distinct()
+        val branches = (listOf(repo.defaultBranch) + listOf("main", "master")).filter { it.isNotBlank() }.distinct()
 
         for (branch in branches) {
-            val text = runCatching {
-                get("https://raw.githubusercontent.com/${repo.fullName}/$branch/module.prop")
-            }.getOrNull() ?: continue
+            val text =
+                runCatching {
+                        get("https://raw.githubusercontent.com/${repo.fullName}/$branch/module.prop")
+                    }
+                    .getOrNull() ?: continue
 
             return ModuleProp.parse(text) != null
         }
@@ -225,7 +231,9 @@ object ModuleCatalog {
     /** The newest release of [repoFullName], or null when it has never published one. */
     suspend fun latestRelease(repoFullName: String): Release? =
         withContext(Dispatchers.IO) {
-            runCatching { json.decodeFromString<Release>(get("https://api.github.com/repos/$repoFullName/releases/latest")) }
+            runCatching {
+                    json.decodeFromString<Release>(get("https://api.github.com/repos/$repoFullName/releases/latest"))
+                }
                 .getOrNull()
         }
 
@@ -243,8 +251,8 @@ object ModuleCatalog {
     /**
      * The manifest a module's `update.json` points at.
      *
-     * Null for anything that is not one: a module whose update URL answers with an error, or with
-     * something that is not an update, simply has no update to offer.
+     * Null for anything that is not one: a module whose update URL answers with an error, or with something that is not
+     * an update, simply has no update to offer.
      */
     suspend fun updateManifest(url: String): ModuleUpdate? =
         withContext(Dispatchers.IO) {
@@ -254,25 +262,26 @@ object ModuleCatalog {
     /**
      * Hands the body of [url] to [consume] as it arrives, and answers what [consume] answered.
      *
-     * [download] returns a module whole, which is a few hundred kilobytes and fine; an app's release
-     * is tens of megabytes, and where it has to end up is not a file this app can open - a package
-     * being installed is read by the shell, so it belongs in the shell's own directory. Streaming it
-     * there through [consume] is what keeps a copy of it from existing at all.
+     * [download] returns a module whole, which is a few hundred kilobytes and fine; an app's release is tens of
+     * megabytes, and where it has to end up is not a file this app can open - a package being installed is read by the
+     * shell, so it belongs in the shell's own directory. Streaming it there through [consume] is what keeps a copy of
+     * it from existing at all.
      */
     suspend fun <T> stream(url: String, consume: suspend (InputStream) -> T): T =
         withContext(Dispatchers.IO) {
             var failure: Exception? = null
 
             for (candidate in candidateUrls(url)) {
-                val response = try {
-                    open(candidate)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    failure = e
-                    if (!canTryAnother(e)) break
-                    continue
-                }
+                val response =
+                    try {
+                        open(candidate)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        failure = e
+                        if (!canTryAnother(e)) break
+                        continue
+                    }
 
                 return@withContext response.use { answer ->
                     answer.byteStream().use { stream -> consume(stream) }
@@ -326,12 +335,13 @@ object ModuleCatalog {
         }
 
     private fun open(url: String): SimpleHttp.Response {
-        val response = SimpleHttp.get(
-            url = url,
-            headers = mapOf("User-Agent" to USER_AGENT),
-            connectTimeoutMs = 20_000,
-            readTimeoutMs = 30_000,
-        )
+        val response =
+            SimpleHttp.get(
+                url = url,
+                headers = mapOf("User-Agent" to USER_AGENT),
+                connectTimeoutMs = 20_000,
+                readTimeoutMs = 30_000,
+            )
 
         if (!response.isSuccessful) {
             val code = response.code
@@ -345,8 +355,8 @@ object ModuleCatalog {
     /**
      * The direct GitHub URL followed by its mirrors, for a public GitHub URL.
      *
-     * The API and file mirrors are separate: ghfast and ghproxy.net serve raw files and release
-     * assets but refuse API requests, so an API call is never sent to them.
+     * The API and file mirrors are separate: ghfast and ghproxy.net serve raw files and release assets but refuse API
+     * requests, so an API call is never sent to them.
      */
     internal fun candidateUrls(url: String): List<String> {
         if (!isGitHub(url)) return listOf(url)
@@ -367,14 +377,12 @@ object ModuleCatalog {
         runCatching { URI(url).host?.lowercase() }.getOrNull() == "api.github.com"
 
     /**
-     * A 403 is both a rate limit and a refusal, and this app only asks for public resources, so
-     * trying a mirror is worthwhile. A 404 or a bad request will be the same everywhere.
+     * A 403 is both a rate limit and a refusal, and this app only asks for public resources, so trying a mirror is
+     * worthwhile. A 404 or a bad request will be the same everywhere.
      */
-    private fun canTryAnother(e: Exception): Boolean =
-        e !is HttpStatusException || e.code !in setOf(400, 401, 404, 422)
+    private fun canTryAnother(e: Exception): Boolean = e !is HttpStatusException || e.code !in setOf(400, 401, 404, 422)
 
-    private class HttpStatusException(val code: Int, message: String) :
-        ModuleCatalogException(message)
+    private class HttpStatusException(val code: Int, message: String) : ModuleCatalogException(message)
 
     /** How many repositories are checked at once: enough to be quick, few enough to be polite. */
     private const val MODULE_CHECKS_AT_ONCE = 6
@@ -387,14 +395,16 @@ object ModuleCatalog {
     /**
      * What a failed call means to the person who made it.
      *
-     * The one worth spelling out is 403: the API says that both for a token that is not good enough
-     * and for having asked too often without one, and only the second can happen here.
+     * The one worth spelling out is 403: the API says that both for a token that is not good enough and for having
+     * asked too often without one, and only the second can happen here.
      */
-    private fun httpMessage(code: Int): String = when (code) {
-        403, 429 -> "GitHub or its mirror is rate limiting this device. Try again in a little while."
-        404 -> "That repository is not there any more."
-        else -> "GitHub answered $code."
-    }
+    private fun httpMessage(code: Int): String =
+        when (code) {
+            403,
+            429 -> "GitHub or its mirror is rate limiting this device. Try again in a little while."
+            404 -> "That repository is not there any more."
+            else -> "GitHub answered $code."
+        }
 }
 
 open class ModuleCatalogException(message: String) : Exception(message)

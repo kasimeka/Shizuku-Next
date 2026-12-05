@@ -24,14 +24,13 @@ import androidx.compose.ui.unit.dp
 import moe.shizuku.manager.ui.theme.LocalAmoledTheme
 
 /**
- * An action that explains itself: an icon on a tinted plate, what it does, and why it might
- * not. A row says the same thing in text and leaves the reason to be read out of a sentence;
- * for the choices that decide how the service is started, the icon carries the identity and
- * the body carries the trade, so the screen can be read at a glance.
+ * An action that explains itself: an icon on a tinted plate, what it does, and why it might not. A row says the same
+ * thing in text and leaves the reason to be read out of a sentence; for the choices that decide how the service is
+ * started, the icon carries the identity and the body carries the trade, so the screen can be read at a glance.
  *
- * Shape and colour follow the rest of this app rather than the reference this came from:
- * the same large corner as the other cards, the same hairline outline on the pure black
- * theme, where a card would otherwise be the same colour as the page.
+ * Shape and colour follow the rest of this app rather than the reference this came from: the same large corner as the
+ * other cards, the same hairline outline on the pure black theme, where a card would otherwise be the same colour as
+ * the page.
  */
 @Composable
 fun ExpressiveCard(
@@ -42,35 +41,36 @@ fun ExpressiveCard(
     enabled: Boolean = true,
     onClick: (() -> Unit)? = null,
     /**
-     * Something to the right of the text, for a card that has more to say about itself than it
-     * says: the chevron on a card that opens and closes, and nothing else so far.
+     * Something to the right of the text, for a card that has more to say about itself than it says: the chevron on a
+     * card that opens and closes, and nothing else so far.
      */
-    trailing: (@Composable () -> Unit)? = null
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .then(
-                if (onClick != null) {
-                    Modifier.clickable(enabled = enabled, onClick = onClick)
-                } else {
-                    Modifier
-                }
-            )
-            .alpha(if (enabled) 1f else 0.45f)
-            .then(
-                if (LocalAmoledTheme.current) {
-                    Modifier.border(
-                        width = 1.dp,
-                        color = MaterialTheme.colorScheme.outlineVariant,
-                        shape = MaterialTheme.shapes.large
-                    )
-                } else {
-                    Modifier
-                }
-            ),
+        modifier =
+            modifier
+                .fillMaxWidth()
+                .then(
+                    if (onClick != null) {
+                        Modifier.clickable(enabled = enabled, onClick = onClick)
+                    } else {
+                        Modifier
+                    }
+                )
+                .alpha(if (enabled) 1f else 0.45f)
+                .then(
+                    if (LocalAmoledTheme.current) {
+                        Modifier.border(
+                            width = 1.dp,
+                            color = MaterialTheme.colorScheme.outlineVariant,
+                            shape = MaterialTheme.shapes.large,
+                        )
+                    } else {
+                        Modifier
+                    }
+                ),
         shape = MaterialTheme.shapes.large,
-        color = MaterialTheme.colorScheme.surfaceContainerHigh
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
     ) {
         Row(
             modifier = Modifier.padding(18.dp),
@@ -78,38 +78,38 @@ fun ExpressiveCard(
             // Centred against the whole card, not its first line: the body can run to
             // several lines, and an icon pinned to the top reads as belonging to that line
             // rather than to the action.
-            verticalAlignment = Alignment.CenterVertically
+            verticalAlignment = Alignment.CenterVertically,
         ) {
             Surface(
                 modifier = Modifier.size(44.dp),
                 shape = RoundedCornerShape(14.dp),
-                color = MaterialTheme.colorScheme.primaryContainer
+                color = MaterialTheme.colorScheme.primaryContainer,
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                        modifier = Modifier.size(24.dp)
+                        modifier = Modifier.size(24.dp),
                     )
                 }
             }
 
             Column(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(6.dp)
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(
                     text = title,
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold
+                    fontWeight = FontWeight.SemiBold,
                 )
 
                 if (!body.isNullOrBlank()) {
                     Text(
                         text = body,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
             }

@@ -3,12 +3,9 @@ package moe.shizuku.manager.home
 import android.annotation.SuppressLint
 import android.app.Application
 import android.app.Dialog
-import android.content.ActivityNotFoundException
 import android.content.DialogInterface
-import android.content.Intent
 import android.os.Build.VERSION_CODES
 import android.os.Bundle
-import android.provider.Settings
 import android.view.Gravity
 import android.view.LayoutInflater
 import android.widget.Toast
@@ -22,6 +19,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.LiveData
 import androidx.lifecycle.MutableLiveData
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
+import java.net.ConnectException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.launch
@@ -30,8 +28,6 @@ import moe.shizuku.manager.ShizukuSettings
 import moe.shizuku.manager.adb.*
 import moe.shizuku.manager.databinding.AdbPairDialogBinding
 import moe.shizuku.manager.utils.SettingsHelper
-import moe.shizuku.manager.utils.SettingsPage
-import java.net.ConnectException
 
 @RequiresApi(VERSION_CODES.R)
 class AdbPairDialogFragment : DialogFragment() {
@@ -47,12 +43,13 @@ class AdbPairDialogFragment : DialogFragment() {
         val context = requireContext()
         binding = AdbPairDialogBinding.inflate(LayoutInflater.from(context))
 
-        val builder = MaterialAlertDialogBuilder(context).apply {
-            setTitle(R.string.dialog_adb_pairing_title)
-            setView(binding.root)
-            setNegativeButton(android.R.string.cancel, null)
-            setPositiveButton(android.R.string.ok, null)
-        }
+        val builder =
+            MaterialAlertDialogBuilder(context).apply {
+                setTitle(R.string.dialog_adb_pairing_title)
+                setView(binding.root)
+                setNegativeButton(android.R.string.cancel, null)
+                setPositiveButton(android.R.string.ok, null)
+            }
         val dialog = builder.create()
         dialog.setCanceledOnTouchOutside(false)
         dialog.setOnShowListener { onDialogShow(dialog) }
@@ -72,11 +69,12 @@ class AdbPairDialogFragment : DialogFragment() {
 
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
             val context = it.context
-            val port = try {
-                binding.port.editText!!.text.toString().toInt()
-            } catch (e: Exception) {
-                -1
-            }
+            val port =
+                try {
+                    binding.port.editText!!.text.toString().toInt()
+                } catch (e: Exception) {
+                    -1
+                }
             if (port > 65535 || port < 1) {
                 binding.port.error = context.getString(R.string.dialog_adb_invalid_port)
                 return@setOnClickListener
@@ -115,7 +113,8 @@ class AdbPairDialogFragment : DialogFragment() {
                     }
                     is AdbKeyException -> {
                         Toast.makeText(context, context.getString(R.string.adb_error_key_store), Toast.LENGTH_LONG)
-                            .apply { setGravity(Gravity.CENTER, 0, 0) }.show()
+                            .apply { setGravity(Gravity.CENTER, 0, 0) }
+                            .show()
                     }
                 }
             }
@@ -148,13 +147,13 @@ class ViewModel(application: Application) : AndroidViewModel(application) {
     private val _port = MutableLiveData<Int>()
     val port = _port as LiveData<Int>
 
-    @Volatile
-    private var resolvedHost: String = "127.0.0.1"
+    @Volatile private var resolvedHost: String = "127.0.0.1"
 
-    private val adbMdns: AdbMdns = AdbMdns(appContext, AdbMdns.TLS_PAIRING) {
-        if (it.second > 0) resolvedHost = it.first
-        _port.postValue(it.second)
-    }
+    private val adbMdns: AdbMdns =
+        AdbMdns(appContext, AdbMdns.TLS_PAIRING) {
+            if (it.second > 0) resolvedHost = it.first
+            _port.postValue(it.second)
+        }
 
     init {
         adbMdns.start()
@@ -164,24 +163,28 @@ class ViewModel(application: Application) : AndroidViewModel(application) {
         GlobalScope.launch(Dispatchers.IO) {
             val host = resolvedHost
 
-            val key = try {
-                AdbKey(PreferenceAdbKeyStore(ShizukuSettings.getPreferences()), "shizuku")
-            } catch (e: Throwable) {
-                e.printStackTrace()
-                _result.postValue(AdbKeyException(e))
-                return@launch
-            }
-
-            AdbPairingClient(host, port, password, key).runCatching {
-                start()
-            }.onFailure {
-                _result.postValue(it)
-                it.printStackTrace()
-            }.onSuccess {
-                if (it) {
-                    _result.postValue(null)
+            val key =
+                try {
+                    AdbKey(PreferenceAdbKeyStore(ShizukuSettings.getPreferences()), "shizuku")
+                } catch (e: Throwable) {
+                    e.printStackTrace()
+                    _result.postValue(AdbKeyException(e))
+                    return@launch
                 }
-            }
+
+            AdbPairingClient(host, port, password, key)
+                .runCatching {
+                    start()
+                }
+                .onFailure {
+                    _result.postValue(it)
+                    it.printStackTrace()
+                }
+                .onSuccess {
+                    if (it) {
+                        _result.postValue(null)
+                    }
+                }
         }
     }
 

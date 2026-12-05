@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -60,9 +59,9 @@ private const val DEFAULT = "default"
 /**
  * What the shell says the screen is, split into the value in force and whether it is an override.
  *
- * `wm size` and `wm density` print the physical value and, when one was set, an override beside
- * it. The override is what the screen is actually using, and its presence is also the only way
- * to know whether a reset has anything to undo.
+ * `wm size` and `wm density` print the physical value and, when one was set, an override beside it. The override is
+ * what the screen is actually using, and its presence is also the only way to know whether a reset has anything to
+ * undo.
  */
 private data class DisplayValue(val current: String?, val overridden: Boolean)
 
@@ -74,19 +73,18 @@ private fun parseWm(output: String?, overridePattern: String, physicalPattern: S
 }
 
 /** `settings get` answers the string "null" for a key that has never been set. */
-private fun parseSetting(output: String?): String? =
-    output?.trim()?.takeIf { it.isNotEmpty() && it != "null" }
+private fun parseSetting(output: String?): String? = output?.trim()?.takeIf { it.isNotEmpty() && it != "null" }
 
 /**
  * Resolution, density and refresh rate, through the shell.
  *
- * All three are settings the platform owns, changed with the same commands a computer would use:
- * `wm size`, `wm density`, and the two refresh-rate keys. Every change is read back before the
- * screen says it worked, because the point of an override is that the platform can refuse it.
+ * All three are settings the platform owns, changed with the same commands a computer would use: `wm size`, `wm
+ * density`, and the two refresh-rate keys. Every change is read back before the screen says it worked, because the
+ * point of an override is that the platform can refuse it.
  *
- * A wrong resolution or density can leave a phone whose screen is hard to use, which is why the
- * reset is on every row rather than behind a menu, and why values are bounded before they are
- * sent: a typo of one digit is the difference between 420 dpi and 42 dpi.
+ * A wrong resolution or density can leave a phone whose screen is hard to use, which is why the reset is on every row
+ * rather than behind a menu, and why values are bounded before they are sent: a typo of one digit is the difference
+ * between 420 dpi and 42 dpi.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -108,26 +106,27 @@ fun DisplayScreen(bottomPadding: Dp, onBack: () -> Unit) {
 
     fun refresh() {
         scope.launch {
-            val read = withContext(Dispatchers.IO) {
-                if (ShizukuStateMachine.update() != ShizukuStateMachine.State.RUNNING) {
-                    return@withContext null
+            val read =
+                withContext(Dispatchers.IO) {
+                    if (ShizukuStateMachine.update() != ShizukuStateMachine.State.RUNNING) {
+                        return@withContext null
+                    }
+                    Readings(
+                        parseWm(
+                            runShellCommand("wm size"),
+                            "Override size: (\\d+x\\d+)",
+                            "Physical size: (\\d+x\\d+)",
+                        ),
+                        parseWm(
+                            runShellCommand("wm density"),
+                            "Override density: (\\d+)",
+                            "Physical density: (\\d+)",
+                        ),
+                        parseSetting(runShellCommand("settings get system min_refresh_rate")),
+                        parseSetting(runShellCommand("settings get system peak_refresh_rate")),
+                        parseRefreshRates(runShellCommand("dumpsys display")),
+                    )
                 }
-                Readings(
-                    parseWm(
-                        runShellCommand("wm size"),
-                        "Override size: (\\d+x\\d+)",
-                        "Physical size: (\\d+x\\d+)"
-                    ),
-                    parseWm(
-                        runShellCommand("wm density"),
-                        "Override density: (\\d+)",
-                        "Physical density: (\\d+)"
-                    ),
-                    parseSetting(runShellCommand("settings get system min_refresh_rate")),
-                    parseSetting(runShellCommand("settings get system peak_refresh_rate")),
-                    parseRefreshRates(runShellCommand("dumpsys display"))
-                )
-            }
             running = read != null
             if (read != null) {
                 size = read.size
@@ -151,14 +150,15 @@ fun DisplayScreen(bottomPadding: Dp, onBack: () -> Unit) {
     /**
      * Sends one command and answers whether the shell's exit status was zero.
      *
-     * `; echo EXIT:$?` because most of these print nothing at all: without it an empty answer
-     * and a refusal look the same from here.
+     * `; echo EXIT:$?` because most of these print nothing at all: without it an empty answer and a refusal look the
+     * same from here.
      */
-    suspend fun send(command: String): Boolean = withContext(Dispatchers.IO) {
-        if (ShizukuStateMachine.update() != ShizukuStateMachine.State.RUNNING) return@withContext false
-        val output = runShellCommand("$command; echo EXIT:\$?") ?: return@withContext false
-        output.lineSequence().any { it.trim() == "EXIT:0" }
-    }
+    suspend fun send(command: String): Boolean =
+        withContext(Dispatchers.IO) {
+            if (ShizukuStateMachine.update() != ShizukuStateMachine.State.RUNNING) return@withContext false
+            val output = runShellCommand("$command; echo EXIT:\$?") ?: return@withContext false
+            output.lineSequence().any { it.trim() == "EXIT:0" }
+        }
 
     fun run(@StringRes what: Int, command: String) {
         if (!ShizukuStateMachine.isRunning()) {
@@ -168,10 +168,14 @@ fun DisplayScreen(bottomPadding: Dp, onBack: () -> Unit) {
         scope.launch {
             val ok = send(command)
             Toast.makeText(
-                context,
-                context.getString(if (ok) R.string.display_applied else R.string.display_failed, context.getString(what)),
-                Toast.LENGTH_SHORT
-            ).show()
+                    context,
+                    context.getString(
+                        if (ok) R.string.display_applied else R.string.display_failed,
+                        context.getString(what),
+                    ),
+                    Toast.LENGTH_SHORT,
+                )
+                .show()
             refresh()
         }
     }
@@ -204,38 +208,37 @@ fun DisplayScreen(bottomPadding: Dp, onBack: () -> Unit) {
                 IconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = null)
                 }
-            }
+            },
         )
 
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-        ) {
+        Box(modifier = Modifier.fillMaxWidth().weight(1f)) {
             val listState = rememberLazyListState()
             LazyColumn(
                 state = listState,
                 modifier = Modifier.fillMaxSize(),
-                contentPadding = PaddingValues(
-                    start = 16.dp,
-                    top = 4.dp,
-                    end = 16.dp,
-                    bottom = bottomPadding
-                ),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                contentPadding =
+                    PaddingValues(
+                        start = 16.dp,
+                        top = 4.dp,
+                        end = 16.dp,
+                        bottom = bottomPadding,
+                    ),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 item {
                     Text(
-                        text = stringResource(
-                            if (running) R.string.display_description else R.string.display_needs_shizuku
-                        ),
+                        text =
+                            stringResource(
+                                if (running) R.string.display_description else R.string.display_needs_shizuku
+                            ),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = if (running) {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        } else {
-                            MaterialTheme.colorScheme.error
-                        },
-                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp)
+                        color =
+                            if (running) {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            } else {
+                                MaterialTheme.colorScheme.error
+                            },
+                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
                     )
                 }
 
@@ -251,7 +254,7 @@ fun DisplayScreen(bottomPadding: Dp, onBack: () -> Unit) {
                         onApply = { applySize() },
                         onReset = {
                             run(R.string.display_resolution, "wm size reset")
-                        }
+                        },
                     )
                 }
 
@@ -268,12 +271,14 @@ fun DisplayScreen(bottomPadding: Dp, onBack: () -> Unit) {
                             applyNumber(
                                 R.string.display_density,
                                 densityField,
-                                100..1000
-                            ) { "wm density $it" }
+                                100..1000,
+                            ) {
+                                "wm density $it"
+                            }
                         },
                         onReset = {
                             run(R.string.display_density, "wm density reset")
-                        }
+                        },
                     )
                 }
 
@@ -289,22 +294,24 @@ fun DisplayScreen(bottomPadding: Dp, onBack: () -> Unit) {
                         onPick = { rate ->
                             run(
                                 R.string.display_min_refresh,
-                                "settings put system min_refresh_rate $rate"
+                                "settings put system min_refresh_rate $rate",
                             )
                         },
                         onApplyManual = {
                             applyNumber(
                                 R.string.display_min_refresh,
                                 minField,
-                                24..240
-                            ) { "settings put system min_refresh_rate $it" }
+                                24..240,
+                            ) {
+                                "settings put system min_refresh_rate $it"
+                            }
                         },
                         onReset = {
                             run(
                                 R.string.display_min_refresh,
-                                "settings delete system min_refresh_rate"
+                                "settings delete system min_refresh_rate",
                             )
-                        }
+                        },
                     )
                 }
 
@@ -320,22 +327,24 @@ fun DisplayScreen(bottomPadding: Dp, onBack: () -> Unit) {
                         onPick = { rate ->
                             run(
                                 R.string.display_max_refresh,
-                                "settings put system peak_refresh_rate $rate"
+                                "settings put system peak_refresh_rate $rate",
                             )
                         },
                         onApplyManual = {
                             applyNumber(
                                 R.string.display_max_refresh,
                                 maxField,
-                                24..240
-                            ) { "settings put system peak_refresh_rate $it" }
+                                24..240,
+                            ) {
+                                "settings put system peak_refresh_rate $it"
+                            }
                         },
                         onReset = {
                             run(
                                 R.string.display_max_refresh,
-                                "settings delete system peak_refresh_rate"
+                                "settings delete system peak_refresh_rate",
                             )
-                        }
+                        },
                     )
                 }
             }
@@ -343,7 +352,7 @@ fun DisplayScreen(bottomPadding: Dp, onBack: () -> Unit) {
             ScrollToTopButton(
                 listState = listState,
                 bottomPadding = bottomPadding,
-                modifier = Modifier.align(Alignment.BottomEnd)
+                modifier = Modifier.align(Alignment.BottomEnd),
             )
         }
     }
@@ -355,19 +364,18 @@ private data class Readings(
     val density: DisplayValue,
     val minHz: String?,
     val maxHz: String?,
-    val modes: List<Int>
+    val modes: List<Int>,
 )
 
 /**
  * The rates the panel says it can do, from `dumpsys display`.
  *
- * Every supported mode is listed with its own `fps=`, so the set is read from the device rather
- * than guessed: a panel that switches between 60 and 120 is offered those two, and one that only
- * does 60 is not offered 120. Rounded, because the platform keeps rates as floats and prints
- * 59.999996 for 60.
+ * Every supported mode is listed with its own `fps=`, so the set is read from the device rather than guessed: a panel
+ * that switches between 60 and 120 is offered those two, and one that only does 60 is not offered 120. Rounded, because
+ * the platform keeps rates as floats and prints 59.999996 for 60.
  *
- * An empty list is a real answer - a ROM that prints modes in another shape, or refuses the
- * dump - and the screen falls back to a typed value rather than inventing a list.
+ * An empty list is a real answer - a ROM that prints modes in another shape, or refuses the dump - and the screen falls
+ * back to a typed value rather than inventing a list.
  */
 private fun parseRefreshRates(output: String?): List<Int> =
     output
@@ -376,15 +384,13 @@ private fun parseRefreshRates(output: String?): List<Int> =
         ?.filter { it in 1..240 }
         ?.distinct()
         ?.sorted()
-        ?.toList()
-        ?: emptyList()
+        ?.toList() ?: emptyList()
 
 /**
  * One of the two refresh-rate keys, as the rates the panel reported.
  *
- * The numbers come from the display itself, so a preset here is a mode the panel can actually
- * run; the field is the fallback for a ROM whose dump could not be read, and it is only shown
- * when there are no rates to offer.
+ * The numbers come from the display itself, so a preset here is a mode the panel can actually run; the field is the
+ * fallback for a ROM whose dump could not be read, and it is only shown when there are no rates to offer.
  */
 @Composable
 private fun RefreshControl(
@@ -397,34 +403,32 @@ private fun RefreshControl(
     enabled: Boolean,
     onPick: (Int) -> Unit,
     onApplyManual: () -> Unit,
-    onReset: () -> Unit
+    onReset: () -> Unit,
 ) {
     val currentRate = current?.toFloatOrNull()?.roundToInt()
 
     SegmentedCard {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(text = title, style = MaterialTheme.typography.titleMedium)
             Text(
                 text = summary,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
                 text = stringResource(R.string.display_current, current ?: DEFAULT),
                 style = MaterialTheme.typography.bodyMedium,
-                fontFamily = FontFamily.Monospace
+                fontFamily = FontFamily.Monospace,
             )
 
             if (rates.isEmpty()) {
                 Text(
                     text = stringResource(R.string.display_modes_missing),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error
+                    color = MaterialTheme.colorScheme.error,
                 )
                 OutlinedTextField(
                     value = field,
@@ -433,19 +437,19 @@ private fun RefreshControl(
                     singleLine = true,
                     enabled = enabled,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace)
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
                 )
             } else {
                 FlowRow(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     rates.forEach { rate ->
                         FilterChip(
                             selected = currentRate == rate,
                             onClick = { onPick(rate) },
                             enabled = enabled,
-                            label = { Text(stringResource(R.string.display_hz, rate)) }
+                            label = { Text(stringResource(R.string.display_hz, rate)) },
                         )
                     }
                 }
@@ -453,7 +457,7 @@ private fun RefreshControl(
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 if (rates.isEmpty()) {
                     Button(onClick = onApplyManual, enabled = enabled) {
@@ -478,27 +482,25 @@ private fun DisplayControl(
     keyboardType: KeyboardType,
     applyEnabled: Boolean,
     onApply: () -> Unit,
-    onReset: () -> Unit
+    onReset: () -> Unit,
 ) {
     SegmentedCard {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(text = title, style = MaterialTheme.typography.titleMedium)
             Text(
                 text = summary,
                 style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Text(
                 // "default" rather than an empty line: a key nobody set is a state, and the
                 // reset is what goes back to it.
                 text = stringResource(R.string.display_current, current ?: DEFAULT),
                 style = MaterialTheme.typography.bodyMedium,
-                fontFamily = FontFamily.Monospace
+                fontFamily = FontFamily.Monospace,
             )
             OutlinedTextField(
                 value = field,
@@ -507,11 +509,11 @@ private fun DisplayControl(
                 singleLine = true,
                 enabled = applyEnabled,
                 keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-                textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace)
+                textStyle = MaterialTheme.typography.bodyLarge.copy(fontFamily = FontFamily.Monospace),
             )
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Button(onClick = onApply, enabled = applyEnabled) {
                     Text(stringResource(R.string.display_apply))

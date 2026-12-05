@@ -6,22 +6,22 @@ import android.content.ContextWrapper
 import android.os.Build
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material.ripple.RippleAlpha
 import androidx.compose.material3.ColorScheme
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.LocalRippleConfiguration
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.MotionScheme
 import androidx.compose.material3.RippleConfiguration
-import androidx.compose.material.ripple.RippleAlpha
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
@@ -43,24 +43,22 @@ private val BrandColor = Color(0xFF3F51B5)
 const val DEFAULT_ACCENT_COLOR = "#3F51B5"
 
 /**
- * True while the pure black (AMOLED) scheme is in use. Cards and the page are the
- * same colour in that scheme, so surfaces need something else to stay visible see
- * [moe.shizuku.manager.ui.component.SegmentedColumn].
+ * True while the pure black (AMOLED) scheme is in use. Cards and the page are the same colour in that scheme, so
+ * surfaces need something else to stay visible see [moe.shizuku.manager.ui.component.SegmentedColumn].
  */
 val LocalAmoledTheme = staticCompositionLocalOf { false }
 
 /**
- * True on a television. A TV is driven by a remote's D-pad rather than a finger, so the few
- * places that lay themselves out for a thumb - the floating tab bar above all - read this and
- * do something a remote can reach instead. Everything else is the phone layout as it is.
+ * True on a television. A TV is driven by a remote's D-pad rather than a finger, so the few places that lay themselves
+ * out for a thumb - the floating tab bar above all - read this and do something a remote can reach instead. Everything
+ * else is the phone layout as it is.
  */
 val LocalTelevision = staticCompositionLocalOf { false }
 
 /**
- * True on a watch. The app is a phone layout, and a watch is roughly 226dp square, so this is
- * also what tells the theme to scale the whole Compose tree down instead of letting the fixed
- * bars and five tabs take more width than the display has. Screens can read it for the few
- * places that need a smaller title or action row.
+ * True on a watch. The app is a phone layout, and a watch is roughly 226dp square, so this is also what tells the theme
+ * to scale the whole Compose tree down instead of letting the fixed bars and five tabs take more width than the display
+ * has. Screens can read it for the few places that need a smaller title or action row.
  */
 val LocalWatch = staticCompositionLocalOf { false }
 
@@ -71,19 +69,21 @@ private const val WatchTargetWidthDp = 350f
 private const val WatchMinScale = 0.65f
 
 /**
- * The state layers on a TV. With a remote, focus is the only cursor there is, and the stock
- * focused layer - a tenth of the content colour - is close to invisible from a sofa: on a
- * black page the focused button was a shade of grey away from the rest. Pressed and dragged
- * stay as they are; only focus is raised to something that can be seen across a room.
+ * The state layers on a TV. With a remote, focus is the only cursor there is, and the stock focused layer - a tenth of
+ * the content colour - is close to invisible from a sofa: on a black page the focused button was a shade of grey away
+ * from the rest. Pressed and dragged stay as they are; only focus is raised to something that can be seen across a
+ * room.
  */
-private val TelevisionRipple = RippleConfiguration(
-    rippleAlpha = RippleAlpha(
-        draggedAlpha = 0.16f,
-        focusedAlpha = 0.32f,
-        hoveredAlpha = 0.08f,
-        pressedAlpha = 0.10f
+private val TelevisionRipple =
+    RippleConfiguration(
+        rippleAlpha =
+            RippleAlpha(
+                draggedAlpha = 0.16f,
+                focusedAlpha = 0.32f,
+                hoveredAlpha = 0.08f,
+                pressedAlpha = 0.10f,
+            )
     )
-)
 
 /** Bumped when a theme preference changes so the theme re-reads the prefs. */
 object ThemeState {
@@ -105,52 +105,57 @@ fun ShizukuTheme(content: @Composable () -> Unit) {
     val inheritedDensity = LocalDensity.current
     val alreadyWatch = LocalWatch.current
     val watch = remember { EnvironmentUtils.isWatch() }
-    val densityScale = if (watch && !alreadyWatch && configuration.screenWidthDp > 0) {
-        (configuration.screenWidthDp / WatchTargetWidthDp).coerceIn(WatchMinScale, 1f)
-    } else {
-        1f
-    }
+    val densityScale =
+        if (watch && !alreadyWatch && configuration.screenWidthDp > 0) {
+            (configuration.screenWidthDp / WatchTargetWidthDp).coerceIn(WatchMinScale, 1f)
+        } else {
+            1f
+        }
     // ShizukuTheme is wrapped around the setup screen and again around the main app. Scaling the
     // second one too would make the watch UI 0.56x instead of 0.75x, so LocalWatch doubles as the
     // marker that this tree has already been scaled.
-    val density = if (densityScale == 1f) {
-        inheritedDensity
-    } else {
-        Density(inheritedDensity.density * densityScale, inheritedDensity.fontScale)
-    }
+    val density =
+        if (densityScale == 1f) {
+            inheritedDensity
+        } else {
+            Density(inheritedDensity.density * densityScale, inheritedDensity.fontScale)
+        }
     val prefs = ShizukuSettings.getPreferences()
 
-    val darkTheme = when (ShizukuSettings.getNightMode()) {
-        AppCompatDelegate.MODE_NIGHT_NO -> false
-        AppCompatDelegate.MODE_NIGHT_YES -> true
-        else -> isSystemInDarkTheme()
-    }
+    val darkTheme =
+        when (ShizukuSettings.getNightMode()) {
+            AppCompatDelegate.MODE_NIGHT_NO -> false
+            AppCompatDelegate.MODE_NIGHT_YES -> true
+            else -> isSystemInDarkTheme()
+        }
 
     // On by default: the system palette is the one another app can replace, and replacing it is
     // the whole point of ColorBlendr and the apps like it - they push an overlay that rewrites
     // the system's own colour roles, and a screen that reads those roles follows.
-    val useSystemColor = prefs.getBoolean(ShizukuSettings.Keys.KEY_USE_SYSTEM_COLOR, true) &&
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val useSystemColor =
+        prefs.getBoolean(ShizukuSettings.Keys.KEY_USE_SYSTEM_COLOR, true) &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     val amoled = darkTheme && prefs.getBoolean(ShizukuSettings.Keys.KEY_BLACK_NIGHT_THEME, false)
     // The switch above can either black every surface or only the page behind the cards. The
     // second is what the appearance request asked for: a black page, with dialogs and menus
     // still reading as raised surfaces instead of disappearing into it.
-    val amoledBackgroundOnly = amoled &&
-        prefs.getBoolean(ShizukuSettings.Keys.KEY_AMOLED_BACKGROUND_ONLY, false)
+    val amoledBackgroundOnly = amoled && prefs.getBoolean(ShizukuSettings.Keys.KEY_AMOLED_BACKGROUND_ONLY, false)
     val highContrast = prefs.getBoolean(ShizukuSettings.Keys.KEY_HIGH_CONTRAST, false)
-    val accentHex = prefs.getString(
-        ShizukuSettings.Keys.KEY_ACCENT_COLOR,
-        DEFAULT_ACCENT_COLOR
-    ) ?: DEFAULT_ACCENT_COLOR
+    val accentHex =
+        prefs.getString(
+            ShizukuSettings.Keys.KEY_ACCENT_COLOR,
+            DEFAULT_ACCENT_COLOR,
+        ) ?: DEFAULT_ACCENT_COLOR
     val accentColor = remember(accentHex) { parseAccentColor(accentHex) }
-    val paletteStyleName = prefs.getString(
-        ShizukuSettings.Keys.KEY_PALETTE_STYLE,
-        PaletteStyle.TonalSpot.name
-    ) ?: PaletteStyle.TonalSpot.name
-    val paletteStyle = remember(paletteStyleName) {
-        runCatching { PaletteStyle.valueOf(paletteStyleName) }
-            .getOrDefault(PaletteStyle.TonalSpot)
-    }
+    val paletteStyleName =
+        prefs.getString(
+            ShizukuSettings.Keys.KEY_PALETTE_STYLE,
+            PaletteStyle.TonalSpot.name,
+        ) ?: PaletteStyle.TonalSpot.name
+    val paletteStyle =
+        remember(paletteStyleName) {
+            runCatching { PaletteStyle.valueOf(paletteStyleName) }.getOrDefault(PaletteStyle.TonalSpot)
+        }
 
     // The system's scheme taken whole, not re-derived from one of its colours.
     //
@@ -159,42 +164,45 @@ fun ShizukuTheme(content: @Composable () -> Unit) {
     // seed and throws away the secondary, the tertiary, the neutral tones and every per-shade
     // override - exactly the parts a ColorBlendr theme sets. Reading the roles themselves is
     // what makes the app match the colours the user picked rather than merely resemble them.
-    val baseScheme = if (useSystemColor) {
-        if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
-    } else {
-        // The brand seed, for when the system palette is not wanted: a fixed seed avoids a
-        // washed-out grey palette on a desaturated wallpaper.
-        rememberDynamicColorScheme(
-            seedColor = accentColor,
-            isDark = darkTheme,
-            // material-kolor's AMOLED option blacks every surface. Background-only asked for
-            // the page black and the containers left alone, so only the full mode gets it.
-            isAmoled = amoled && !amoledBackgroundOnly,
-            style = paletteStyle,
-            contrastLevel = if (highContrast) Contrast.High.value else Contrast.Default.value,
-            specVersion = ColorSpec.SpecVersion.SPEC_2021,
-        )
-    }
+    val baseScheme =
+        if (useSystemColor) {
+            if (darkTheme) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        } else {
+            // The brand seed, for when the system palette is not wanted: a fixed seed avoids a
+            // washed-out grey palette on a desaturated wallpaper.
+            rememberDynamicColorScheme(
+                seedColor = accentColor,
+                isDark = darkTheme,
+                // material-kolor's AMOLED option blacks every surface. Background-only asked for
+                // the page black and the containers left alone, so only the full mode gets it.
+                isAmoled = amoled && !amoledBackgroundOnly,
+                style = paletteStyle,
+                contrastLevel = if (highContrast) Contrast.High.value else Contrast.Default.value,
+                specVersion = ColorSpec.SpecVersion.SPEC_2021,
+            )
+        }
 
     // The AMOLED switch only repaints the base surface roles, while the container
     // roles that the cards and the navigation bar actually use kept the standard
     // dark greys a black page with grey cards. Spread the black across every
     // surface role; row dividers keep the list readable without the card shape.
-    val colorScheme = when {
-        amoledBackgroundOnly -> baseScheme.copy(background = Color.Black)
-        amoled -> baseScheme.copy(
-            background = Color.Black,
-            surface = Color.Black,
-            surfaceDim = Color.Black,
-            surfaceBright = Color.Black,
-            surfaceContainerLowest = Color.Black,
-            surfaceContainerLow = Color.Black,
-            surfaceContainer = Color.Black,
-            surfaceContainerHigh = Color.Black,
-            surfaceContainerHighest = Color.Black,
-        )
-        else -> baseScheme
-    }.let { if (highContrast) it.withHighContrast(darkTheme) else it }
+    val colorScheme =
+        when {
+            amoledBackgroundOnly -> baseScheme.copy(background = Color.Black)
+            amoled ->
+                baseScheme.copy(
+                    background = Color.Black,
+                    surface = Color.Black,
+                    surfaceDim = Color.Black,
+                    surfaceBright = Color.Black,
+                    surfaceContainerLowest = Color.Black,
+                    surfaceContainerLow = Color.Black,
+                    surfaceContainer = Color.Black,
+                    surfaceContainerHigh = Color.Black,
+                    surfaceContainerHighest = Color.Black,
+                )
+            else -> baseScheme
+        }.let { if (highContrast) it.withHighContrast(darkTheme) else it }
 
     // Match the status/navigation bar icons to the app's theme, not the system's;
     // otherwise a white in-app theme gets light icons on a white bar (invisible).
@@ -216,13 +224,12 @@ fun ShizukuTheme(content: @Composable () -> Unit) {
         LocalWatch provides (alreadyWatch || watch),
         LocalAmoledTheme provides amoled,
         LocalTelevision provides television,
-        LocalRippleConfiguration provides
-            if (television) TelevisionRipple else LocalRippleConfiguration.current
+        LocalRippleConfiguration provides if (television) TelevisionRipple else LocalRippleConfiguration.current,
     ) {
         MaterialTheme(
             colorScheme = colorScheme,
             motionScheme = MotionScheme.expressive(),
-            content = content
+            content = content,
         )
     }
 }

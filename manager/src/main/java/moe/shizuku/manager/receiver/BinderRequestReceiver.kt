@@ -19,8 +19,7 @@ class BinderRequestReceiver : BroadcastReceiver() {
         // the start's own lines say when the server came up, this says when somebody needed it.
         Diag.info(
             AppConstants.TAG,
-            "Binder requested by ${requester(intent)}, server ${ShizukuStateMachine.get()}" +
-                BootTimeline.suffix()
+            "Binder requested by ${requester(intent)}, server ${ShizukuStateMachine.get()}" + BootTimeline.suffix(),
         )
 
         ShellBinderRequestHandler.handleRequest(context, intent)
@@ -28,9 +27,10 @@ class BinderRequestReceiver : BroadcastReceiver() {
         // Auto wake-up: an app asked for the binder while the server is down.
         // Start it in the background, but only when the user enabled start on
         // boot and did not deliberately stop Shizuku.
-        if (!ShizukuStateMachine.isRunning() &&
-            !ShizukuSettings.getManuallyStopped() &&
-            ShizukuSettings.getStartOnBoot(context)
+        if (
+            !ShizukuStateMachine.isRunning() &&
+                !ShizukuSettings.getManuallyStopped() &&
+                ShizukuSettings.getStartOnBoot(context)
         ) {
             ShizukuReceiverStarter.start(context, reason = "binder-request")
         } else if (!ShizukuStateMachine.isRunning()) {
@@ -42,15 +42,15 @@ class BinderRequestReceiver : BroadcastReceiver() {
                 "Background start not attempted: " +
                     (if (ShizukuSettings.getManuallyStopped()) "the service was stopped deliberately"
                     else "start on boot is off") +
-                    BootTimeline.suffix()
+                    BootTimeline.suffix(),
             )
         }
     }
 
     /**
-     * The package the request names, when it names one. The shell loader sends it from the shell,
-     * which has no package, and an app that opts in to sharing its identity is the only other
-     * source, so "unknown sender" is the common answer rather than an error.
+     * The package the request names, when it names one. The shell loader sends it from the shell, which has no package,
+     * and an app that opts in to sharing its identity is the only other source, so "unknown sender" is the common
+     * answer rather than an error.
      */
     private fun requester(intent: Intent): String =
         intent.`package`

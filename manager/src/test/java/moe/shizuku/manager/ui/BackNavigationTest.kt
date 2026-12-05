@@ -6,8 +6,8 @@ import org.junit.Test
 /**
  * What a back press does, which is the whole of the navigation now.
  *
- * The window is inclusive: a press exactly two seconds later is still the second press. A tab
- * always goes Home first, and that move is not the exit press; the hint belongs to Home.
+ * The window is inclusive: a press exactly two seconds later is still the second press. A tab always goes Home first,
+ * and that move is not the exit press; the hint belongs to Home.
  */
 class BackNavigationTest {
 

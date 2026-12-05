@@ -13,7 +13,7 @@ class StartNowDecisionTest {
     fun `an unlocked phone with a wanted start goes ahead`() {
         assertEquals(
             StartNowDecision.START,
-            decideStartNow(userUnlocked = true, startWanted = true, manuallyStopped = false)
+            decideStartNow(userUnlocked = true, startWanted = true, manuallyStopped = false),
         )
     }
 
@@ -21,7 +21,7 @@ class StartNowDecisionTest {
     fun `a locked phone waits for the unlock`() {
         assertEquals(
             StartNowDecision.DEFER_UNTIL_UNLOCK,
-            decideStartNow(userUnlocked = false, startWanted = true, manuallyStopped = false)
+            decideStartNow(userUnlocked = false, startWanted = true, manuallyStopped = false),
         )
     }
 
@@ -29,11 +29,11 @@ class StartNowDecisionTest {
     fun `a start nobody wanted is skipped whether or not the phone is unlocked`() {
         assertEquals(
             StartNowDecision.SKIP_NOT_WANTED,
-            decideStartNow(userUnlocked = true, startWanted = false, manuallyStopped = false)
+            decideStartNow(userUnlocked = true, startWanted = false, manuallyStopped = false),
         )
         assertEquals(
             StartNowDecision.SKIP_NOT_WANTED,
-            decideStartNow(userUnlocked = false, startWanted = false, manuallyStopped = false)
+            decideStartNow(userUnlocked = false, startWanted = false, manuallyStopped = false),
         )
     }
 
@@ -43,7 +43,7 @@ class StartNowDecisionTest {
             for (wanted in listOf(true, false)) {
                 assertEquals(
                     StartNowDecision.SKIP_STOPPED,
-                    decideStartNow(unlocked, wanted, manuallyStopped = true)
+                    decideStartNow(unlocked, wanted, manuallyStopped = true),
                 )
             }
         }
@@ -54,8 +54,11 @@ class StartNowDecisionTest {
         assertEquals(
             StartNowDecision.START_LOCKED,
             decideStartNow(
-                userUnlocked = false, startWanted = true, manuallyStopped = false, canStartLocked = true
-            )
+                userUnlocked = false,
+                startWanted = true,
+                manuallyStopped = false,
+                canStartLocked = true,
+            ),
         )
     }
 
@@ -64,8 +67,11 @@ class StartNowDecisionTest {
         assertEquals(
             StartNowDecision.START,
             decideStartNow(
-                userUnlocked = true, startWanted = true, manuallyStopped = false, canStartLocked = true
-            )
+                userUnlocked = true,
+                startWanted = true,
+                manuallyStopped = false,
+                canStartLocked = true,
+            ),
         )
     }
 
@@ -73,11 +79,11 @@ class StartNowDecisionTest {
     fun `a locked start nobody wanted or that was stopped on purpose is still skipped`() {
         assertEquals(
             StartNowDecision.SKIP_NOT_WANTED,
-            decideStartNow(false, startWanted = false, manuallyStopped = false, canStartLocked = true)
+            decideStartNow(false, startWanted = false, manuallyStopped = false, canStartLocked = true),
         )
         assertEquals(
             StartNowDecision.SKIP_STOPPED,
-            decideStartNow(false, startWanted = true, manuallyStopped = true, canStartLocked = true)
+            decideStartNow(false, startWanted = true, manuallyStopped = true, canStartLocked = true),
         )
     }
 
@@ -95,12 +101,8 @@ class StartNowDecisionTest {
     @Test
     fun `a USB start can run before the unlock only when its port is already there`() {
         assertFalse(canStartBeforeUnlock(ShizukuSettings.StartMethod.USB))
-        assertFalse(
-            canStartBeforeUnlock(ShizukuSettings.StartMethod.USB, tcpPortOpen = false)
-        )
-        assertTrue(
-            canStartBeforeUnlock(ShizukuSettings.StartMethod.USB, tcpPortOpen = true)
-        )
+        assertFalse(canStartBeforeUnlock(ShizukuSettings.StartMethod.USB, tcpPortOpen = false))
+        assertTrue(canStartBeforeUnlock(ShizukuSettings.StartMethod.USB, tcpPortOpen = true))
     }
 
     @Test
