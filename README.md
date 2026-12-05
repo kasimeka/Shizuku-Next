@@ -29,13 +29,38 @@ shizuku-next is great feature-wise, but shipping 37k+ classes of unused dependen
   - fixed `putBack()` blindly turning developer options back on when it never hid them
   - holds hiding across non-activity overlays (like biometric prompts) and allows selecting system apps in hiding lists
   - only keeps the adb transport(s) actually needed by the active start method
+- **shizuku api rewritten:** [kirizuku-api](https://github.com/kasimeka/kirizuku-api) is a kotlin rewrite of the shizuku api, client, provider and server, wire compatible with apps built against upstream shizuku
+  - user services work again (material files' `Android/data` access timed out)
+  - `newProcess` is public api again, so adb modules, the terminal and every shell read stop reporting "shizuku is not running"
+- **kish replaces rish:** real exit codes, `kish CMD` runs a command the way sudo does, plain `kish` opens a coloured shell, and a 3 kb `kish.dex` loader finds kirizuku by itself
+- **loopback start method:** starts and stays up with usb debugging off and no wi-fi; see [loopback](#loopback-vs-start-without-wi-fi)
+- **adb state read live, not remembered:**
+  - the home debugging buttons follow the settings as they change, whoever changes them
+  - turning a debugging switch off warns first when it would stop shizuku or close the adb tcp port, and says how shizuku is running right now
+  - one model of the phone's adb world (`AdbEnvironment`) answers those warnings, the settings that would cut the running server, and hiding's session check
 - **start config & diagnostics:**
-  - truth-table `StartConfigPolicy` so mutually exclusive wireless / usb / tcp / start-without-wifi toggles can't put the app in a broken state
-  - clear stop warnings on home when toggling off the last active adb transport, plus explicit portable-hotspot conflict warnings when starting without wi-fi
+  - `StartConfigPolicy` decides which settings a start method can use; settings no longer grey out or switch off because of the chosen method, each one names the methods it doesn't work with, and only a setting that would stop the running server greys out
+  - "adb without developer options" never turns usb debugging on behind your back (it restarted adbd and killed the server it had just started)
+  - default classic adb port is 54321
   - diagnostics block now includes the device's current local ip
 - **ui polish:**
   - fixed clipped rounded corners on amoled card borders in modules / catalog screens
-  - removed upstream donation / crowdin links
+  - english only: translations, crowdin and the language picker are gone, as are the upstream donation links and the contributors wall
+
+## loopback vs "start without wi-fi"
+
+shizuku-next's "start without wi-fi" was an experimental toggle next to the start method. on a phone it:
+
+- switched usb debugging on before every start, which banking and payment apps that check for usb debugging flag, and turning it back off afterwards stopped the server
+- couldn't come back by itself after wi-fi dropped: the restart waited up to 130 s for a wireless debugging port that android never advertises without wi-fi, so you had to stop and start it by hand
+- was two settings (the toggle and the method) that could disagree about how a start should work
+
+loopback is a start method of its own, built on how android 15 actually behaves (`AdbService` starts adbd for the wireless debugging setting before `AdbDebuggingManager` decides whether to serve it):
+
+- **usb debugging stays off.** tested with a banking app that checks for it: shizuku works, the app doesn't flag it
+- **wi-fi turning off doesn't stop it.** once up, adbd is held by a wireless debugging setting android refused to serve, and android only watches wi-fi for wireless debugging it serves
+- **when it does have to restart without wi-fi, it reconnects by itself** on the classic port adbd keeps listening on, still with usb debugging off. it watches the port while it asks for wireless debugging, stops asking before connecting (the asking keeps android's adb service too busy to approve the connection), and unsticks the state where the setting reads on but adbd stopped. that search is an explicit state machine (`LoopbackPortSearch`) with unit tests
+- **with wi-fi on, it starts like wireless debugging,** flipping a setting left stuck at 1 so android actually serves it
 
 ## install
 
