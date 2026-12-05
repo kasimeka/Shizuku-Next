@@ -70,7 +70,6 @@ internal fun buildDiagnostics(
     @ShizukuSettings.StartMethod method: Int,
     hidingActive: Boolean,
     batteryIgnored: Boolean,
-    rooted: Boolean,
 ): String {
     fun onOff(value: Boolean) = context.getString(if (value) R.string.state_on else R.string.state_off)
     fun yesNo(granted: Boolean) =
@@ -105,7 +104,7 @@ internal fun buildDiagnostics(
     // How it is running now, what the Start button would use next, and what it is running as:
     // three different questions, which is why they are three lines. A server can be up over adb
     // while the method set for the next start is wireless and the user it runs as is none of them.
-    val kind = StartConfigPolicy.serverKind(running, uid)
+    val kind = StartConfigPolicy.serverKind(running)
     val startedWith = kind.labelRes()?.let(context::getString) ?: context.getString(R.string.status_value_none)
     val transport =
         if (kind == StartConfigPolicy.ServerKind.ADB) {
@@ -181,10 +180,6 @@ internal fun buildDiagnostics(
                 "${context.getString(R.string.diagnostics_phantom)}: " +
                     onOff(!PhantomProcessKiller.isMonitorDisabled(context))
             )
-            appendLine(
-                "${context.getString(R.string.diagnostics_root)}: " +
-                    context.getString(if (rooted) R.string.diagnostics_available else R.string.diagnostics_unavailable)
-            )
         }
         .trim()
 }
@@ -215,7 +210,7 @@ private fun currentLocalIp(context: Context): String? {
 }
 
 /**
- * What the uid is called, in brackets: 0, 1000 and 2000 are the ones worth being able to read at a glance.
+ * What the uid is called, in brackets.
  *
  * Note that 2000 is shell, not adb: it is the shell user whichever wire the server came in on, and naming it after the
  * transport printed the same word twice on the status card that used to show this.
@@ -223,8 +218,6 @@ private fun currentLocalIp(context: Context): String? {
 internal fun uidName(context: Context, uid: Int): String? {
     val name =
         when (uid) {
-            0 -> R.string.uid_name_root
-            1000 -> R.string.uid_name_system
             2000 -> R.string.uid_name_shell
             else -> return null
         }

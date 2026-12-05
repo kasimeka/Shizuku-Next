@@ -20,9 +20,7 @@ import java.util.Locale;
  * here lands after the line that says the server was started, and the two lines together say
  * which happened.
  *
- * Best effort throughout: this cannot be allowed to affect a start. The server runs as root,
- * the system uid or the adb shell, depending on how it was started, and which of the two
- * directories it may write is not the same for all three.
+ * Best effort throughout: this cannot be allowed to affect a start.
  */
 public class ServerLog {
 

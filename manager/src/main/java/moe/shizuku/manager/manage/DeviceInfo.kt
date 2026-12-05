@@ -727,14 +727,11 @@ object DeviceInfo {
             uid = uid,
             version = version,
             startMethod =
-                when (StartConfigPolicy.serverKind(running, uid ?: -1)) {
+                when (StartConfigPolicy.serverKind(running)) {
                     StartConfigPolicy.ServerKind.NOT_RUNNING -> "Not running"
                     StartConfigPolicy.ServerKind.ADB -> "ADB"
-                    StartConfigPolicy.ServerKind.ROOT -> "Root"
-                    StartConfigPolicy.ServerKind.SYSTEM -> "System"
                 },
-            transport =
-                if (running && uid != 0 && uid != 1000) ShizukuApplication.appContext.liveAdbTransports() else "—",
+            transport = if (running) ShizukuApplication.appContext.liveAdbTransports() else "—",
             watchdog = ShizukuSettings.getWatchdog(),
             hiddenFor = Hiding.foregroundPackage(),
             heldSignals =

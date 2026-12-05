@@ -33,13 +33,11 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.WifiTethering
-import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Code
 import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.MoreHoriz
-import androidx.compose.material.icons.rounded.Numbers
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Stop
@@ -90,11 +88,9 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.shizuku.manager.BuildConfig
-import moe.shizuku.manager.Helps
 import moe.shizuku.manager.Manifest
 import moe.shizuku.manager.R
 import moe.shizuku.manager.ShizukuSettings
-import moe.shizuku.manager.adb.AdbRoot
 import moe.shizuku.manager.home.showAccessibilityDialog
 import moe.shizuku.manager.manage.Hiding
 import moe.shizuku.manager.manage.LabSwitch
@@ -166,10 +162,6 @@ fun HomeScreen(bottomPadding: Dp) {
     // still comes up.
     var permissionWarningDismissed by remember { mutableStateOf<PermissionOwnership?>(null) }
     var updateAvailable by remember { mutableStateOf(false) }
-    var rooted by remember { mutableStateOf(false) }
-    // Debuggable builds can give adbd root without a root manager. The Root card, the
-    // configured Root method and the Root option in Settings all follow this answer.
-    var adbRootSupported by remember { mutableStateOf(false) }
     var startMethod by remember { mutableStateOf(ShizukuSettings.getStartMethod()) }
     // Wireless debugging is Android 11 and newer. Below that, the card would offer a start that
     // has no wireless debugging toggle or TLS port to reach.
@@ -365,17 +357,12 @@ fun HomeScreen(bottomPadding: Dp) {
             // gone.
             uid = if (running) runCatching { Shizuku.requireServer().uid }.getOrDefault(-1) else -1
             transport =
-                if (StartConfigPolicy.serverKind(running, uid) == StartConfigPolicy.ServerKind.ADB) {
+                if (StartConfigPolicy.serverKind(running) == StartConfigPolicy.ServerKind.ADB) {
                     context.liveAdbTransports()
                 } else {
                     context.getString(R.string.status_value_none)
                 }
-            // Both of these can spawn a shell: the probe when the cached one is not root, and the
-            // guard because it asks the same question. Off the main thread for that reason, and
-            // resolved here so the card cannot describe a root that is no longer there.
             startMethod = StartMethodGuard.resolve()
-            rooted = runCatching { EnvironmentUtils.isRooted() }.getOrDefault(false)
-            adbRootSupported = AdbRoot.isSupported()
             val (selinux, seccomp) = readDeviceStatus()
             selinuxRes = selinux
             seccompRes = seccomp
@@ -389,7 +376,6 @@ fun HomeScreen(bottomPadding: Dp) {
                     method = startMethod,
                     hidingActive = hidingActive,
                     batteryIgnored = batteryIgnored,
-                    rooted = rooted,
                 )
         }
     }
@@ -823,11 +809,9 @@ fun HomeScreen(bottomPadding: Dp) {
                         val toggleName = stringResource(sw.label)
                         val statusText =
                             stringResource(
-                                when (StartConfigPolicy.serverKind(running, uid)) {
+                                when (StartConfigPolicy.serverKind(running)) {
                                     StartConfigPolicy.ServerKind.NOT_RUNNING -> R.string.debug_switch_status_not_running
                                     StartConfigPolicy.ServerKind.ADB -> R.string.debug_switch_status_adb
-                                    StartConfigPolicy.ServerKind.ROOT -> R.string.debug_switch_status_root
-                                    StartConfigPolicy.ServerKind.SYSTEM -> R.string.debug_switch_status_system
                                 }
                             )
                         val reasonText =
@@ -973,53 +957,6 @@ fun HomeScreen(bottomPadding: Dp) {
                                     )
                                 },
                             )
-                            // adbd root is an ADB start, so the card is offered only while the
-                            // fallback that makes it a root start is allowed.
-                            if (rooted || (adbRootSupported && ShizukuSettings.getAdbFallback())) {
-                                val rootDescription =
-                                    stringResource(
-                                            R.string.home_root_description,
-                                            "<b><a href=\"${Helps.SUI.get()}\">Sui</a></b>",
-                                            "Sui",
-                                        )
-                                        .stripHtmlTags()
-
-                                // Always says what it does: start over root. It used to flip to
-                                // "Restart" once a root server was running, which just duplicated the
-                                // Restart button above (and hid the fact that this card starts over
-                                // root whatever the start method is set to).
-                                ExpressiveCard(
-                                    // A hash, which is what a root shell is: the same mark the shell's
-                                    // own prompt uses.
-                                    icon = Icons.Rounded.Numbers,
-                                    title = stringResource(R.string.home_root_title),
-                                    body = rootDescription,
-                                    enabled = !running,
-                                    onClick = {
-                                        ShizukuReceiverStarter.start(
-                                            context,
-                                            userInitiated = true,
-                                            startMethod = ShizukuSettings.StartMethod.ROOT,
-                                            reason = "home-root",
-                                        )
-                                    },
-                                )
-                            }
-                            ExpressiveCard(
-                                icon = Icons.Rounded.AdminPanelSettings,
-                                title = stringResource(R.string.home_system_title),
-                                body = stringResource(R.string.home_system_summary),
-                                enabled = !running,
-                                onClick = {
-                                    ShizukuReceiverStarter.start(
-                                        context,
-                                        userInitiated = true,
-                                        startMethod = ShizukuSettings.StartMethod.SYSTEM,
-                                        reason = "home-system",
-                                    )
-                                },
-                            )
-
                             // Starting from a computer is the same kind of decision as the rest, so it
                             // is a card as well: as a row underneath them it read as something else.
                             ExpressiveCard(
@@ -1284,7 +1221,7 @@ private fun StatusFactsCard(
             StatusFactEntry(
                 label = R.string.home_status_started_with,
                 value =
-                    StartConfigPolicy.serverKind(running, uid).labelRes()?.let { stringResource(it) }
+                    StartConfigPolicy.serverKind(running).labelRes()?.let { stringResource(it) }
                         ?: stringResource(R.string.status_value_none),
             ),
             StatusFactEntry(

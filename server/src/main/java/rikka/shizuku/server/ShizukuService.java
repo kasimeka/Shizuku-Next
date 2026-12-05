@@ -326,7 +326,7 @@ public class ShizukuService implements ServerHost {
      * Points [ServerConstants.STARTER_LINK] at the installed manager's starter, so a start over USB after this one is
      * a short command rather than a path through the APK's randomised folder. Done whenever the APK is watched anew,
      * which is when its path may have changed; replaced in one rename, so adb never sees it missing. A server that
-     * cannot write there (a root one in another mount namespace) just goes without.
+     * cannot write there just goes without.
      */
     private static synchronized void linkStarter() {
         ApplicationInfo ai = getManagerApplicationInfo();

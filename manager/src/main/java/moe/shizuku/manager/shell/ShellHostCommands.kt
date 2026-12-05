@@ -8,8 +8,7 @@ import moe.shizuku.manager.R
  *
  * Someone used to a computer types `adb devices` or `adb install app.apk` here, and a shell on the device answers "not
  * found" to both, which says nothing about why. Each of these is answered with the device's own version of the job
- * instead, in the same spirit as the three commands this shell already answers itself (`clear`, `exit` and a bare
- * `su`).
+ * instead, in the same spirit as the two commands this shell already answers itself (`clear` and `exit`).
  *
  * Matched on the command with any `adb ` or `shell ` prefix already removed, because the habit comes with the prefix
  * attached and without it.

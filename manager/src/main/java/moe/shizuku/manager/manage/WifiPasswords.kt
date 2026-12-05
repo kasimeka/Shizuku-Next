@@ -44,6 +44,9 @@ object WifiPasswords {
      */
     private const val SHELL_PACKAGE = "com.android.shell"
 
+    /** What the call is made as: the name the adb shell's uid answers to. */
+    private const val SHELL_USER = "shell"
+
     /** The key the service reads the attribution source out of, spelled as AOSP spells it. */
     private const val ATTRIBUTION_KEY = "EXTRA_PARAM_KEY_ATTRIBUTION_SOURCE"
 
@@ -177,9 +180,9 @@ object WifiPasswords {
             // one Android 13 and later declare, and those are the releases that fill the extras.
             val arguments: Array<Any?> =
                 if (parameters.size == 3) {
-                    arrayOf(user(), SHELL_PACKAGE, extras ?: Bundle())
+                    arrayOf(SHELL_USER, SHELL_PACKAGE, extras ?: Bundle())
                 } else {
-                    arrayOf(user(), SHELL_PACKAGE)
+                    arrayOf(SHELL_USER, SHELL_PACKAGE)
                 }
 
             val slice =
@@ -214,14 +217,6 @@ object WifiPasswords {
         }
         return emptyList()
     }
-
-    /** What the call is made as: the name Shizuku's own uid answers to. */
-    private fun user(): String =
-        when (Shizuku.requireServer().uid) {
-            0 -> "root"
-            1000 -> "system"
-            else -> "shell"
-        }
 
     private fun network(config: WifiConfiguration): SavedNetwork? {
         // A config with no SSID is not a network somebody can be shown; there is one of these for

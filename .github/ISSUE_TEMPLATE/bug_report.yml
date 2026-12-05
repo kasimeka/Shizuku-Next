@@ -33,7 +33,6 @@ body:
       label: Mode
       options:
         - adb
-        - root
         - manual
     validations:
       required: true
@@ -66,7 +65,7 @@ body:
       description: Please upload any relevant logs and/or screenshots
 
   # The app's own record of every start, and the only one that exists when the server is not
-  # up: it is written by the process that starts the server, which runs as the shell or root,
+  # up: it is written by the process that starts the server, which runs as the shell,
   # so it survives the case the app itself has nothing to read. A report about a start that
   # fails - or one that comes up and then dies - cannot be answered without it, so it is asked
   # for in a field of its own rather than left to "any relevant logs".

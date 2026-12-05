@@ -28,7 +28,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.outlined.AdminPanelSettings
 import androidx.compose.material.icons.outlined.Bolt
 import androidx.compose.material.icons.outlined.BugReport
 import androidx.compose.material.icons.outlined.Code
@@ -109,12 +108,10 @@ import moe.shizuku.manager.settings.BugReportDialogActivity
 import moe.shizuku.manager.settings.SettingsBackup
 import moe.shizuku.manager.start.AdbEnvironment
 import moe.shizuku.manager.start.AdbPortPersistence
-import moe.shizuku.manager.start.StartConfigPolicy
 import moe.shizuku.manager.start.StartMethodGuard
 import moe.shizuku.manager.start.applyAdbWithoutDeveloperOptions
 import moe.shizuku.manager.start.canWriteSecureSettings
 import moe.shizuku.manager.start.liveAdbEnvironment
-import moe.shizuku.manager.start.liveServerKind
 import moe.shizuku.manager.start.restoreDeveloperOptions
 import moe.shizuku.manager.start.startMethodLabelRes
 import moe.shizuku.manager.ui.Detail
@@ -139,9 +136,6 @@ import moe.shizuku.manager.utils.UpdateHelper
 import moe.shizuku.manager.utils.findActivity
 import moe.shizuku.manager.utils.readSelinuxMode
 import moe.shizuku.manager.worker.UpdateCheckWorker
-
-/** The agent a system uid start goes through, checked for when it is not running yet. */
-private const val FOTA_AGENT_PACKAGE = "com.sdet.fotaagent"
 
 /** The value the accent dialog uses to open the free-form HEX entry. */
 private const val CUSTOM_ACCENT = "custom"
@@ -239,7 +233,6 @@ fun SettingsScreen(
         mutableStateOf(ShizukuSettings.getAutoDisableWirelessDebuggingAfterStart())
     }
     var startMethod by remember { mutableStateOf(ShizukuSettings.getStartMethod()) }
-    var adbFallback by remember { mutableStateOf(ShizukuSettings.getAdbFallback()) }
     // Wireless debugging starts at Android 11. On older devices the wireless methods and the
     // rows that only exist to manage wireless debugging are not offered at all.
     val wirelessSupported = remember { StartMethodGuard.supportsWirelessDebugging() }
@@ -272,7 +265,6 @@ fun SettingsScreen(
         persistAdbPort = ShizukuSettings.getPersistAdbPort()
     }
     var tcpPort by remember { mutableStateOf(ShizukuSettings.getTcpPort().toString()) }
-    var systemStartMethod by remember { mutableStateOf(ShizukuSettings.getSystemStartMethod()) }
     var updateMode by remember { mutableStateOf(ShizukuSettings.getUpdateMode()) }
     var nightMode by remember { mutableStateOf(ShizukuSettings.getNightMode()) }
     var themeDialog by remember { mutableStateOf(false) }
@@ -357,34 +349,6 @@ fun SettingsScreen(
     var adbWithoutDeveloperOptionsPrompt by remember { mutableStateOf(false) }
 
     /**
-     * Whether the persistent ADB port can be written here at all.
-     *
-     * The property belongs to adbd, so root or a server running as the system uid is the only thing allowed to write
-     * it, and on a shell-only server the platform refuses it outright. Offering a switch that can only fail is worse
-     * than not offering it, so the row appears when one of those is running, or when the device has what it takes to
-     * reach one: root as the chosen start method, or the agent a system start goes through.
-     *
-     * Nothing here prompts for root the way checking for a root shell would, and the row stays visible while the
-     * setting is on, so it can always be turned off again.
-     *
-     * A policy that is not enforced lets the shell write it too (the FYT 7870 head unit runs SELinux permissive), so
-     * the row is offered there as well: [selinuxPermissive] below.
-     */
-    val canPersistAdbPort = remember {
-        val running = liveServerKind()
-        val agent =
-            runCatching {
-                    context.packageManager.getPackageInfo(FOTA_AGENT_PACKAGE, 0)
-                }
-                .isSuccess
-
-        startMethod == ShizukuSettings.StartMethod.ROOT ||
-            running == StartConfigPolicy.ServerKind.ROOT ||
-            running == StartConfigPolicy.ServerKind.SYSTEM ||
-            agent
-    }
-
-    /**
      * Applies the setting and keeps the switch honest: if the writes were refused (no WRITE_SECURE_SETTINGS yet) the
      * setting is put back rather than left showing on for something that did not happen.
      */
@@ -457,7 +421,6 @@ fun SettingsScreen(
 
     var startMethodDialog by remember { mutableStateOf(false) }
     var tcpPortDialog by remember { mutableStateOf(false) }
-    var systemStartDialog by remember { mutableStateOf(false) }
     var updateDialog by remember { mutableStateOf(false) }
 
     // Whether Loopback can write the setting it works through, which is what decides if it
@@ -496,29 +459,6 @@ fun SettingsScreen(
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         writeSecureSettings = context.canWriteSecureSettings()
         readLive()
-    }
-
-    // Root can be gone since the method was chosen (an OTA, root switched off in the
-    // manager), and the resolver then uses Wireless debugging for this start while keeping
-    // Root as the choice: root coming back restores it. Root is left out of the list below
-    // only while it cannot run. Both probes spawn a shell, hence off the main thread.
-    var rootAvailable by remember { mutableStateOf(false) }
-    var rootMethodDropped by remember { mutableStateOf(false) }
-    // Keyed on the switch as well as the screen: flipping ADB fallback changes whether Root is
-    // available (adbd root counts only while the fallback is allowed) and whether resolve()
-    // falls back at all, so the row and the dialog have to be worked out again right there
-    // rather than when the screen is next opened.
-    LaunchedEffect(adbFallback) {
-        withContext(Dispatchers.IO) {
-                StartMethodGuard.isAvailable(ShizukuSettings.StartMethod.ROOT) to StartMethodGuard.resolve()
-            }
-            .let { (available, resolved) ->
-                rootAvailable = available
-                // Read after resolving: the drop may have happened on the home screen
-                // already, and it is still worth explaining here.
-                rootMethodDropped = StartMethodGuard.droppedRoot
-                startMethod = resolved
-            }
     }
 
     val currentSection = section
@@ -769,47 +709,11 @@ fun SettingsScreen(
                                     centerSlots = true,
                                     leadingContent = { SettingsIcon(Icons.Outlined.RocketLaunch) },
                                     headlineContent = { Text(stringResource(R.string.settings_start_method)) },
-                                    supportingContent = {
-                                        // Say why the row no longer reads Root, rather than changing
-                                        // the setting behind the user's back without a word.
-                                        Text(
-                                            stringResource(startMethodLabelRes(startMethod)) +
-                                                if (rootMethodDropped) {
-                                                    "\n" +
-                                                        stringResource(
-                                                            if (wirelessSupported) {
-                                                                R.string.settings_start_method_root_unavailable
-                                                            } else {
-                                                                R.string.settings_start_method_root_unavailable_usb
-                                                            }
-                                                        )
-                                                } else {
-                                                    ""
-                                                }
-                                        )
-                                    },
+                                    supportingContent = { Text(stringResource(startMethodLabelRes(startMethod))) },
                                     trailingContent = {
                                         Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
                                     },
                                     onClick = { startMethodDialog = true },
-                                )
-                            }
-                            item {
-                                // A Root start normally stops at "no root"; this is the one switch that
-                                // lets it become an ADB start, which is also the only way that start
-                                // switches the debugging settings on.
-                                SegmentedListItem(
-                                    centerSlots = true,
-                                    leadingContent = { SettingsIcon(Icons.Outlined.Usb) },
-                                    headlineContent = { Text(stringResource(R.string.settings_adb_fallback)) },
-                                    supportingContent = {
-                                        Text(stringResource(R.string.settings_adb_fallback_summary))
-                                    },
-                                    switchState = adbFallback,
-                                    onSwitchChange = {
-                                        ShizukuSettings.setAdbFallback(it)
-                                        adbFallback = it
-                                    },
                                 )
                             }
                             item {
@@ -885,26 +789,6 @@ fun SettingsScreen(
                                     },
                                 )
                             }
-                            item {
-                                SegmentedListItem(
-                                    centerSlots = true,
-                                    leadingContent = { SettingsIcon(Icons.Outlined.AdminPanelSettings) },
-                                    headlineContent = { Text(stringResource(R.string.settings_system_start_method)) },
-                                    supportingContent = {
-                                        Text(
-                                            stringResource(
-                                                if (systemStartMethod == ShizukuSettings.SYSTEM_START_EXPLOIT)
-                                                    R.string.settings_system_start_method_exploit
-                                                else R.string.settings_system_start_method_custom
-                                            )
-                                        )
-                                    },
-                                    trailingContent = {
-                                        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
-                                    },
-                                    onClick = { systemStartDialog = true },
-                                )
-                            }
                         }
                     }
                 }
@@ -942,7 +826,7 @@ fun SettingsScreen(
                                     },
                                 )
                             }
-                            if (persistAdbPort || canPersistAdbPort || selinuxPermissive)
+                            if (persistAdbPort || selinuxPermissive)
                                 item {
                                     SegmentedListItem(
                                         centerSlots = true,
@@ -1797,11 +1681,6 @@ fun SettingsScreen(
     }
 
     if (startMethodDialog) {
-        val rootValue = ShizukuSettings.StartMethod.ROOT.toString()
-        // The row shows the method resolve() picked, which is Root when fallback is off and
-        // there is no root. The list has to show the same choice, even though it cannot run,
-        // rather than opening with nothing selected.
-        val rootUnavailable = startMethod == ShizukuSettings.StartMethod.ROOT && !rootAvailable
         val noNetworkValue = ShizukuSettings.StartMethod.LOOPBACK.toString()
         // It works by writing the settings provider, which needs WRITE_SECURE_SETTINGS: a running
         // Shizuku grants it itself. The method stays selectable once chosen, so it can be left.
@@ -1820,19 +1699,11 @@ fun SettingsScreen(
                         add(noNetworkValue to stringResource(R.string.start_method_loopback))
                     }
                     add(ShizukuSettings.StartMethod.USB.toString() to stringResource(R.string.start_method_usb))
-                    add(ShizukuSettings.StartMethod.SYSTEM.toString() to stringResource(R.string.start_method_system))
-                    // Offered only where it can work the same rule the home screen's root
-                    // row follows.
-                    if (rootAvailable || rootUnavailable) {
-                        add(rootValue to stringResource(R.string.start_method_root))
-                    }
                 },
             selected = startMethod.toString(),
-            unavailable =
-                setOfNotNull(rootValue.takeIf { rootUnavailable }, noNetworkValue.takeIf { noNetworkUnavailable }),
+            unavailable = setOfNotNull(noNetworkValue.takeIf { noNetworkUnavailable }),
             supporting =
                 buildMap {
-                    if (rootUnavailable) put(rootValue, stringResource(R.string.start_method_root_unavailable_detail))
                     put(
                         noNetworkValue,
                         stringResource(
@@ -1847,25 +1718,6 @@ fun SettingsScreen(
                 ShizukuSettings.setStartMethod(value)
                 startMethod = value
                 startMethodDialog = false
-            },
-        )
-    }
-
-    if (systemStartDialog) {
-        ChoiceDialog(
-            title = stringResource(R.string.settings_system_start_method),
-            options =
-                listOf(
-                    ShizukuSettings.SYSTEM_START_EXPLOIT to
-                        stringResource(R.string.settings_system_start_method_exploit),
-                    ShizukuSettings.SYSTEM_START_CUSTOM to stringResource(R.string.settings_system_start_method_custom),
-                ),
-            selected = systemStartMethod,
-            onDismiss = { systemStartDialog = false },
-            onSelect = {
-                ShizukuSettings.setSystemStartMethod(it)
-                systemStartMethod = it
-                systemStartDialog = false
             },
         )
     }

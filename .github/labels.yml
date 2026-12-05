@@ -24,10 +24,6 @@
   color: 1d76db
   description: The report is about a start over ADB, wired or wireless
 
-- name: mode-root
-  color: 5319e7
-  description: The report is about a start through root
-
 - name: mode-manual
   color: c5def5
   description: The report is about a start by hand, or through the app's own command

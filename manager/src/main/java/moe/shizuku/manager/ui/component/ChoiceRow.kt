@@ -34,8 +34,7 @@ import androidx.compose.ui.unit.dp
  * [leading] is for the lists whose options are apps rather than words, where the icon is what makes a row findable; it
  * sits after the radio so the radios line up down the list whichever way the icons fall.
  *
- * [enabled] false keeps a stored choice visible without offering it again. The start method list uses it when the saved
- * Root choice cannot run, so the dialog still shows what is in force.
+ * [enabled] false keeps a stored choice visible without offering it again, so the dialog still shows what is in force.
  */
 @Composable
 fun ChoiceRow(

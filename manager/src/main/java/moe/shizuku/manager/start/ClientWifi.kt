@@ -126,7 +126,7 @@ object ClientWifi {
      *
      * The platform normally restarts the client when the hotspot goes ("SoftAp disabled, start client mode"), so that
      * is waited for first. If it does not, the API call is tried (it only works for an app the platform still allows to
-     * toggle Wi-Fi), then the shell, which is there once the server is up or the phone is rooted.
+     * toggle Wi-Fi), then the shell, which is there once the server is up.
      */
     fun restoreAfterHotspot(context: Context) {
         val appContext = context.applicationContext

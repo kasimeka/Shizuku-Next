@@ -93,8 +93,6 @@ public class ShizukuSettings {
         public static final String KEY_START_METHOD = "start_method";
         public static final String KEY_WAIT_FOR_WIFI = "wait_for_wifi";
 
-        /** Whether a Root start with no root may fall back to an ADB start. */
-        public static final String KEY_ADB_FALLBACK = "adb_fallback";
         /** The setting the Without Wi-Fi start method replaced; read once, to carry it over. */
         private static final String KEY_FORCE_WIRELESS_DEBUGGING = "force_wireless_debugging";
         public static final String KEY_PERSIST_ADB_PORT = "persist_adb_port";
@@ -110,8 +108,6 @@ public class ShizukuSettings {
 
         /** The build fingerprint on which a local-only hotspot was seen to take the Wi-Fi client down. */
         public static final String KEY_HOTSPOT_DISPLACES_WIFI_BUILD = "hotspot_displaces_wifi_build";
-
-        public static final String KEY_SYSTEM_START_METHOD = "system_start_method";
 
         /** Whether the start and stop intents have to carry the auth token. */
         public static final String KEY_REQUIRE_INTENT_TOKEN = "require_intent_token";
@@ -205,16 +201,12 @@ public class ShizukuSettings {
     @IntDef({
         StartMethod.WIRELESS,
         StartMethod.USB,
-        StartMethod.SYSTEM,
-        StartMethod.ROOT,
         StartMethod.LOOPBACK,
     })
     @Retention(SOURCE)
     public @interface StartMethod {
         int WIRELESS = 0;
         int USB = 1;
-        int SYSTEM = 2;
-        int ROOT = 3;
 
         /**
          * Wireless debugging without a network: the device is asked for wireless debugging over
@@ -237,6 +229,13 @@ public class ShizukuSettings {
         }
         if (prefs.contains(Keys.KEY_START_METHOD)) {
             int method = prefs.getInt(Keys.KEY_START_METHOD, StartMethod.WIRELESS);
+            // 2 and 3 were the System and Root start methods, which this build no longer has.
+            if (method != StartMethod.WIRELESS
+                    && method != StartMethod.USB
+                    && method != StartMethod.LOOPBACK) {
+                method = StartMethod.WIRELESS;
+                prefs.edit().putInt(Keys.KEY_START_METHOD, method).apply();
+            }
             // Wireless debugging is Android 11 and newer. A setting carried over from a newer
             // device, or stored before this check existed, would otherwise send every start to
             // a method this Android version cannot run. Android never becomes older, so the
@@ -250,17 +249,7 @@ public class ShizukuSettings {
             return method;
         }
 
-        // Nothing chosen yet, on a phone that has just been set up: follow how the server was
-        // last launched, which is what this did before there was a setting at all.
-        //
-        // Written down here, on the first read, rather than worked out again on every read. The
-        // last launch is an observation, and a wireless start made as the root fallback is an
-        // observation too: reading it afresh meant that one fallback rewrote the method that was
-        // never meant to be touched, so root coming back changed nothing and the app and the
-        // watchdog kept starting over wireless. Frozen, the choice survives what a start does.
-        @StartMethod int method = getLastLaunchMode() == LaunchMethod.ROOT
-                ? StartMethod.ROOT
-                : Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+        @StartMethod int method = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
                 ? StartMethod.WIRELESS
                 : StartMethod.USB;
         prefs.edit().putInt(Keys.KEY_START_METHOD, method).apply();
@@ -274,28 +263,6 @@ public class ShizukuSettings {
 
     public static void setStartMethod(@StartMethod int method) {
         getPreferences().edit().putInt(Keys.KEY_START_METHOD, method).apply();
-    }
-
-    @IntDef({
-        LaunchMethod.UNKNOWN,
-        LaunchMethod.ROOT,
-        LaunchMethod.ADB,
-    })
-    @Retention(SOURCE)
-    public @interface LaunchMethod {
-        int UNKNOWN = -1;
-        int ROOT = 0;
-        int ADB = 1;
-    }
-
-    /** Which method was observed to work last informational (status card, transport). */
-    @LaunchMethod
-    public static int getLastLaunchMode() {
-        return getPreferences().getInt("mode", LaunchMethod.UNKNOWN);
-    }
-
-    public static void setLastLaunchMode(@LaunchMethod int method) {
-        getPreferences().edit().putInt("mode", method).apply();
     }
 
     public static boolean getAutoDisableUsbDebugging() {
@@ -563,26 +530,11 @@ public class ShizukuSettings {
     }
 
     /**
-     * Whether a Root start with no root shell may fall back to wireless or USB debugging.
-     *
-     * Off by default: choosing Root then means root or a clear failure, rather than a start over
-     * ADB that switches the debugging settings on. The setting stays Root either way, so root
-     * coming back needs no re-pick.
-     */
-    public static boolean getAdbFallback() {
-        return getPreferences().getBoolean(Keys.KEY_ADB_FALLBACK, false);
-    }
-
-    public static void setAdbFallback(boolean enable) {
-        getPreferences().edit().putBoolean(Keys.KEY_ADB_FALLBACK, enable).apply();
-    }
-
-    /**
      * Keep the TCP port open across reboots by writing persist.adb.tcp.port, so a
      * start after a reboot has a port to use with no network, no hotspot and no race.
      *
      * The property belongs to adbd's own security context, so this can only ever work on a
-     * device where the running server is root or the system uid; see AdbPortPersistence.
+     * device whose SELinux lets the shell write it; see AdbPortPersistence.
      */
     public static boolean getPersistAdbPort() {
         return getPreferences().getBoolean(Keys.KEY_PERSIST_ADB_PORT, false);
@@ -637,21 +589,6 @@ public class ShizukuSettings {
 
     public static void setHotspotDisplacesWifiBuild(@Nullable String fingerprint) {
         getPreferences().edit().putString(Keys.KEY_HOTSPOT_DISPLACES_WIFI_BUILD, fingerprint).apply();
-    }
-
-    /**
-     * Which method the "Start (system)" card uses to launch Shizuku under the
-     * system UID: the built-in device exploit, or an external/custom launch.
-     */
-    public static final String SYSTEM_START_EXPLOIT = "exploit";
-    public static final String SYSTEM_START_CUSTOM = "custom";
-
-    public static String getSystemStartMethod() {
-        return getPreferences().getString(Keys.KEY_SYSTEM_START_METHOD, SYSTEM_START_CUSTOM);
-    }
-
-    public static void setSystemStartMethod(String method) {
-        getPreferences().edit().putString(Keys.KEY_SYSTEM_START_METHOD, method).apply();
     }
 
     public static void setWatchdog(Context context, boolean enable) {

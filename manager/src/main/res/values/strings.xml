@@ -44,7 +44,6 @@
     <string name="diagnostics_default">Default method</string>
     <string name="diagnostics_hiding">Hiding</string>
     <string name="diagnostics_phantom">Process killer</string>
-    <string name="diagnostics_root">Root</string>
     <string name="diagnostics_granted">granted</string>
     <string name="diagnostics_missing">missing</string>
     <string name="diagnostics_not_required">not required</string>
@@ -55,7 +54,6 @@
          "unrestricted" says what the app did and what it is: left alone. -->
     <string name="diagnostics_battery_optimized">optimized</string>
     <string name="diagnostics_battery_unrestricted">unrestricted</string>
-    <string name="diagnostics_available">available</string>
     <string name="diagnostics_unavailable">unavailable</string>
     <string name="diagnostics_closed">closed</string>
 
@@ -90,7 +88,6 @@
     <string name="adb_pairing_requires_multi_window_reason">The system requires the pairing dialog to always be visible. Using split-screen mode is the only way to let this app and the system dialog be visible at the same time.</string>
     <string name="adb_error_key_store">Unable to generate a key for wireless debugging.\nThis may be because the KeyStore mechanism of this device is broken.</string>
     <string name="adb_error_stop_tcp">Could not stop ADB over TCP</string>
-    <string name="adb_pair_required">Pair the device first.</string>
     <string name="enable">Enable</string>
     <string name="auto_pair_instructions">Pair without typing a code:\n\n1. Tap Developer options below\n\nShizuku opens Wireless debugging and the pairing dialog itself, reads the code and port, and starts. Keep the dialog open until pairing finishes.</string>
     <string name="auto_pair_instructions_watch">Shizuku opens Developer options and Wireless debugging, reads the pairing code, and starts. Keep the system dialog open until pairing finishes.</string>
@@ -108,10 +105,8 @@
     <string name="adb_pairing_tutorial_content_network">Shizuku needs to access the local network. It is controlled by the network permission.</string>
     <string name="adb_pairing_tutorial_content_network_limation_not_foreground">Some systems (such as MIUI) do not allow apps to access the network when they are not visible, even if the app uses a foreground service. Please disable battery optimization features for Shizuku on such systems.</string>
 
-    <!-- Home - Root -->
-    <string name="home_root_title"><![CDATA[Start via Root]]></string>
-    <string name="home_root_description"><![CDATA[If you are using Magisk, you can try %1$s. On a debuggable build, Shizuku can also start with ADB root. For root users, it will eventually replace Shizuku. Note that existing apps need small changes to use %2$s.]]></string>
-    <string name="home_root_button_start">Start</string>
+    <!-- Home -->
+    <string name="home_button_start">Start</string>
 
     <!-- Home - Application management -->
     <plurals name="home_app_management_authorized_apps_count">
@@ -307,14 +302,6 @@
     <string name="power_screen_off_summary">Turn off the screen. If a screen lock is set, the phone will lock too.</string>
     <string name="power_confirm_title">Are you sure?</string>
     <string name="power_confirm">Continue</string>
-    <string name="power_soft_reboot">Soft reboot</string>
-    <string name="power_soft_reboot_summary">Restart Android without restarting the kernel. Requires root.</string>
-    <string name="power_soft_reboot_confirm">Android will restart. All apps and the system UI will close and reopen, but the phone itself will not restart. You may need to start Shizuku again afterwards.</string>
-    <string name="power_restart_system_ui">Restart System UI</string>
-    <string name="power_restart_system_ui_summary">Restart the status bar, navigation bar and notification shade. Requires root.</string>
-    <string name="power_needs_root">Root is required, but this device is not rooted.</string>
-    <string name="power_needs_shizuku_rooted">Shizuku is not running. Only soft reboot is available.</string>
-    <string name="power_failed">Could not run %1$s</string>
     <string name="tab_display">Display</string>
     <string name="display_description">Change the screen resolution, density, and refresh rate. If the screen becomes hard to use, tap Reset next to the setting.</string>
     <string name="display_needs_shizuku">Start Shizuku to view or change these settings.</string>
@@ -534,8 +521,6 @@
     <string name="home_status_started_default">Default</string>
     <string name="uid_label">UID</string>
     <string name="uid_name_format">(%1$s)</string>
-    <string name="uid_name_root">root</string>
-    <string name="uid_name_system">system</string>
     <string name="uid_name_shell">shell</string>
     <string name="home_device_manager_version">Manager version</string>
     <string name="home_device_android_version">Android version</string>
@@ -668,7 +653,6 @@
     <string name="action_open_wireless_debugging">Wireless debugging</string>
     <string name="start_failed_unsupported">This device cannot start it in the background</string>
     <string name="start_failed_wifi_required">Connect to a Wi-Fi network: the system turns wireless debugging off without one. Or start from a computer using the ADB command below.</string>
-    <string name="start_failed_binder_went_away">The service was started and then stopped again, so nothing can use it yet. That happens when the server is taken down with the app the start went through, which is what the payload does after it has started it. Try the start again.</string>
     <string name="start_failed_no_port">No wireless debugging port was found. Make sure wireless debugging is enabled and Wi-Fi is connected.</string>
     <string name="start_failed_no_port_no_permission">No wireless debugging port was found, and Shizuku can\'t turn wireless debugging on without WRITE_SECURE_SETTINGS: <b>adb shell pm grant %1$s android.permission.WRITE_SECURE_SETTINGS</b>. Or start Shizuku over USB debugging once; it grants itself the permission afterwards.</string>
     <string name="start_failed_no_auth">Wireless debugging is not allowed on this network. Pair the device again.</string>
@@ -678,17 +662,6 @@
     <string name="start_failed_pairing_required">This device is not paired for wireless debugging. Pair it again.</string>
     <string name="start_failed_connection_lost">The ADB connection closed while starting. Try again.</string>
     <string name="start_failed_usb_no_port">No TCP port is open: Android clears it on every reboot, and reopening it needs a connection to borrow. Connect to Wi-Fi and Shizuku will reopen it over wireless debugging, run <b>adb tcpip %1$d</b> from a computer, or choose <b>Loopback</b> as the start method to start over wireless debugging instead.</string>
-    <string name="start_failed_root_unavailable">Root is no longer available on this device, so Shizuku can\'t start as root. Pick another start method.</string>
-    <string name="start_failed_root_no_fallback">Root is not available, and Allow ADB fallback is off. Turn it on in Settings > Startup, or pick another start method.</string>
-    <string name="start_failed_adb_root">ADB root is not available. Enable USB debugging on a debuggable build, or pick another start method.</string>
-    <string name="start_failed_system_needs_app">The System start method must be started from the app.</string>
-    <string name="start_failed_system_no_exploit">This device does not ship the Samsung FOTA agent (com.sdet.fotaagent), which is the only component the System start method can use, so there is nothing to escalate with here. Switch the System start method to Custom command: the app will show you what to run with an escalation your device does have.</string>
-    <string name="start_failed_no_binder">The service did not appear within a minute. Both halves keep a log: the starter under ShizukuServiceStarter and the hand-over under BinderSender. A logcat reader filtered to those two shows whether the starter got as far as forking the server, and whether the server ever asked for the binder.</string>
-    <string name="start_system_custom_intro">Escalate however you can (your own exploit, an automation or a root shell) and run this command: it launches the service as the system UID. The app is waiting for it to appear.</string>
-    <string name="start_system_custom_lookup">Run this one where the shell may ask the package manager. It resolves the executable at run time, so an update that moves it cannot break the command:</string>
-    <string name="start_system_custom_plain">And this one where it may not, which is an absolute path as this app knows it right now:</string>
-    <string name="start_system_custom_copied">Command copied to the clipboard.</string>
-    <string name="start_system_custom_copy_failed">The command is above, ready to copy by hand.</string>
     <string name="settings_section_startup">Startup</string>
     <string name="settings_section_startup_summary">Boot start, watchdog and start method</string>
     <string name="settings_section_wireless">Wireless debugging</string>
@@ -799,17 +772,10 @@
     <string name="settings_auto_disable_wireless_debugging_summary">Turn off wireless debugging after a TCP start or when Shizuku stops. Doesn\'t work with Loopback.</string>
     <string name="settings_auto_disable_wireless_after_start_summary">Also turn off wireless debugging after every start, not only a TCP start. Doesn\'t work with Loopback, or with Wireless debugging while TCP mode is off.</string>
     <string name="settings_start_method">Default start method</string>
-    <string name="settings_adb_fallback">Allow ADB fallback</string>
-    <string name="settings_adb_fallback_summary">When Root is unavailable, start over wireless or USB debugging instead. When off, the start fails and the ADB settings are left alone.</string>
-    <string name="settings_start_method_root_unavailable">This device has no root, so starts fall back to wireless debugging.</string>
-    <string name="settings_start_method_root_unavailable_usb">This device has no root, so starts fall back to USB debugging.</string>
     <string name="start_method_loopback">Loopback</string>
     <string name="start_method_loopback_detail">Experimental. Starts over wireless debugging with no Wi-Fi or USB, on Android 11 to 16. Choosing it switches off Wait for Wi-Fi and Disable wireless debugging; you can switch them back on.</string>
     <string name="start_method_wireless">Wireless</string>
     <string name="start_method_usb">USB</string>
-    <string name="start_method_system">System</string>
-    <string name="start_method_root">Root</string>
-    <string name="start_method_root_unavailable_detail">Root is unavailable: this device has no root. Choose another method, or turn on Allow ADB fallback.</string>
     <string name="transport_adb">adb</string>
     <!-- The ADB transports adbd offers now, in the short Transport field on the home screen. %1$d is the TCP port. -->
     <string name="transport_classic_port">port %1$d</string>
@@ -834,17 +800,12 @@
     <string name="settings_persist_adb_port">Keep the TCP port open after reboot</string>
     <string name="settings_persist_adb_port_summary">Keeps the TCP port open after every reboot, so Shizuku can start without Wi-Fi or a hotspot.</string>
     <string name="settings_persist_adb_port_ok">The TCP port will stay open after reboot</string>
-    <string name="settings_persist_adb_port_refused">Android refused this. Shizuku must be running as root or the system user.</string>
+    <string name="settings_persist_adb_port_refused">Android refused this. This device does not let the adb shell keep the port.</string>
     <string name="settings_persist_adb_port_unavailable">Start Shizuku first. This setting can only be changed through Shizuku.</string>
-    <string name="settings_system_start_method">System start method</string>
-    <string name="settings_system_start_method_exploit">Samsung (FOTA agent)</string>
-    <string name="settings_system_start_method_custom">Custom command</string>
 
-    <string name="home_system_title">Start via System UID</string>
-    <string name="home_system_summary">Run Shizuku as the system user (UID 1000) instead of through ADB. Samsung only, through the FOTA agent those builds ship.</string>
     <string name="home_adb_command_summary">Start Shizuku from a computer over ADB. Tap to copy the command.</string>
     <string name="settings_tcp_mode">TCP mode</string>
-    <string name="settings_tcp_mode_summary">"Allows Shizuku to restart without Wi-Fi, once it has started since the last reboot. If the Loopback start method works for you, you likely don't need this. Doesn't work with the USB debugging, Root or System start methods."</string>
+    <string name="settings_tcp_mode_summary">"Allows Shizuku to restart without Wi-Fi, once it has started since the last reboot. If the Loopback start method works for you, you likely don't need this. Doesn't work with the USB debugging start method."</string>
     <string name="settings_tcp_mode_dialog_close_port">"The TCP port will be closed immediately. You will need Wi-Fi to turn on TCP mode again. Continue?"</string>
     <string name="settings_tcp_mode_close_wireless">Not closed: wireless debugging is on. Closing the port would stop it. The port will close when the phone restarts.</string>
     <string name="settings_tcp_mode_close_usb_off">Not closed: USB debugging is off. Turn it on and try again.</string>
@@ -859,7 +820,7 @@
     <!-- Shown instead of the after-start summaries while that setting would stop the server running now. -->
     <string name="settings_after_start_cuts_usb">Not available right now: Shizuku is running through ADB with wireless debugging off, so USB debugging is what keeps it running.</string>
     <string name="settings_after_start_cuts_wireless">Not available right now: Shizuku is running through ADB with USB debugging off, so wireless debugging is what keeps it running.</string>
-    <string name="settings_auto_disable_usb_after_start_summary">Turn off USB debugging after Shizuku starts. Doesn\'t work with the USB debugging start method, with Wireless debugging while TCP mode is on, or with Root while ADB fallback is on.</string>
+    <string name="settings_auto_disable_usb_after_start_summary">Turn off USB debugging after Shizuku starts. Doesn\'t work with the USB debugging start method, or with Wireless debugging while TCP mode is on.</string>
     <string name="settings_black_night_theme">AMOLED black</string>
     <string name="settings_black_night_theme_summary">Use a pure black theme in dark mode</string>
     <string name="settings_amoled_background_only">Black background only</string>
@@ -915,15 +876,7 @@
     <string name="setup_action_continue">Continue</string>
     <string name="setup_action_done">Done</string>
     <string name="setup_welcome_title">Welcome to kirizuku</string>
-    <string name="setup_welcome_body">kirizuku starts and manages the Shizuku service, which lets apps use permissions that normally need adb or root. Everything here can be changed later in Settings.</string>
-    <string name="setup_start_title">How should Shizuku start?</string>
-    <string name="setup_start_body">This decides where the service gets its permissions. You can change it later in Settings, under Default start method.</string>
-    <string name="setup_root_title">Root</string>
-    <string name="setup_root_body">One tap, no cable and no pairing. Needs a root manager that grants Shizuku access.</string>
-    <string name="setup_wireless_title">Wireless debugging</string>
-    <string name="setup_wireless_body">Works without root. Needs Developer options and a one-time pairing; after that it starts from the app.</string>
-    <string name="setup_usb_title">USB debugging</string>
-    <string name="setup_usb_body">Works without root. Needs the TCP port; if it is not open, connect to a computer once to start Shizuku.</string>
+    <string name="setup_welcome_body">kirizuku starts and manages the Shizuku service, which lets apps use permissions that normally need adb. Everything here can be changed later in Settings.</string>
     <string name="setup_permissions_title">Optional permissions</string>
     <string name="setup_permissions_body">You can skip any of these and change them later in Settings.</string>
     <string name="settings_run_setup">Run setup again</string>
@@ -1016,10 +969,6 @@
     <string name="grant_auth_unavailable">Set up a screen lock or biometrics to confirm grants.</string>
     <string name="grant_dialog_button_deny">"Deny"</string>
 
-    <!-- Starter -->
-    <string name="starter">Starter</string>
-    <string name="start_with_root_failed">Could not start because root access is not available.</string>
-
     <!-- WADB Starter -->
     <string name="wadb_notification_title">Starting Shizuku…</string>
     <string name="wadb_notification_wifi_required">Waiting for Wi-Fi</string>
@@ -1034,17 +983,12 @@
 
     <!-- Shell -->
     <string name="shell_title">Shell</string>
-    <string name="shell_backend_shizuku">Shizuku</string>
-    <string name="shell_backend_root">Root</string>
     <string name="shell_backend_shizuku_status">Shizuku, UID %1$d</string>
     <string name="shell_backend_shizuku_status_short">UID %1$d</string>
-    <string name="shell_backend_root_status">Root, UID 0</string>
     <string name="shell_backend_offline">No command runner is active</string>
     <string name="shell_backend_offline_short">No runner</string>
-    <string name="shell_needs_a_backend">Start Shizuku, or pick Root on a rooted device: one of the two runs the commands. Root works with Shizuku stopped.</string>
-    <string name="shell_intro">Runs as the UID Shizuku runs as (2000 over ADB, 0 with root), so it reaches whatever that UID can: /sdcard, /system, and app data with root. It opens in /sdcard, one command at a time; with no tty behind it, programs that need a terminal (nano, an ssh prompt) will not run here.</string>
-    <string name="shell_root_granted">Root is available: commands run as UID 0.</string>
-    <string name="shell_root_refused">Root access was denied, so commands will use Shizuku. Grant this app root access to use Root.</string>
+    <string name="shell_needs_a_backend">Start Shizuku to run commands here.</string>
+    <string name="shell_intro">Runs as the UID Shizuku runs as (2000 over ADB), so it reaches whatever that UID can, such as /sdcard and /system. It opens in /sdcard, one command at a time; with no tty behind it, programs that need a terminal (nano, an ssh prompt) will not run here.</string>
     <string name="shell_search">Search</string>
     <string name="shell_search_hint">Find</string>
     <string name="shell_search_position">%1$d of %2$d</string>
@@ -1095,7 +1039,6 @@
     <string name="shell_paste">Paste a command</string>
     <string name="shell_paste_empty">Nothing on the clipboard to paste.</string>
     <string name="shell_jump_to_newest">Jump to the newest output</string>
-    <string name="shell_su_needs_root">Running su by itself waits for root permission, but there is no prompt in this terminal. Use the Root backend, or use su -c followed by the command.</string>
     <string name="shell_exit_note">There is no shell to exit because each command runs separately. Your current folder and environment variables are kept.</string>
     <string name="shell_input_hint">Command</string>
     <string name="shell_run">Run</string>
@@ -1262,7 +1205,7 @@
     <string name="app_action_restore">Restore system app</string>
     <string name="app_action_restore_note">Restores a removed system app for this user.</string>
     <string name="app_section_data">App data</string>
-    <string name="app_data_note">Exports OBB and Android/data. Internal app data needs root and is not included.</string>
+    <string name="app_data_note">Exports OBB and Android/data. Internal app data cannot be read over ADB and is not included.</string>
     <string name="app_data_needs_shizuku">Start Shizuku to export or import app data.</string>
     <string name="app_data_export">Export app data</string>
     <string name="app_data_export_note">Stops the app and saves OBB and external data to a ZIP file.</string>
@@ -1342,8 +1285,6 @@
     <!-- How the running server was started, the first line of those warnings. -->
     <string name="debug_switch_status_not_running">Shizuku isn\'t running.</string>
     <string name="debug_switch_status_adb">Shizuku is running through ADB.</string>
-    <string name="debug_switch_status_root">Shizuku is running as root, so neither debugging switch affects it.</string>
-    <string name="debug_switch_status_system">Shizuku is running as the system user, so neither debugging switch affects it.</string>
     <string name="lab_switch_hide_developer_options">Hide Developer options</string>
     <string name="lab_switch_hide_usb_debugging">Hide USB debugging</string>
     <string name="lab_switch_hide_wireless_debugging">Hide Wireless debugging</string>

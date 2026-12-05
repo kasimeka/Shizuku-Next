@@ -9,15 +9,9 @@ import android.net.Uri
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.work.WorkManager
-import com.topjohnwu.superuser.Shell
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
 import moe.shizuku.manager.AppConstants
 import moe.shizuku.manager.R
 import moe.shizuku.manager.ShizukuSettings
-import moe.shizuku.manager.adb.AdbRoot
 import moe.shizuku.manager.ktx.ensureWorkManager
 import moe.shizuku.manager.ktx.isUserUnlockedCompat
 import moe.shizuku.manager.service.LockedBootStartService
@@ -31,8 +25,6 @@ import moe.shizuku.manager.start.StartTransport
 import moe.shizuku.manager.start.canWriteSecureSettings
 import moe.shizuku.manager.start.needsWriteSecureSettingsFor
 import moe.shizuku.manager.start.startMethodLabelRes
-import moe.shizuku.manager.starter.Starter
-import moe.shizuku.manager.starter.StarterActivity
 import moe.shizuku.manager.utils.BootTimeline
 import moe.shizuku.manager.utils.Diag
 import moe.shizuku.manager.utils.EnvironmentUtils
@@ -46,9 +38,6 @@ object ShizukuReceiverStarter {
 
     const val NOTIFICATION_ID = 1447
     private const val CHANNEL_ID = "AdbStartWorker"
-
-    /** Root starts probe a shell and may wait for adbd to come back; never on the caller's thread. */
-    private val rootScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     enum class WorkerState {
         AWAITING_WIFI,
@@ -194,51 +183,8 @@ object ShizukuReceiverStarter {
             WatchdogGuard.expectDeath()
         }
 
-        // Root can be gone since the method was chosen (an OTA, root switched off), and a
-        // root start with nothing to escalate with does nothing at all so a start that
-        // asks for root on a device without it falls back to wireless debugging instead of
-        // failing silently. The setting stays Root, so root coming back restores the method
-        // on the next start without the user having to pick it again.
-        //
-        // Not asked before the unlock: the guard exists to fall back when root has gone, and it
-        // answers by spawning a shell. A locked start is made with the method as it is asked for,
-        // and [rootStart] says so itself when root is not there, which is the same answer.
-        val method = if (lockedStart) startMethod else StartMethodGuard.resolve(startMethod)
-
         StartStatusReporter.starting()
-
-        when (method) {
-            ShizukuSettings.StartMethod.ROOT -> rootStart(context, userInitiated, lockedStart)
-            ShizukuSettings.StartMethod.SYSTEM -> systemStart(context)
-            else -> adbStart(context, userInitiated, method, lockedStart)
-        }
-    }
-
-    /**
-     * The system start runs the built-in exploit (or an external command) through [StarterActivity], which needs the
-     * app in the foreground a background start such as boot or the watchdog cannot drive it.
-     */
-    private fun systemStart(context: Context) {
-        // "Custom command" is the same start with the escalation left to the user: no
-        // device exploit is attempted, and the activity says what to run and waits for the
-        // binder instead. The setting used to be read by nothing at all, so choosing it
-        // changed a preference and nothing else.
-        val custom = ShizukuSettings.getSystemStartMethod() == ShizukuSettings.SYSTEM_START_CUSTOM
-
-        val started =
-            runCatching {
-                    context.startActivity(
-                        Intent(context, StarterActivity::class.java)
-                            .putExtra(StarterActivity.EXTRA_IS_SYSTEM, true)
-                            .putExtra(StarterActivity.EXTRA_SYSTEM_CUSTOM, custom)
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    )
-                }
-                .isSuccess
-
-        if (!started) {
-            StartStatusReporter.failed(context.getString(R.string.start_failed_system_needs_app))
-        }
+        adbStart(context, userInitiated, StartMethodGuard.resolve(startMethod), lockedStart)
     }
 
     private fun adbStart(
@@ -246,7 +192,6 @@ object ShizukuReceiverStarter {
         userInitiated: Boolean,
         startMethod: Int,
         lockedStart: Boolean = false,
-        adbRoot: Boolean = false,
     ) {
         if (
             Build.VERSION.SDK_INT < Build.VERSION_CODES.R &&
@@ -349,7 +294,6 @@ object ShizukuReceiverStarter {
                 context,
                 startMethod = startMethod,
                 immediate = immediate,
-                adbRoot = adbRoot,
             )
         ) {
             StartStatusReporter.failed(context.getString(R.string.start_failed))
@@ -367,11 +311,10 @@ object ShizukuReceiverStarter {
     /**
      * A server that is up, and a start that was still waiting for a network.
      *
-     * The two only meet when the server arrived by another route: a root or system start from the card, or an `adb`
-     * connection from a computer, while this app's own wireless start sat on its Wi-Fi constraint. Nothing took that
-     * queued work back, so its notification stayed on the phone saying "Waiting for Wi-Fi" over a service that was
-     * already running - and the moment a network did appear, the worker would have started a second server on top of
-     * the one that was there, replacing the root server the user had just started by hand.
+     * The two only meet when the server arrived by another route, such as an `adb` connection from a computer, while
+     * this app's own wireless start sat on its Wi-Fi constraint. Nothing took that queued work back, so its
+     * notification stayed on the phone saying "Waiting for Wi-Fi" over a service that was already running - and the
+     * moment a network did appear, the worker would have started a second server on top of the one that was there.
      *
      * Called from the state machine on every RUNNING transition rather than from the starts themselves, because the
      * start that won need not be one of ours.
@@ -450,7 +393,7 @@ object ShizukuReceiverStarter {
         val nb = NotificationCompat.Builder(context, CHANNEL_ID)
 
         // Say which method this start is using, next to the state, so the notification
-        // answers "over wireless, USB, system or root?" on its own.
+        // answers "over wireless or USB?" on its own.
         nb.setContentText(listOfNotNull(context.getString(startMethodLabelRes(startMethod)), msg).joinToString(" · "))
 
         return nb.setSmallIcon(R.drawable.ic_system_icon)
@@ -486,77 +429,6 @@ object ShizukuReceiverStarter {
         val msg = if (msgId != null) context.getString(msgId) else null
         val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.notify(NOTIFICATION_ID, buildNotification(context, msg, startMethod))
-    }
-
-    /**
-     * Starts the server as uid 0, with a root manager or with adbd's own root switch.
-     *
-     * The root shell is tried first so a device with Magisk, KernelSU, Sui or a ROM root manager keeps exactly the
-     * start it has today. When there is no root shell, a debuggable build can still give adbd uid 0; the server is then
-     * started over USB and adbd is put back to the shell user afterwards. A production build has neither path and says
-     * so.
-     */
-    private fun rootStart(
-        context: Context,
-        userInitiated: Boolean,
-        lockedStart: Boolean,
-    ) {
-        rootScope.launch {
-            // Reached before the unlock too, where a shell may not be ready at all: libsu is given
-            // one by the root manager, and a refusal there is a start that cannot be made rather
-            // than an exception out of a request nobody asked a question of.
-            val shell = runCatching { Shell.getShell() }.getOrNull()
-            if (shell?.isRoot == true) {
-                try {
-                    ShizukuStateMachine.set(ShizukuStateMachine.State.STARTING)
-                    Shell.cmd(Starter.internalCommand).exec()
-                } catch (e: Exception) {
-                    Diag.error(AppConstants.TAG, "Failed to start Shizuku with root", e)
-                    ShizukuStateMachine.markStartFailed()
-                }
-                return@launch
-            }
-
-            // A shell built while root was away is plain and is reused by libsu. Drop it before
-            // asking adbd, for the same reason [EnvironmentUtils.isRooted] does.
-            Shell.getCachedShell()?.let { runCatching { it.close() } }
-
-            // The adbd route below is an ADB start, and it writes the debugging settings on the
-            // way. Off means this start stops here, with the reason, rather than turning any of
-            // them on.
-            if (!ShizukuSettings.getAdbFallback()) {
-                Diag.warn(AppConstants.TAG, "No root shell and the ADB fallback is off")
-                StartStatusReporter.failed(context.getString(R.string.start_failed_root_no_fallback))
-                ShizukuStateMachine.markStartFailed()
-                return@launch
-            }
-
-            if (lockedStart) {
-                Diag.warn(
-                    AppConstants.TAG,
-                    "No root shell before the unlock; the unlocked start can try adb root",
-                )
-                StartStatusReporter.failed(context.getString(R.string.start_failed_root_unavailable))
-                ShizukuStateMachine.markStartFailed()
-                return@launch
-            }
-
-            if (AdbRoot.isSupported()) {
-                Diag.info(AppConstants.TAG, "No root shell; starting adbd as root over USB")
-                adbStart(
-                    context,
-                    userInitiated,
-                    ShizukuSettings.StartMethod.USB,
-                    lockedStart = false,
-                    adbRoot = true,
-                )
-                return@launch
-            }
-
-            Diag.warn(AppConstants.TAG, "No root shell and adb root is not available")
-            StartStatusReporter.failed(context.getString(R.string.start_failed_root_unavailable))
-            ShizukuStateMachine.markStartFailed()
-        }
     }
 
     private fun showPermissionErrorNotification(

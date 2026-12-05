@@ -64,16 +64,6 @@ class AdbEnvironmentTest {
     }
 
     @Test
-    fun `root and system servers do not die with adbd, the port still closes`() {
-        listOf(ServerKind.ROOT, ServerKind.SYSTEM).forEach {
-            assertEquals(
-                listOf(Loss.TcpPortCloses(54321)),
-                env(server = it).lossesFrom(Event.WirelessDebugging(on = false)),
-            )
-        }
-    }
-
-    @Test
     fun `stopping the server is not a loss`() {
         assertTrue(env().lossesFrom(Event.ServerStopped).isEmpty())
     }

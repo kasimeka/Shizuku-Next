@@ -5,10 +5,7 @@ enum class StartDecision {
     /** Go ahead and start. */
     START,
 
-    /**
-     * Go ahead and start, before the unlock: never through WorkManager. The wireless and USB starts run in the
-     * foreground service, a root start runs directly.
-     */
+    /** Go ahead and start, before the unlock: never through WorkManager. The start runs in the foreground service. */
     START_LOCKED,
 
     /** The start cannot be made before the unlock; the unlock asks for it again. */

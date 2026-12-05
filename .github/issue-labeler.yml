@@ -15,9 +15,6 @@
 mode-adb:
   - '### Mode\s+adb\s+### '
 
-mode-root:
-  - '### Mode\s+root\s+### '
-
 mode-manual:
   - '### Mode\s+manual\s+### '
 

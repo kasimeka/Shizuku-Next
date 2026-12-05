@@ -192,9 +192,6 @@
         <activity
             android:name=".adb.AdbPairingTutorialActivity"
             android:label="@string/adb_pairing" />
-        <activity
-            android:name=".starter.StarterActivity"
-            android:label="@string/starter" />
         <!-- Started by the shell to hide the settings and reopen an app on a hiding list. DUMP is
              held by the shell and not by ordinary apps, so nothing else can start it. -->
         <activity

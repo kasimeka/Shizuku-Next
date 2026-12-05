@@ -2,10 +2,8 @@ package moe.shizuku.manager.manage
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import moe.shizuku.manager.shell.ShellBackend
 import moe.shizuku.manager.shell.ShellSession
 import moe.shizuku.manager.utils.Diag
-import moe.shizuku.manager.utils.EnvironmentUtils
 import moe.shizuku.manager.utils.ShizukuStateMachine
 
 /**
@@ -210,7 +208,7 @@ object WifiControl {
      * Switches the Wi-Fi client on, for the start that took it down with its hotspot.
      *
      * True when the command ran and succeeded, false when it ran and failed, null when there was no shell to run it in
-     * (the server is not up yet and the phone is not rooted).
+     * (the server is not up yet).
      */
     suspend fun enable(): Boolean? {
         val result = runCommand("cmd wifi set-wifi-enabled enabled") ?: return null
@@ -316,23 +314,18 @@ object WifiControl {
         }
 
     /**
-     * One command through the shell this app already has, as (exit code, everything it printed).
-     *
-     * Root when the device has it, because `cmd wifi` reaches the same service either way and a rooted phone should not
-     * need the server running; Shizuku otherwise. Null when there is neither, which is the caller's way of saying
-     * "nothing was attempted".
+     * One command through Shizuku, as (exit code, everything it printed). Null when Shizuku is not running, which is
+     * the caller's way of saying "nothing was attempted".
      */
     private suspend fun runCommand(command: String): Pair<Int, String>? =
         withContext(Dispatchers.IO) {
-            val rooted = runCatching { EnvironmentUtils.isRooted() }.getOrDefault(false)
-            if (!rooted && !ShizukuStateMachine.isRunning()) return@withContext null
+            if (!ShizukuStateMachine.isRunning()) return@withContext null
 
-            val backend = if (rooted) ShellBackend.ROOT else ShellBackend.SHIZUKU
             val printed = StringBuilder()
 
             val code =
                 runCatching {
-                        ShellSession().run(backend, command) { line ->
+                        ShellSession().run(command) { line ->
                             printed.append(line.text).append('\n')
                         }
                     }

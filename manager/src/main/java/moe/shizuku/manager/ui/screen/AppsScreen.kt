@@ -1,6 +1,5 @@
 package moe.shizuku.manager.ui.screen
 
-import android.content.pm.ApplicationInfo
 import android.content.pm.PackageInfo
 import android.util.Log
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -69,7 +68,6 @@ import moe.shizuku.manager.R
 import moe.shizuku.manager.authorization.AuthorizationManager
 import moe.shizuku.manager.authorization.ClientProcessInfo
 import moe.shizuku.manager.authorization.GrantAuthenticator
-import moe.shizuku.manager.manage.InstalledPackages
 import moe.shizuku.manager.receiver.ShizukuReceiverStarter
 import moe.shizuku.manager.ui.component.AppAlertDialog
 import moe.shizuku.manager.ui.component.AppFilterChip
@@ -94,14 +92,7 @@ import moe.shizuku.manager.ui.component.televisionTextInput
 import moe.shizuku.manager.ui.theme.LocalWatch
 import moe.shizuku.manager.utils.ShizukuStateMachine
 
-/**
- * The Shizuku half of the filter: whether this app is allowed to use the service.
- *
- * The other half - what kind of app it is - is the same list every other app list in the app uses, so the words are the
- * same wherever the question is asked. Filtering by kind was on the app-ops and Labs lists long before it was here, and
- * a list of the same apps with a different set of chips is how two screens end up disagreeing about what "hidden"
- * means.
- */
+/** Whether an app is allowed to use the service. Every app that asked for Shizuku is listed, whatever kind it is. */
 enum class AppFilter {
     ALL,
 
@@ -138,8 +129,6 @@ fun AppsScreen(
     var selectionMenu by remember { mutableStateOf(false) }
     var searchOpen by remember { mutableStateOf(false) }
     var filter by remember { mutableStateOf(AppFilter.ALL) }
-    // The kind of app, from the same set of filters the app-ops and Labs lists use.
-    var kind by remember { mutableStateOf(ManageFilter.ALL) }
     var pendingBatch by remember { mutableStateOf<Boolean?>(null) }
     // Set to the state every listed app should end up in, once the user confirms.
     var pendingToggleAll by remember { mutableStateOf<Boolean?>(null) }
@@ -204,38 +193,26 @@ fun AppsScreen(
         refreshing = false
     }
 
-    // Both sets are worked out once per loaded list, off the main thread: the granted one is
-    // a server round trip per app, and the chips want its size before anyone picks that
-    // filter. Recomputed when a toggle changes something (version), which is what keeps the
-    // counts honest.
+    // Worked out once per loaded list, off the main thread: it is a server round trip per app, and the chips want its
+    // size before anyone picks that filter. Recomputed when a toggle changes something (version), which is what keeps
+    // the counts honest.
     var permanentGrantedNames by remember { mutableStateOf(emptySet<String>()) }
-    var launcherless by remember { mutableStateOf(emptySet<String>()) }
     var derivedFor by remember { mutableStateOf<Pair<Boolean, Int>?>(null) }
     LaunchedEffect(all, version, active, warmUp) {
         if ((!active && !warmUp) || all.isEmpty()) {
             permanentGrantedNames = emptySet()
-            launcherless = emptySet()
             return@LaunchedEffect
         }
         if (derivedFor == (running to version)) return@LaunchedEffect
-        val (granted, withoutLauncher) =
+        permanentGrantedNames =
             withContext(Dispatchers.IO) {
-                val granted =
-                    all.filter {
-                            val uid = it.applicationInfo?.uid ?: return@filter false
-                            runCatching { AuthorizationManager.granted(it.packageName, uid) }.getOrDefault(false)
-                        }
-                        .map { it.packageName }
-                        .toSet()
-
-                // An app with no launcher entry is what "hidden" means: it is in the list, but
-                // never in the app drawer. The leanback category counts as an entry on TV.
-                val withoutLauncher = InstalledPackages.launcherless(context, all)
-
-                granted to withoutLauncher
+                all.filter {
+                        val uid = it.applicationInfo?.uid ?: return@filter false
+                        runCatching { AuthorizationManager.granted(it.packageName, uid) }.getOrDefault(false)
+                    }
+                    .map { it.packageName }
+                    .toSet()
             }
-        permanentGrantedNames = granted
-        launcherless = withoutLauncher
     }
 
     // A temporary grant lives in the server's attached process, not in the saved flags. Its app
@@ -259,57 +236,20 @@ fun AppsScreen(
 
     LaunchedEffect(grantedNames.size) { onGrantedCount(grantedNames.size) }
 
-    // What kind of app it is, which needs no server: the flags and the record are on the app
-    // already, so these three are worked out from the list the package manager just handed over.
-    val systemPackages =
-        remember(all) {
-            all.filter { (it.applicationInfo?.flags ?: 0) and ApplicationInfo.FLAG_SYSTEM != 0 }
-                .map { it.packageName }
-                .toSet()
-        }
-    val userPackages =
-        remember(all, systemPackages) {
-            all.filter { it.applicationInfo != null && it.packageName !in systemPackages }
-                .map { it.packageName }
-                .toSet()
-        }
-    val disabledPackages =
-        remember(all) {
-            all.filter {
-                    val ai = it.applicationInfo ?: return@filter false
-                    !ai.enabled || (ai.flags and ApplicationInfo.FLAG_SUSPENDED) != 0
-                }
-                .map { it.packageName }
-                .toSet()
-        }
-
     val shown =
         remember(
             all,
             query,
             sort.order,
             filter,
-            kind,
-            userPackages,
-            systemPackages,
-            disabledPackages,
-            launcherless,
             grantedNames,
         ) {
             val q = query.trim()
-            val byKind =
-                when (kind) {
-                    ManageFilter.ALL -> all
-                    ManageFilter.USER -> all.filter { it.packageName in userPackages }
-                    ManageFilter.SYSTEM -> all.filter { it.packageName in systemPackages }
-                    ManageFilter.DISABLED -> all.filter { it.packageName in disabledPackages }
-                    ManageFilter.HIDDEN -> all.filter { it.packageName in launcherless }
-                }
             val byFilter =
                 when (filter) {
-                    AppFilter.ALL -> byKind
-                    AppFilter.GRANTED -> byKind.filter { it.packageName in grantedNames }
-                    AppFilter.REVOKED -> byKind.filter { it.packageName !in grantedNames }
+                    AppFilter.ALL -> all
+                    AppFilter.GRANTED -> all.filter { it.packageName in grantedNames }
+                    AppFilter.REVOKED -> all.filter { it.packageName !in grantedNames }
                 }
             val filtered =
                 if (q.isBlank()) {
@@ -546,7 +486,7 @@ fun AppsScreen(
                                     Icons.Filled.FilterList,
                                     contentDescription = stringResource(R.string.apps_filter_title),
                                     tint =
-                                        if (kind != ManageFilter.ALL || filter != AppFilter.ALL) {
+                                        if (filter != AppFilter.ALL) {
                                             MaterialTheme.colorScheme.primary
                                         } else {
                                             MaterialTheme.colorScheme.onSurfaceVariant
@@ -557,35 +497,6 @@ fun AppsScreen(
                                 expanded = filterMenu,
                                 onDismissRequest = { filterMenu = false },
                             ) {
-                                ManageFilter.entries.forEach { option ->
-                                    val count =
-                                        when (option) {
-                                            ManageFilter.ALL -> all.size
-                                            ManageFilter.USER -> userPackages.size
-                                            ManageFilter.SYSTEM -> systemPackages.size
-                                            ManageFilter.DISABLED -> disabledPackages.size
-                                            ManageFilter.HIDDEN -> launcherless.size
-                                        }
-                                    DropdownMenuItem(
-                                        text = {
-                                            Text(
-                                                stringResource(
-                                                    when (option) {
-                                                        ManageFilter.ALL -> R.string.manage_filter_all
-                                                        ManageFilter.USER -> R.string.manage_filter_user
-                                                        ManageFilter.SYSTEM -> R.string.manage_filter_system
-                                                        ManageFilter.DISABLED -> R.string.manage_filter_disabled
-                                                        ManageFilter.HIDDEN -> R.string.manage_filter_hidden
-                                                    }
-                                                ) + "  " + count
-                                            )
-                                        },
-                                        onClick = {
-                                            kind = option
-                                            filterMenu = false
-                                        },
-                                    )
-                                }
                                 DropdownMenuItem(
                                     text = {
                                         Text(stringResource(R.string.apps_filter_granted) + "  " + grantedNames.size)
@@ -725,45 +636,8 @@ fun AppsScreen(
             // A search field, not just a text field: Material 3 gives search boxes the fully
             // rounded shape and a quieter outline, so this reads as "search" at a glance
             // instead of as a box someone put a magnifier in.
-            // Same two rows as the app-ops and Labs lists: what kind of app it is on one row,
-            // then Shizuku's own question on a row of its own. Every chip gets an equal slot and
-            // its label shrinks to fit, so a wide font never pushes the row onto a second line.
-            // Filter first, search within it: the two answer different questions and the search
-            // box alone cannot say "only what is granted".
+            // Filter first, search within it: the search box alone cannot say "only what is granted".
             if (!LocalWatch.current) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ManageFilter.entries.forEach { option ->
-                        val count =
-                            when (option) {
-                                ManageFilter.ALL -> all.size
-                                ManageFilter.USER -> userPackages.size
-                                ManageFilter.SYSTEM -> systemPackages.size
-                                ManageFilter.DISABLED -> disabledPackages.size
-                                ManageFilter.HIDDEN -> launcherless.size
-                            }
-                        AppFilterChip(
-                            modifier = Modifier.weight(1f),
-                            label =
-                                stringResource(
-                                    when (option) {
-                                        ManageFilter.ALL -> R.string.manage_filter_all
-                                        ManageFilter.USER -> R.string.manage_filter_user
-                                        ManageFilter.SYSTEM -> R.string.manage_filter_system
-                                        ManageFilter.DISABLED -> R.string.manage_filter_disabled
-                                        ManageFilter.HIDDEN -> R.string.manage_filter_hidden
-                                    }
-                                ),
-                            count = count,
-                            selected = kind == option,
-                            onClick = { kind = option },
-                        )
-                    }
-                }
-
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -905,11 +779,7 @@ fun AppsScreen(
                                                     onClick = { toggleProcesses(uid) },
                                                 )
                                             }
-                                            AppStatusChips(
-                                                pi,
-                                                hidden = pi.packageName in launcherless,
-                                                oneTime = oneTime,
-                                            )
+                                            AppStatusChips(pi, hidden = false, oneTime = oneTime)
                                             if (selectionMode) {
                                                 Checkbox(checked = isSelected, onCheckedChange = null)
                                             } else {
@@ -976,9 +846,9 @@ fun AppsScreen(
                                     textAlign = TextAlign.Center,
                                 )
 
-                            // A filter can legitimately hold nothing (Hidden often does), which is
-                            // not the same as there being no apps at all.
-                            filter != AppFilter.ALL || kind != ManageFilter.ALL ->
+                            // A filter can legitimately hold nothing, which is not the same as there being no apps at
+                            // all.
+                            filter != AppFilter.ALL ->
                                 Text(
                                     text = stringResource(R.string.apps_filter_empty),
                                     style = MaterialTheme.typography.bodyMedium,

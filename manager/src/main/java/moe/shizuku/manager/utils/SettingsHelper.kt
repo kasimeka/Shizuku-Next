@@ -8,7 +8,6 @@ import android.provider.Settings
 import android.util.Log
 import android.widget.Toast
 import androidx.activity.result.ActivityResultLauncher
-import com.topjohnwu.superuser.Shell
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -59,8 +58,8 @@ object SettingsHelper {
     }
 
     /**
-     * Whitelists this app for battery optimization directly through Shizuku (or root) rather than only opening the
-     * system dialog. Falls back to the dialog when neither is available or every command fails.
+     * Whitelists this app for battery optimization directly through Shizuku rather than only opening the system dialog.
+     * Falls back to the dialog when Shizuku is not running or every command fails.
      */
     fun requestIgnoreBatteryOptimizationsPrivileged(
         context: Context,
@@ -87,15 +86,6 @@ object SettingsHelper {
                     success = isIgnoringBatteryOptimizations(context)
                 } catch (e: Throwable) {
                     Log.w(TAG, "Privileged battery whitelist via Shizuku failed", e)
-                }
-            }
-
-            if (!success && Shell.isAppGrantedRoot() == true) {
-                try {
-                    for (cmd in cmds) Shell.cmd(cmd).exec()
-                    success = isIgnoringBatteryOptimizations(context)
-                } catch (e: Throwable) {
-                    Log.w(TAG, "Privileged battery whitelist via root failed", e)
                 }
             }
 

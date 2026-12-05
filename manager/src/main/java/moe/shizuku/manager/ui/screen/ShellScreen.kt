@@ -57,7 +57,6 @@ import androidx.compose.material3.AssistChip
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
@@ -109,7 +108,6 @@ import moe.shizuku.manager.AppConstants
 import moe.shizuku.manager.R
 import moe.shizuku.manager.manage.InstalledPackages
 import moe.shizuku.manager.shell.LibraryCommand
-import moe.shizuku.manager.shell.ShellBackend
 import moe.shizuku.manager.shell.ShellBookmarks
 import moe.shizuku.manager.shell.ShellCommands
 import moe.shizuku.manager.shell.ShellContinuity
@@ -128,7 +126,6 @@ import moe.shizuku.manager.ui.component.appLabel
 import moe.shizuku.manager.ui.component.rowKey
 import moe.shizuku.manager.ui.component.stripHtmlTags
 import moe.shizuku.manager.ui.theme.LocalWatch
-import moe.shizuku.manager.utils.EnvironmentUtils
 import moe.shizuku.manager.utils.ShizukuStateMachine
 import rikka.shizuku.Shizuku
 
@@ -165,16 +162,12 @@ private val QUICK =
         QuickCommand(R.string.shell_quick_force_stop, "am force-stop ", insertOnly = true, needsArgument = false),
     )
 
-/** A `su` with nothing to run, which is the form that needs a terminal: `su -c id` carries its command and does not. */
-private val BARE_SU = Regex("""^su(?:\s+-\s*)?$""")
-
 /**
  * The shell, in the app rather than in a terminal app.
  *
  * Every command is its own process see [ShellSession] for why a real tty is not on offer here with the working
  * directory and anything exported to `export` carried from one to the next, so it reads like a session even though
- * nothing outlives a command. Two backends, and the same screen for both: through Shizuku (whatever uid the server runs
- * as: 2000 over adb, 0 with root, 1000 with the exploit) or through `su`, which works with Shizuku stopped.
+ * nothing outlives a command. Commands run through Shizuku, as the uid the server runs as.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -201,7 +194,6 @@ fun ShellScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
         rememberSaveable(stateSaver = TextFieldValue.Saver) {
             mutableStateOf(TextFieldValue(""))
         }
-    var backend by rememberSaveable { mutableStateOf(ShellBackend.SHIZUKU) }
     var running by remember { mutableStateOf(false) }
     var cwd by remember { mutableStateOf(session.cwd) }
     // A chip that fills the input leaves the cursor in it, so the command can be finished
@@ -276,7 +268,6 @@ fun ShellScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
         remember(installed) {
             ShellSuggestions.from(context.packageManager, installed)
         }
-    var rootAvailable by remember { mutableStateOf<Boolean?>(null) }
     var uid by remember { mutableIntStateOf(-1) }
     // What has been run, newest first, kept in the app's preferences: the arrows above the
     // input walk it and the history sheet lists the same list, so a command survived leaving
@@ -291,11 +282,6 @@ fun ShellScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
     }
 
     LaunchedEffect(Unit) {
-        // Probing root spawns a shell, so it happens once, off the main thread.
-        rootAvailable =
-            withContext(Dispatchers.IO) {
-                runCatching { EnvironmentUtils.isRooted() }.getOrDefault(false)
-            }
         // The suggestions are about other apps, so this has to be the shell's list rather than
         // this app's: a permission held by a package the app cannot see is still a permission
         // worth completing.
@@ -391,33 +377,20 @@ fun ShellScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
             return
         }
 
-        // Two more that the shell cannot answer for itself: a bare `su` waits at a permission
-        // prompt that nothing here can show, and `exit` would exit a shell that does not
-        // outlive the command anyway.
+        // One more that the shell cannot answer for itself: `exit` would exit a shell that does
+        // not outlive the command anyway.
         if (command == "exit") {
             feed(ShellLine(context.getString(R.string.shell_exit_note), ShellLine.Kind.INFO))
             return
         }
-        if (BARE_SU.matches(command) && backend != ShellBackend.ROOT) {
-            feed(ShellLine(context.getString(R.string.shell_su_needs_root), ShellLine.Kind.INFO))
-            return
-        }
 
-        // The computer's half of adb, answered here for the same reason as the three above:
+        // The computer's half of adb, answered here for the same reason as the ones above:
         // "not found" from a shell that never had these commands explains nothing, and this
         // is the one mistake somebody used to a computer makes first.
         ShellHostCommands.hintFor(command)?.let { hint ->
             feed(ShellLine(context.getString(hint).stripHtmlTags(), ShellLine.Kind.INFO))
             return
         }
-
-        // Running it through Shizuku after the user asked for root would answer with the
-        // wrong uid and no hint that it did, so say it instead.
-        if (backend == ShellBackend.ROOT && rootAvailable != true) {
-            feed(ShellLine(context.getString(R.string.shell_root_refused), ShellLine.Kind.ERROR))
-            return
-        }
-        val targetBackend = backend
 
         // Recorded where the command actually runs rather than where it is submitted, so the
         // ones filled in from a chip, the library or a suggestion are in the list as well:
@@ -428,7 +401,7 @@ fun ShellScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
         scope.launch {
             val code =
                 withContext(Dispatchers.IO) {
-                    runCatching { session.run(targetBackend, command, ::feed) }.getOrDefault(-1)
+                    runCatching { session.run(command, ::feed) }.getOrDefault(-1)
                 }
             if (code != 0) {
                 feed(ShellLine("exit $code", ShellLine.Kind.EXIT))
@@ -602,7 +575,6 @@ fun ShellScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
                         Text(
                             text =
                                 when {
-                                    backend == ShellBackend.ROOT -> stringResource(R.string.shell_backend_root_status)
                                     uid >= 0 ->
                                         stringResource(
                                             if (LocalWatch.current) R.string.shell_backend_shizuku_status_short
@@ -754,36 +726,6 @@ fun ShellScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            FilterChip(
-                selected = backend == ShellBackend.SHIZUKU,
-                onClick = { backend = ShellBackend.SHIZUKU },
-                enabled = shizukuRunning,
-                label = { Text(stringResource(R.string.shell_backend_shizuku)) },
-            )
-            // Never disabled: a chip that cannot be pressed is also a chip that cannot ask
-            // for root, and asking is what makes the root manager offer the grant.
-            FilterChip(
-                selected = backend == ShellBackend.ROOT,
-                onClick = {
-                    backend = ShellBackend.ROOT
-                    if (rootAvailable != true) {
-                        scope.launch {
-                            val granted =
-                                withContext(Dispatchers.IO) {
-                                    runCatching { EnvironmentUtils.isRooted() }.getOrDefault(false)
-                                }
-                            rootAvailable = granted
-                            if (granted) {
-                                feed(ShellLine(context.getString(R.string.shell_root_granted), ShellLine.Kind.INFO))
-                            } else {
-                                feed(ShellLine(context.getString(R.string.shell_root_refused), ShellLine.Kind.ERROR))
-                                backend = ShellBackend.SHIZUKU
-                            }
-                        }
-                    }
-                },
-                label = { Text(stringResource(R.string.shell_backend_root)) },
-            )
             Text(
                 // The tail is the part that says where you are, so a long path keeps its
                 // end and loses its beginning rather than the other way round.
@@ -797,7 +739,7 @@ fun ShellScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
             )
         }
 
-        if (!shizukuRunning && rootAvailable != true) {
+        if (!shizukuRunning) {
             Box(
                 modifier =
                     Modifier.fillMaxWidth()
@@ -987,12 +929,7 @@ fun ShellScreen(bottomPadding: Dp = 0.dp, onBack: (() -> Unit)? = null) {
                     )
                 }
                 if (running) {
-                    // Only the Shizuku backend can be cut short: a root command runs inside the
-                    // root shell's job and there is no handle on the process it ends up in.
-                    IconButton(
-                        onClick = { session.stop() },
-                        enabled = backend == ShellBackend.SHIZUKU,
-                    ) {
+                    IconButton(onClick = { session.stop() }) {
                         Icon(
                             Icons.Filled.Stop,
                             contentDescription = stringResource(R.string.shell_stop),

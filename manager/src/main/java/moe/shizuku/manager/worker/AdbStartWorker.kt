@@ -32,8 +32,7 @@ class AdbStartWorker(context: Context, params: WorkerParameters) : CoroutineWork
 
     override suspend fun doWork(): Result {
         requestedMethod = inputData.getInt(KEY_START_METHOD, ShizukuSettings.StartMethod.WIRELESS)
-        val adbRoot = inputData.getBoolean(KEY_ADB_ROOT, false)
-        return when (AdbStartRun(applicationContext, this, adbRoot = adbRoot).execute(requestedMethod)) {
+        return when (AdbStartRun(applicationContext, this).execute(requestedMethod)) {
             AdbStartRun.Outcome.SUCCESS -> Result.success()
             AdbStartRun.Outcome.FAILURE -> Result.failure()
             AdbStartRun.Outcome.RETRY -> retryOrGiveUp()
@@ -136,7 +135,6 @@ class AdbStartWorker(context: Context, params: WorkerParameters) : CoroutineWork
 
     companion object {
         const val KEY_START_METHOD = "start_method"
-        const val KEY_ADB_ROOT = "adb_root"
 
         /**
          * The unique name the queued start goes under. Named once because three places cancel it: a stop, the
@@ -155,7 +153,6 @@ class AdbStartWorker(context: Context, params: WorkerParameters) : CoroutineWork
             context: Context,
             startMethod: Int = ShizukuSettings.StartMethod.WIRELESS,
             immediate: Boolean = false,
-            adbRoot: Boolean = false,
         ): Boolean {
             val usbMethod = startMethod == ShizukuSettings.StartMethod.USB
             val cb = Constraints.Builder()
@@ -174,11 +171,7 @@ class AdbStartWorker(context: Context, params: WorkerParameters) : CoroutineWork
             if (needsNetwork && !immediate) cb.setRequiredNetworkType(NetworkType.UNMETERED)
             val constraints = cb.build()
 
-            val inputData =
-                workDataOf(
-                    KEY_START_METHOD to startMethod,
-                    KEY_ADB_ROOT to adbRoot,
-                )
+            val inputData = workDataOf(KEY_START_METHOD to startMethod)
 
             val requestBuilder =
                 OneTimeWorkRequestBuilder<AdbStartWorker>()

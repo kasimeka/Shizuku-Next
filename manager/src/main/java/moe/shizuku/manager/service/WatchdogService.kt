@@ -257,9 +257,7 @@ class WatchdogService : Service() {
         // can be this early because the app is direct-boot aware. Waited out rather than tried;
         // the unlock hook starts the watchdog again, and its probe comes back here.
         //
-        // Root is the exception: it needs neither, so a phone that rebooted and sat locked all
-        // night can be recovered without waiting for somebody to pick it up, and a USB start with
-        // the TCP port already open is the same kind of start as the wireless one. The
+        // A USB start with the TCP port already open is the exception: it needs neither. The
         // wireless method itself still waits, because before the unlock it is made in a
         // foreground service this loop does not drive.
         val lockedMethod = ShizukuSettings.getStartMethod()
@@ -269,8 +267,7 @@ class WatchdogService : Service() {
                 ShizukuSettings.isWatchdogStartAllowed(),
                 ShizukuSettings.getManuallyStopped(),
                 canStartLocked =
-                    lockedMethod == ShizukuSettings.StartMethod.ROOT ||
-                        (lockedMethod == ShizukuSettings.StartMethod.USB && EnvironmentUtils.getAdbTcpPort() > 0),
+                    lockedMethod == ShizukuSettings.StartMethod.USB && EnvironmentUtils.getAdbTcpPort() > 0,
             )
         ) {
             StartNowDecision.START,

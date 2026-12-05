@@ -56,10 +56,8 @@ class StartConfigPolicyTest {
     }
 
     @Test
-    fun `the server's uid says what it is`() {
-        assertEquals(ServerKind.NOT_RUNNING, StartConfigPolicy.serverKind(running = false, serverUid = 2000))
-        assertEquals(ServerKind.ADB, StartConfigPolicy.serverKind(running = true, serverUid = 2000))
-        assertEquals(ServerKind.ROOT, StartConfigPolicy.serverKind(running = true, serverUid = 0))
-        assertEquals(ServerKind.SYSTEM, StartConfigPolicy.serverKind(running = true, serverUid = 1000))
+    fun `a running server came through ADB`() {
+        assertEquals(ServerKind.NOT_RUNNING, StartConfigPolicy.serverKind(running = false))
+        assertEquals(ServerKind.ADB, StartConfigPolicy.serverKind(running = true))
     }
 }

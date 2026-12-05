@@ -11,10 +11,7 @@ import moe.shizuku.manager.utils.EnvironmentUtils
 import rikka.shizuku.Shizuku
 
 /** What runs now, asked of the server itself rather than of any record of how it was started. */
-fun liveServerKind(): ServerKind {
-    val uid = if (Shizuku.pingBinder()) runCatching { Shizuku.requireServer().uid }.getOrNull() else null
-    return StartConfigPolicy.serverKind(uid != null, uid ?: -1)
-}
+fun liveServerKind(): ServerKind = StartConfigPolicy.serverKind(Shizuku.pingBinder())
 
 /**
  * The ADB environment as the phone has it now. The two switches can be passed in by a caller that already watches them
@@ -33,14 +30,12 @@ fun Context.liveAdbEnvironment(
         server = liveServerKind(),
     )
 
-/** "adb", "Root" or "System"; null when nothing runs. */
+/** "adb"; null when nothing runs. */
 @StringRes
 fun ServerKind.labelRes(): Int? =
     when (this) {
         ServerKind.NOT_RUNNING -> null
         ServerKind.ADB -> R.string.transport_adb
-        ServerKind.ROOT -> R.string.start_method_root
-        ServerKind.SYSTEM -> R.string.start_method_system
     }
 
 /** What the running server is, or null when nothing runs. */

@@ -32,8 +32,8 @@ enum class StartNowDecision {
  * its turn.
  *
  * Not for every start: a wireless one needs only what lives in device-protected storage and the system settings, and a
- * foreground service that is direct-boot aware can make it before the unlock ([canStartLocked]). The others (USB, root,
- * system) keep waiting for it.
+ * foreground service that is direct-boot aware can make it before the unlock ([canStartLocked]). USB keeps waiting for
+ * it unless its port is already open.
  */
 internal fun decideStartNow(
     userUnlocked: Boolean,
@@ -52,20 +52,14 @@ internal fun decideStartNow(
 /**
  * Whether [method] can be started before the first unlock.
  *
- * The two wireless ones and root, always. Wireless needs only the saved settings and key (device-protected storage),
- * the system settings and the network, all of which are there while the phone is locked. Root is the same kind of
- * start: libsu hands it a shell without touching credential storage, and the starter reads its config from the
- * device-protected copy. Root used to wait for the unlock with the rest, which is why a phone that rebooted and then
- * sat locked overnight kept a root server down until the morning, though nothing about it needed the unlock.
+ * The two wireless ones, always. They need only the saved settings and key (device-protected storage), the system
+ * settings and the network, all of which are there while the phone is locked.
  *
  * USB only when [tcpPortOpen]: that start is a connection to the phone's own ADB port, and one that has to be opened
  * first is a connection somebody at a computer makes. A port left open by `adb tcpip` that survives the reboot is the
  * same thing the wireless start uses, so there is nothing to wait for.
- *
- * The system method opens an activity a locked phone cannot show, so it still waits.
  */
 internal fun canStartBeforeUnlock(method: Int, tcpPortOpen: Boolean = false): Boolean =
     method == moe.shizuku.manager.ShizukuSettings.StartMethod.WIRELESS ||
         method == moe.shizuku.manager.ShizukuSettings.StartMethod.LOOPBACK ||
-        method == moe.shizuku.manager.ShizukuSettings.StartMethod.ROOT ||
         (method == moe.shizuku.manager.ShizukuSettings.StartMethod.USB && tcpPortOpen)

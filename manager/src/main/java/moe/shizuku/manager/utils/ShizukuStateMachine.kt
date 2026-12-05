@@ -109,15 +109,6 @@ object ShizukuStateMachine {
                 // with, and the platform is asked what is still in place rather than a reboot
                 // being guessed at.
                 LabsReapply.putBack()
-                // Remember how the server was launched so later background starts
-                // know whether to use root or wireless debugging (previously done by
-                // the removed HomeViewModel).
-                runCatching {
-                    ShizukuSettings.setLastLaunchMode(
-                        if (Shizuku.requireServer().uid == 0) ShizukuSettings.LaunchMethod.ROOT
-                        else ShizukuSettings.LaunchMethod.ADB
-                    )
-                }
                 // A start this app queued and is still waiting to make is answered by the server
                 // being up, whoever started it: the queued work goes, and with it the "Waiting for
                 // Wi-Fi" notification it left behind over a service that is already running. Left
@@ -236,7 +227,6 @@ object ShizukuStateMachine {
                 StartConfigPolicy.Config(
                     method = StartConfigPolicy.TransportMethod.fromInt(ShizukuSettings.getStartMethod()),
                     tcpMode = ShizukuSettings.getTcpMode(),
-                    adbFallback = ShizukuSettings.getAdbFallback(),
                     autoDisableUsb = ShizukuSettings.getAutoDisableUsbDebugging(),
                     autoDisableUsbAfterStart = ShizukuSettings.getAutoDisableUsbDebuggingAfterStart(),
                     autoDisableWireless = ShizukuSettings.getAutoDisableWirelessDebugging(),

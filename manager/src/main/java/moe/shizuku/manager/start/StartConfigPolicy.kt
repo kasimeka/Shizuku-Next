@@ -17,9 +17,7 @@ object StartConfigPolicy {
     enum class TransportMethod {
         WIRELESS,
         LOOPBACK,
-        USB,
-        ROOT,
-        SYSTEM;
+        USB;
 
         companion object {
             fun fromInt(@StartMethod raw: Int): TransportMethod =
@@ -27,8 +25,6 @@ object StartConfigPolicy {
                     StartMethod.WIRELESS -> WIRELESS
                     StartMethod.LOOPBACK -> LOOPBACK
                     StartMethod.USB -> USB
-                    StartMethod.ROOT -> ROOT
-                    StartMethod.SYSTEM -> SYSTEM
                     else -> WIRELESS
                 }
         }
@@ -44,7 +40,6 @@ object StartConfigPolicy {
     data class Config(
         val method: TransportMethod,
         val tcpMode: Boolean,
-        val adbFallback: Boolean = false,
         val waitForWifi: Boolean = false,
         val autoDisableUsb: Boolean = false,
         val autoDisableUsbAfterStart: Boolean = false,
@@ -69,38 +64,24 @@ object StartConfigPolicy {
         NOT_RUNNING,
 
         /** Started through ADB, so a child of adbd, which it dies with. */
-        ADB,
-        ROOT,
-        SYSTEM;
+        ADB;
 
         val dependsOnAdbd: Boolean
             get() = this == ADB
     }
 
     /**
-     * Root and system are their own uids, and anything else running came through ADB. adb root on a debuggable build is
-     * uid 0 too, though adbd's child, and is not told apart. Which ADB connection started a server is not knowable:
-     * adbd keeps no such link.
+     * A running server came through ADB. Which ADB connection started it is not knowable: adbd keeps no such link. A
+     * server left running by an older build under another uid is reported the same way.
      */
-    fun serverKind(running: Boolean, serverUid: Int): ServerKind =
-        when {
-            !running -> ServerKind.NOT_RUNNING
-            serverUid == SYSTEM_UID -> ServerKind.SYSTEM
-            serverUid == ROOT_UID -> ServerKind.ROOT
-            else -> ServerKind.ADB
-        }
-
-    private const val ROOT_UID = 0
-    private const val SYSTEM_UID = 1000
+    fun serverKind(running: Boolean): ServerKind = if (running) ServerKind.ADB else ServerKind.NOT_RUNNING
 
     fun evaluate(config: Config): Constraints {
         val tcpRule =
             when (config.method) {
                 TransportMethod.WIRELESS,
                 TransportMethod.LOOPBACK -> Rule.ALLOWED
-                TransportMethod.USB,
-                TransportMethod.ROOT,
-                TransportMethod.SYSTEM -> Rule.NOT_APPLICABLE
+                TransportMethod.USB -> Rule.NOT_APPLICABLE
             }
 
         val effectiveTcp =
@@ -115,9 +96,7 @@ object StartConfigPolicy {
             when (config.method) {
                 TransportMethod.WIRELESS -> Rule.ALLOWED
                 TransportMethod.LOOPBACK -> Rule.IMPOSSIBLE
-                TransportMethod.USB,
-                TransportMethod.ROOT,
-                TransportMethod.SYSTEM -> Rule.NOT_APPLICABLE
+                TransportMethod.USB -> Rule.NOT_APPLICABLE
             }
 
         val usbAfterStartRule =
@@ -126,8 +105,6 @@ object StartConfigPolicy {
                 // Loopback keeps adbd up by itself, without USB debugging, TCP mode or not.
                 TransportMethod.LOOPBACK -> Rule.ALLOWED
                 TransportMethod.USB -> Rule.IMPOSSIBLE
-                TransportMethod.ROOT -> if (config.adbFallback) Rule.IMPOSSIBLE else Rule.ALLOWED
-                TransportMethod.SYSTEM -> Rule.ALLOWED
             }
 
         val wirelessAfterStartRule =
@@ -135,9 +112,7 @@ object StartConfigPolicy {
                 TransportMethod.WIRELESS -> if (effectiveTcp) Rule.ALLOWED else Rule.IMPOSSIBLE
                 // Loopback runs on the wireless debugging setting holding adbd up; turning it off stops the server.
                 TransportMethod.LOOPBACK -> Rule.IMPOSSIBLE
-                TransportMethod.USB,
-                TransportMethod.ROOT,
-                TransportMethod.SYSTEM -> Rule.ALLOWED
+                TransportMethod.USB -> Rule.ALLOWED
             }
 
         return Constraints(
@@ -199,12 +174,6 @@ object StartConfigPolicy {
             TransportMethod.LOOPBACK ->
                 RequiredTransports(
                     keepUsb = false,
-                    keepWireless = true,
-                )
-            TransportMethod.ROOT,
-            TransportMethod.SYSTEM ->
-                RequiredTransports(
-                    keepUsb = true,
                     keepWireless = true,
                 )
         }

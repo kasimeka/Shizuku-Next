@@ -1,22 +1,11 @@
 package moe.shizuku.manager.shell
 
 import android.util.Log
-import com.topjohnwu.superuser.CallbackList
-import com.topjohnwu.superuser.Shell
 import java.io.BufferedReader
 import java.util.concurrent.atomic.AtomicLong
 import moe.shizuku.manager.AppConstants
 import moe.shizuku.manager.utils.ShizukuStateMachine
 import rikka.shizuku.Shizuku
-
-/** Where a command runs. */
-enum class ShellBackend {
-    /** Through the Shizuku server: uid 2000 over adb, 0 for root, 1000 for the exploit. */
-    SHIZUKU,
-
-    /** Through `su`. Works with Shizuku stopped, and is the only way to reach uid 0 then. */
-    ROOT,
-}
 
 /** One line of output, and what it is. */
 data class ShellLine(val text: String, val kind: Kind) {
@@ -58,10 +47,7 @@ class ShellSession {
 
     private val exports = linkedMapOf<String, String>()
 
-    /**
-     * The process a Shizuku command is running in, so Stop has something to destroy. A root command runs inside a `su`
-     * job, which offers no handle on it the screen says so rather than pretending the button works.
-     */
+    /** The process a command is running in, so Stop has something to destroy. */
     @Volatile private var running: Process? = null
 
     fun stop() {
@@ -70,7 +56,7 @@ class ShellSession {
 
     fun exported(): Map<String, String> = exports
 
-    /** The script handed to `sh`, which is the same shape for both backends. */
+    /** The script handed to `sh`. */
     private fun script(command: String): String = buildString {
         exports.forEach { (name, value) ->
             append("export ").append(name).append('=').append(quote(value)).append('\n')
@@ -87,16 +73,38 @@ class ShellSession {
     }
 
     /**
-     * Runs [command] and streams its output to [sink].
+     * Runs [command] through the Shizuku server and streams its output to [sink].
      *
      * Blocking: callers run it off the main thread. Returns the exit code, or -1 when the command could not be run at
      * all (or was stopped).
      */
-    fun run(backend: ShellBackend, command: String, sink: (ShellLine) -> Unit): Int {
-        val body = script(command)
-        return when (backend) {
-            ShellBackend.SHIZUKU -> runThroughShizuku(body, sink)
-            ShellBackend.ROOT -> runThroughRoot(body, sink)
+    fun run(command: String, sink: (ShellLine) -> Unit): Int {
+        if (!ShizukuStateMachine.isRunning()) {
+            sink(ShellLine("Shizuku is not running.", ShellLine.Kind.ERROR))
+            return -1
+        }
+        return try {
+            val process = Shizuku.newProcess(listOf("sh", "-c", script(command)))
+
+            running = process
+            // Both streams are read on their own thread: a command that writes a lot would
+            // otherwise block on a full pipe while the other stream is being read.
+            val out = pump(process.inputStream.bufferedReader(), ShellLine.Kind.OUTPUT, sink)
+            val err = pump(process.errorStream.bufferedReader(), ShellLine.Kind.ERROR, sink)
+
+            val code = process.waitFor()
+            out.join()
+            err.join()
+            // Stop removed the process underneath it, so there is no exit code to report.
+            val stopped = runCatching { process.exitValue() }.isFailure
+            runCatching { process.destroy() }
+            running = null
+            if (stopped) -1 else code
+        } catch (e: Throwable) {
+            Log.w(AppConstants.TAG, "Shell command failed", e)
+            sink(ShellLine(e.message ?: e.javaClass.simpleName, ShellLine.Kind.ERROR))
+            running = null
+            -1
         }
     }
 
@@ -105,8 +113,7 @@ class ShellSession {
      *
      * Shared storage when the device has it, because that is where files live that the rest of the phone can also see,
      * and `/data/local/tmp` otherwise which every device has and the shell can always write. This is only where
-     * commands *start*: the shell runs as the uid Shizuku runs as, so `cd /system`, `cd /sdcard` or (with root) `cd
-     * /data/data` are all a `cd` away.
+     * commands *start*: the shell runs as the uid Shizuku runs as, so `cd /system` or `cd /sdcard` are a `cd` away.
      *
      * Nothing of Shizuku's own is ever written there - not by this, not by the starter's log, not by anything else -
      * because a file named after this app in a directory every app can list is one of the things other apps look for to
@@ -123,7 +130,7 @@ class ShellSession {
     fun cd(target: String, sink: (ShellLine) -> Unit): Boolean {
         val printed = StringBuilder()
         val code =
-            run(ShellBackend.SHIZUKU, "cd $target && pwd") { line ->
+            run("cd $target && pwd") { line ->
                 if (line.kind == ShellLine.Kind.OUTPUT) printed.append(line.text).append('\n')
             }
         val resolved = printed.toString().trim()
@@ -155,61 +162,6 @@ class ShellSession {
     }
 
     fun clearExports() = exports.clear()
-
-    // ---- backends ------------------------------------------------------------------
-
-    private fun runThroughShizuku(script: String, sink: (ShellLine) -> Unit): Int {
-        if (!ShizukuStateMachine.isRunning()) {
-            sink(ShellLine("Shizuku is not running.", ShellLine.Kind.ERROR))
-            return -1
-        }
-        return try {
-            val process = Shizuku.newProcess(listOf("sh", "-c", script))
-
-            running = process
-            // Both streams are read on their own thread: a command that writes a lot would
-            // otherwise block on a full pipe while the other stream is being read.
-            val out = pump(process.inputStream.bufferedReader(), ShellLine.Kind.OUTPUT, sink)
-            val err = pump(process.errorStream.bufferedReader(), ShellLine.Kind.ERROR, sink)
-
-            val code = process.waitFor()
-            out.join()
-            err.join()
-            // Stop removed the process underneath it, so there is no exit code to report.
-            val stopped = runCatching { process.exitValue() }.isFailure
-            runCatching { process.destroy() }
-            running = null
-            if (stopped) -1 else code
-        } catch (e: Throwable) {
-            Log.w(AppConstants.TAG, "Shell command failed", e)
-            sink(ShellLine(e.message ?: e.javaClass.simpleName, ShellLine.Kind.ERROR))
-            running = null
-            -1
-        }
-    }
-
-    private fun runThroughRoot(script: String, sink: (ShellLine) -> Unit): Int {
-        return try {
-            val out =
-                object : CallbackList<String>() {
-                    override fun onAddElement(e: String) = sink(ShellLine(e, ShellLine.Kind.OUTPUT))
-                }
-            val err =
-                object : CallbackList<String>() {
-                    override fun onAddElement(e: String) = sink(ShellLine(e, ShellLine.Kind.ERROR))
-                }
-            val result = Shell.cmd(script).to(out, err).exec()
-            if (!result.isSuccess && err.isEmpty()) {
-                // su refused, or the command died before it could say anything.
-                sink(ShellLine("Root refused the command (exit ${result.code}).", ShellLine.Kind.ERROR))
-            }
-            result.code
-        } catch (e: Throwable) {
-            Log.w(AppConstants.TAG, "Root shell failed", e)
-            sink(ShellLine(e.message ?: e.javaClass.simpleName, ShellLine.Kind.ERROR))
-            -1
-        }
-    }
 
     private fun pump(
         reader: BufferedReader,

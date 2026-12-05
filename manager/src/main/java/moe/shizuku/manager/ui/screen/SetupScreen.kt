@@ -28,10 +28,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.BatterySaver
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.Numbers
-import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -39,7 +36,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -58,12 +54,10 @@ import kotlinx.coroutines.launch
 import moe.shizuku.manager.R
 import moe.shizuku.manager.ShizukuSettings
 import moe.shizuku.manager.home.isAccessibilityEnabled
-import moe.shizuku.manager.start.StartMethodGuard
 import moe.shizuku.manager.start.hasPermission
 import moe.shizuku.manager.start.isPermissionPermanentlyDenied
 import moe.shizuku.manager.start.localNetworkPermission
 import moe.shizuku.manager.start.openAppSettings
-import moe.shizuku.manager.ui.component.ExpressiveCard
 import moe.shizuku.manager.ui.component.PillButton
 import moe.shizuku.manager.ui.component.PillButtonQuiet
 import moe.shizuku.manager.utils.SettingsHelper
@@ -92,21 +86,7 @@ fun SetupScreen(onFinish: () -> Unit) {
 
     val pager = rememberPagerState(pageCount = { PAGES })
 
-    // The chosen method, so the rest of the pages can tell whether wireless is even on the table.
-    // Read from the setting rather than probed: asking for root here would put a superuser
-    // prompt in the middle of a welcome screen, and the card says what root needs anyway.
-    val wirelessSupported = remember { StartMethodGuard.supportsWirelessDebugging() }
-    var method by remember {
-        mutableIntStateOf(
-            when {
-                ShizukuSettings.getStartMethod() == ShizukuSettings.StartMethod.ROOT -> ShizukuSettings.StartMethod.ROOT
-
-                wirelessSupported -> ShizukuSettings.StartMethod.WIRELESS
-                else -> ShizukuSettings.StartMethod.USB
-            }
-        )
-    }
-    val wireless = method == ShizukuSettings.StartMethod.WIRELESS
+    val wireless = remember { ShizukuSettings.getStartMethod() == ShizukuSettings.StartMethod.WIRELESS }
 
     var notifications by remember { mutableStateOf(context.hasPermission(POST_NOTIFICATIONS)) }
     var battery by remember {
@@ -187,13 +167,6 @@ fun SetupScreen(onFinish: () -> Unit) {
                 when (page) {
                     0 -> WelcomePage()
                     1 ->
-                        StartMethodPage(
-                            method = method,
-                            wirelessSupported = wirelessSupported,
-                            onMethod = { method = it },
-                        )
-
-                    2 ->
                         PermissionsPage(
                             wireless = wireless,
                             notifications = notifications,
@@ -236,18 +209,10 @@ fun SetupScreen(onFinish: () -> Unit) {
 
             PillButton(
                 onClick = {
-                    when (pager.currentPage) {
-                        // The choice is written down on the way out of its page, not on the way
-                        // into the home screen: somebody who skips after this still set their
-                        // method.
-                        1 -> {
-                            ShizukuSettings.setStartMethod(method)
-                            scope.launch { pager.animateScrollToPage(2) }
-                        }
-
-                        2 -> onFinish()
-
-                        else -> scope.launch { pager.animateScrollToPage(pager.currentPage + 1) }
+                    if (pager.currentPage < PAGES - 1) {
+                        scope.launch { pager.animateScrollToPage(pager.currentPage + 1) }
+                    } else {
+                        onFinish()
                     }
                 },
                 modifier = Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, bottom = 16.dp),
@@ -265,8 +230,8 @@ fun SetupScreen(onFinish: () -> Unit) {
     }
 }
 
-/** Three pages, and the number is used by the step label as well as the pager. */
-private const val PAGES = 3
+/** Two pages, and the number is used by the step label as well as the pager. */
+private const val PAGES = 2
 
 @Composable
 private fun WelcomePage() {
@@ -274,76 +239,6 @@ private fun WelcomePage() {
         SetupHero(Icons.Rounded.AdminPanelSettings)
         SetupTitle(stringResource(R.string.setup_welcome_title))
         SetupBody(stringResource(R.string.setup_welcome_body))
-    }
-}
-
-/**
- * The one fork that decides everything after it.
- *
- * The cards stay tappable whatever the setting says, because the setting knows how the last start went, not what this
- * device is: a phone that has just been rooted still reads as wireless until a root start has worked once.
- */
-@Composable
-private fun StartMethodPage(
-    method: Int,
-    wirelessSupported: Boolean,
-    onMethod: (Int) -> Unit,
-) {
-    SetupPage {
-        SetupTitle(stringResource(R.string.setup_start_title))
-        SetupBody(stringResource(R.string.setup_start_body))
-
-        ExpressiveCard(
-            icon = Icons.Rounded.Numbers,
-            title = stringResource(R.string.setup_root_title),
-            body = stringResource(R.string.setup_root_body),
-            onClick = { onMethod(ShizukuSettings.StartMethod.ROOT) },
-            trailing = {
-                if (method == ShizukuSettings.StartMethod.ROOT) {
-                    Icon(
-                        Icons.Rounded.CheckCircle,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                    )
-                }
-            },
-        )
-
-        if (wirelessSupported) {
-            ExpressiveCard(
-                icon = Icons.Rounded.Wifi,
-                title = stringResource(R.string.setup_wireless_title),
-                body = stringResource(R.string.setup_wireless_body),
-                onClick = { onMethod(ShizukuSettings.StartMethod.WIRELESS) },
-                trailing = {
-                    if (method == ShizukuSettings.StartMethod.WIRELESS) {
-                        Icon(
-                            Icons.Rounded.CheckCircle,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                },
-            )
-        } else {
-            // Android 10 and older have no wireless debugging, so USB is the method that can
-            // start without root there.
-            ExpressiveCard(
-                icon = Icons.Rounded.Usb,
-                title = stringResource(R.string.setup_usb_title),
-                body = stringResource(R.string.setup_usb_body),
-                onClick = { onMethod(ShizukuSettings.StartMethod.USB) },
-                trailing = {
-                    if (method == ShizukuSettings.StartMethod.USB) {
-                        Icon(
-                            Icons.Rounded.CheckCircle,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
-                    }
-                },
-            )
-        }
     }
 }
 

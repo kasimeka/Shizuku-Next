@@ -4,7 +4,6 @@ import android.app.Application
 import android.content.Context
 import android.os.Build
 import androidx.appcompat.app.AppCompatDelegate
-import com.topjohnwu.superuser.Shell
 import kotlin.concurrent.thread
 import moe.shizuku.manager.ktx.isUserUnlockedCompat
 import moe.shizuku.manager.ktx.logd
@@ -27,7 +26,6 @@ class ShizukuApplication : Application() {
         init {
             logd("ShizukuApplication", "init")
 
-            Shell.setDefaultBuilder(Shell.Builder.create().setFlags(Shell.FLAG_REDIRECT_STDERR))
             if (Build.VERSION.SDK_INT >= 28) {
                 HiddenApiBypass.setHiddenApiExemptions("")
             }
@@ -56,11 +54,10 @@ class ShizukuApplication : Application() {
         // and the watchdog must not read that as a crash. The app is started at boot by
         // WorkManager even when the boot receiver is disabled, so this is where it is noticed.
         ShizukuSettings.noteBootIfNeeded(context)
-        // The starter writes its own log into this app's external directories when a device
-        // exploit runs it, and they are only created on first use: create both now, so the
-        // paths exist before anything tries to write to them. Without this a start that
-        // failed had nowhere to leave its account of itself. The media directory matters
-        // most, since that is the one another app's process is allowed to write.
+        // The starter writes its own log into this app's external directories, and they are only
+        // created on first use: create both now, so the paths exist before anything tries to
+        // write to them. The media directory matters most, since that is the one another
+        // process is allowed to write.
         runCatching { getExternalFilesDir(null)?.mkdirs() }
         runCatching { getExternalMediaDirs()?.firstOrNull()?.mkdirs() }
         // The preference is the source of truth, so re-apply it to the boot receiver here:

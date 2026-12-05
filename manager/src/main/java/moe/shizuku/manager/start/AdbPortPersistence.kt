@@ -11,10 +11,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import moe.shizuku.manager.AppConstants
 import moe.shizuku.manager.ShizukuSettings
-import moe.shizuku.manager.shell.ShellBackend
 import moe.shizuku.manager.shell.ShellSession
 import moe.shizuku.manager.utils.Diag
-import moe.shizuku.manager.utils.EnvironmentUtils
 import moe.shizuku.manager.utils.ShizukuStateMachine
 
 /**
@@ -27,9 +25,9 @@ import moe.shizuku.manager.utils.ShizukuStateMachine
  *
  * The catch is ownership. `persist.adb.tcp.port` is in adbd's own SELinux property context, so the shell uid is refused
  * the write - verified on a stock Samsung: `setprop persist.adb.tcp.port 5555` exits 1 with "Failed to set property",
- * where a property the shell does own exits 0. Root and the system uid are allowed, which on a device that can start
- * the server as either is enough, and so is a policy that is not enforced at all: the FYT 7870 head unit runs SELinux
- * permissive, and there the shell's write goes through. So this reports what actually happened rather than assuming.
+ * where a property the shell does own exits 0. A policy that is not enforced at all is the exception: the FYT 7870 head
+ * unit runs SELinux permissive, and there the shell's write goes through. So this reports what actually happened rather
+ * than assuming.
  *
  * The setting is off until someone turns it on, with one exception, [reconcile]: on a device where a hotspot cannot
  * start the server, because raising one takes down the Wi-Fi the framework insists on, the TCP port is the only way
@@ -62,7 +60,7 @@ object AdbPortPersistence {
          */
         UNKNOWN,
 
-        /** Nothing to write through: Shizuku is not running and there is no root shell. */
+        /** Nothing to write through: Shizuku is not running. */
         UNAVAILABLE,
     }
 
@@ -74,15 +72,13 @@ object AdbPortPersistence {
     private suspend fun applyLocked(enable: Boolean): Outcome =
         withContext(Dispatchers.IO) {
             val port = wantedPort(enable)
-            val rooted = runCatching { EnvironmentUtils.isRooted() }.getOrDefault(false)
-            if (!rooted && !ShizukuStateMachine.isRunning()) return@withContext Outcome.UNAVAILABLE
+            if (!ShizukuStateMachine.isRunning()) return@withContext Outcome.UNAVAILABLE
 
-            val backend = if (rooted) ShellBackend.ROOT else ShellBackend.SHIZUKU
             val output = StringBuilder()
             val session = ShellSession()
             val code =
                 runCatching {
-                        session.run(backend, "setprop $KEY $port") { line -> output.append(line.text) }
+                        session.run("setprop $KEY $port") { line -> output.append(line.text) }
                     }
                     .getOrElse { throwable ->
                         Log.w(AppConstants.TAG, "Could not run the write to $KEY", throwable)
@@ -131,13 +127,11 @@ object AdbPortPersistence {
     /** What the property currently says, or null when nothing can read it. */
     suspend fun read(): Int? =
         withContext(Dispatchers.IO) {
-            val rooted = runCatching { EnvironmentUtils.isRooted() }.getOrDefault(false)
-            if (!rooted && !ShizukuStateMachine.isRunning()) return@withContext null
+            if (!ShizukuStateMachine.isRunning()) return@withContext null
 
-            val backend = if (rooted) ShellBackend.ROOT else ShellBackend.SHIZUKU
             val printed = StringBuilder()
             runCatching {
-                    ShellSession().run(backend, "getprop $KEY") { line ->
+                    ShellSession().run("getprop $KEY") { line ->
                         if (line.text.isNotBlank()) printed.append(line.text.trim())
                     }
                 }

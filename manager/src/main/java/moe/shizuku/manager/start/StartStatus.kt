@@ -57,8 +57,6 @@ fun startMethodLabelRes(@ShizukuSettings.StartMethod method: Int): Int =
         ShizukuSettings.StartMethod.LOOPBACK -> R.string.start_method_loopback
 
         ShizukuSettings.StartMethod.USB -> R.string.start_method_usb
-        ShizukuSettings.StartMethod.SYSTEM -> R.string.start_method_system
-        ShizukuSettings.StartMethod.ROOT -> R.string.start_method_root
         else -> R.string.start_method_wireless
     }
 

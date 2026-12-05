@@ -12,10 +12,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeout
 import moe.shizuku.manager.AppConstants
-import moe.shizuku.manager.R
 import moe.shizuku.manager.ShizukuApplication
 import moe.shizuku.manager.ShizukuSettings
-import moe.shizuku.manager.start.StartStatusReporter
 import moe.shizuku.manager.utils.ShizukuStateMachine
 import rikka.shizuku.server.ServerConstants
 
@@ -32,54 +30,31 @@ object Starter {
     const val linkedAdbCommand = "adb shell ${ServerConstants.STARTER_LINK}"
     val internalCommand = "$userCommand --apk=${app.applicationInfo.sourceDir}"
 
-    val serviceStartedMessage = "Service started, this window will be automatically closed in 3 seconds"
-
-    suspend fun waitForBinder(log: ((String) -> Unit)? = null) {
+    suspend fun waitForBinder() {
         try {
-            log?.invoke("\nWaiting for service. This may take up to 1 minute...")
             withTimeout(60_000) {
                 ShizukuStateMachine.asFlow().first { it == ShizukuStateMachine.State.RUNNING }
             }
-            log?.invoke(serviceStartedMessage)
         } catch (e: TimeoutCancellationException) {
             throw TimeoutException("Failed to receive binder within 1 minute")
         }
 
-        // And then check that it stayed. The payload a device exploit runs stops the app it
-        // borrowed once the server has started, so a server that goes down with that app
-        // looks exactly like this from here: a binder arrives, the start is reported as
-        // successful, and nothing works a moment later. Checked from its own scope because
-        // this screen closes itself three seconds after the message above, which is before
-        // anyone could have looked, and a check tied to it would be cancelled with it.
+        // And then check that it stayed: a binder can arrive, the start be reported as
+        // successful, and the server be gone a moment later. Checked from its own scope so the
+        // caller ending does not cancel it. Only logged: the watchdog is what acts on a service
+        // that stops by itself.
         CoroutineScope(Dispatchers.IO).launch {
             delay(10_000)
             ShizukuStateMachine.update()
 
-            when {
-                ShizukuStateMachine.isRunning() -> log?.invoke("\nThe service is still running.\n")
-
-                // A new start has begun since: the service is being replaced, not gone, and
-                // saying it went away would blame this start for what the next one is doing.
-                ShizukuStateMachine.get() == ShizukuStateMachine.State.STARTING -> Unit
-
-                // Stopped on purpose is not a service that went away, and the card already
-                // says so: this is the state every deliberate Stop leaves behind.
-                ShizukuSettings.getManuallyStopped() -> log?.invoke("\nThe service was stopped again.\n")
-
-                // A background start (boot, the watchdog, an app asking for the binder) has
-                // no screen to report on, and the watchdog is what acts on a service that
-                // stops by itself: saying it on the home card there would be an alarm about
-                // something nobody asked about.
-                log == null ->
-                    Log.i(
-                        AppConstants.TAG,
-                        "The service started and then went away again",
-                    )
-
-                else -> {
-                    log.invoke("\nThe service started and then went away again.\n")
-                    StartStatusReporter.failed(app.getString(R.string.start_failed_binder_went_away))
-                }
+            // A new start has begun since, or the stop was deliberate: neither is a service that
+            // went away.
+            if (
+                !ShizukuStateMachine.isRunning() &&
+                    ShizukuStateMachine.get() != ShizukuStateMachine.State.STARTING &&
+                    !ShizukuSettings.getManuallyStopped()
+            ) {
+                Log.i(AppConstants.TAG, "The service started and then went away again")
             }
         }
     }

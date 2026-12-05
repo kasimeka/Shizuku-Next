@@ -206,8 +206,8 @@ private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
  * Grants us WRITE_SECURE_SETTINGS through the already running server.
  *
  * The permission can only be handed out over ADB, which used to mean every fresh install and every install after a
- * re-signed update needed a computer before wireless debugging could be switched on. A running server *is* ADB (or
- * root), so it can pass the permission on the same way `pm grant` does, and the user never has to run that command.
+ * re-signed update needed a computer before wireless debugging could be switched on. A running server *is* ADB, so it
+ * can pass the permission on the same way `pm grant` does, and the user never has to run that command.
  *
  * Safe to call whenever a server is seen running: it returns immediately once the permission is there, and grants at
  * most once per install.
@@ -260,8 +260,8 @@ fun Context.needsLocalHotspotPermissionFor(@ShizukuSettings.StartMethod method: 
  * Grants the hotspot's permission through the already running server.
  *
  * The home screen asks before a start that will use the hotspot, but starts from boot, the watchdog or a completed
- * pairing have no activity to ask from. A running server *is* ADB (or root), so it can pass the permission on the way
- * `pm grant` does, which is how the hiding lists and WRITE_SECURE_SETTINGS already get theirs.
+ * pairing have no activity to ask from. A running server *is* ADB, so it can pass the permission on the way `pm grant`
+ * does, which is how the hiding lists and WRITE_SECURE_SETTINGS already get theirs.
  *
  * Safe to call whenever a server is seen running: it returns at once when the permission is there.
  */

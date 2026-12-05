@@ -7,7 +7,6 @@
 #include <cstring>
 #include <libgen.h>
 #include <sys/stat.h>
-#include <sys/system_properties.h>
 #include <sys/wait.h>
 #include <cerrno>
 #include <cstdarg>
@@ -15,8 +14,6 @@
 #include <termios.h>
 #include "android.h"
 #include "misc.h"
-#include "selinux.h"
-#include "cgroup.h"
 
 // Set before logging.h so the tag is this one rather than the default.
 #define LOG_TAG "ShizukuServiceStarter"
@@ -27,10 +24,7 @@
 #endif
 
 /*
- * Every message goes to logcat as well as stderr. The device exploits that start this
- * binary run it from another app, whose stdout is not ours to read, so without this the
- * whole start is silent: the manager waits a minute for a binder, reports a timeout, and
- * nothing says whether this process even ran.
+ * Every message goes to logcat as well as stderr, and to a file a bug report can carry.
  */
 static FILE *s_manager_log = nullptr;
 
@@ -48,8 +42,8 @@ static void log_to_manager(const char *fmt, ...) {
 }
 
 // Every message goes to stdout, stderr and logcat as before, and a copy is written where
-// the manager can read it. It is a copy, not a redirection: the adb and root starts show
-// their progress through this process's stdout, and that has to keep working.
+// the manager can read it. It is a copy, not a redirection: an adb start shows its progress
+// through this process's stdout, and that has to keep working.
 #define perrorf(...) do { fprintf(stderr, __VA_ARGS__); LOGE(__VA_ARGS__); log_to_manager(__VA_ARGS__); } while (0)
 #define info(...) do { printf(__VA_ARGS__); LOGI(__VA_ARGS__); fflush(stdout); log_to_manager(__VA_ARGS__); } while (0)
 
@@ -59,7 +53,6 @@ static void log_to_manager(const char *fmt, ...) {
 #define EXIT_FATAL_UID 6
 #define EXIT_FATAL_PM_PATH 7
 #define EXIT_FATAL_KILL 9
-#define EXIT_FATAL_BINDER_BLOCKED_BY_SELINUX 10
 
 #define SERVER_NAME "shizuku_server"
 
@@ -167,10 +160,8 @@ v_current = (uintptr_t) v + v_size - sizeof(char *); \
     LOGD("exec app_process");
 
     if (execvp((const char *) argv[0], argv)) {
-        // Returns instead of exiting, so the caller can try again: the first exec in the
-        // context a device exploit gives this process can fail where the next succeeds, and
-        // both forks that are known to start reliably from an exploit (pascua28, wr3cckl3ss)
-        // retry here while every other fork exits silently and leaves nothing to go on.
+        // Returns instead of exiting, so the caller can try again rather than exit silently
+        // and leave nothing to go on.
         perrorf("warn: can't exec %s (%d: %s)\n", (const char *) argv[0], errno,
                 strerror(errno));
     }
@@ -229,7 +220,7 @@ static void start_server(const char *path, const char *main_class, const char *p
             // silently without ever handing the binder over look identical from there, and
             // they are two completely different bugs. An exit code says which of our own
             // fatal paths it took, and a signal says something outside this process killed
-            // it, which is what the payload stopping the app it borrowed would look like.
+            // it.
             int status = 0;
             pid_t ended = 0;
             int watched = 0;
@@ -259,103 +250,6 @@ static void start_server(const char *path, const char *main_class, const char *p
     }
 }
 
-static int check_selinux(const char *s, const char *t, const char *c, const char *p) {
-    int res = se::selinux_check_access(s, t, c, p, nullptr);
-#ifndef DEBUG
-    if (res != 0) {
-#endif
-    printf("info: selinux_check_access %s %s %s %s: %d\n", s, t, c, p, res);
-    fflush(stdout);
-#ifndef DEBUG
-    }
-#endif
-    return res;
-}
-
-/**
- * The cgroup this process is in, one line per hierarchy.
- *
- * A server left in the cgroup of the app it was launched from can be taken down with that
- * app, and the device exploits stop the app they borrow once the payload has run, so where
- * this process lands decides whether there is a server at the end of it. Printed either
- * side of the switch, because "can't switch cgroup" on its own does not say where it
- * stayed, and this is the only output a system start can be judged by afterwards.
- */
-static void log_cgroup(const char *when) {
-    FILE *file = fopen("/proc/self/cgroup", "r");
-    if (file == nullptr) {
-        info("info: cgroup %s: can't read /proc/self/cgroup (%d: %s)\n", when, errno,
-             strerror(errno));
-        return;
-    }
-
-    char line[256];
-    while (fgets(line, sizeof(line), file) != nullptr) {
-        size_t length = strlen(line);
-        if (length > 0 && line[length - 1] == '\n') line[length - 1] = '\0';
-        info("info: cgroup %s: %s\n", when, line);
-    }
-    fclose(file);
-}
-
-/**
- * Moves this process out of the cgroup of the app it was started from, in every hierarchy.
- *
- * Every one of them, not the first that accepts the write. They are separate hierarchies with
- * separate accounting, and the one that refuses is not the one that matters: a system start
- * cannot write /acct on every device but could write it here, so it stopped there, while the
- * unified hierarchy still had this process in uid_1000/pid_<the agent's pid>. That is the
- * group the framework tears down when a package is stopped, and the payload's last step stops
- * the agent it borrowed, which is a server that hands over the binder and is then killed.
- *
- * The uid_0 groups are the ones that look like a root process, which is what a system server
- * has to resemble to outlive the app it came from.
- */
-/** One hierarchy, reported either way: silence about a refusal is what hid this before. */
-static int move_into_cgroup(const char *path, int pid) {
-    if (!cgroup::switch_cgroup(path, pid)) {
-        info("info: switch cgroup, could not move this process into %s\n", path);
-        return 0;
-    }
-
-    info("info: switch cgroup, moved this process into %s\n", path);
-    return 1;
-}
-
-static int switch_cgroup(bool system_uid) {
-    int pid = getpid();
-    int moved = 0;
-
-    moved += move_into_cgroup("/acct", pid);
-    moved += move_into_cgroup("/sys/fs/cgroup", pid);
-    moved += move_into_cgroup("/dev/cg2_bpf", pid);
-
-    // Only for the system uid. These are the groups a root process sits in, which is what a
-    // system server has to resemble to outlive the app it came from; moving an adb or root
-    // server into them would change accounting it has no reason to change.
-    if (system_uid) {
-        moved += move_into_cgroup("/acct/uid_0", pid);
-        moved += move_into_cgroup("/sys/fs/cgroup/uid_0", pid);
-    }
-
-    char buf[PROP_VALUE_MAX + 1];
-    if (__system_property_get("ro.config.per_app_memcg", buf) > 0 &&
-        strncmp(buf, "false", 5) != 0) {
-        moved += move_into_cgroup("/dev/memcg/apps", pid);
-        if (system_uid) {
-            moved += move_into_cgroup("/dev/memcg/apps/uid_0", pid);
-        }
-    }
-
-    if (moved == 0) {
-        perrorf("warn: can't switch cgroup: every path refused\n");
-        return -1;
-    }
-
-    info("info: switch cgroup, moved this process in %d hierarchies\n", moved);
-    return 0;
-}
-
 static int s_killed_count = 0;
 
 /**
@@ -376,8 +270,8 @@ static std::string package_from_path(const char *path) {
     //   /data/app/~~<token>/<package>-<hash>/...
     // Reading only the first level produced a "package" of "~~<token>", which described a
     // directory that does not exist and cannot be created. The log then fell through to the
-    // /data/local/tmp fallback, which the system uid cannot write and the app cannot read,
-    // so a system start left nothing behind at all.
+    // /data/local/tmp fallback, which the app cannot read, so the start left nothing behind
+    // that a report could carry.
     if (value.compare(start, 2, "~~") == 0) {
         size_t level = value.find('/', start);
         if (level == std::string::npos) return "";
@@ -394,12 +288,10 @@ static std::string package_from_path(const char *path) {
 /**
  * Sends this process's output to a file the manager can read afterwards.
  *
- * The device exploits run this binary from another app and keep its output, so a start that
- * fails leaves nothing behind on the manager's side to explain it. The manager's own
- * external files directory is a place both this process (as root or the system uid, and as
- * the adb shell) and the app can write and read, and it is where a logcat reader would not
- * be needed to find out what happened. Best effort: with no writable place, logcat is still
- * told everything.
+ * A start that fails leaves nothing behind on the manager's side to explain it. The manager's
+ * own external files directory is a place both this process and the app can write and read,
+ * and it is where a logcat reader would not be needed to find out what happened. Best effort:
+ * with no writable place, logcat is still told everything.
  */
 /** Opens one candidate log for appending, starting it over when it has grown too large. */
 static bool open_log(const char *path, bool append) {
@@ -429,19 +321,16 @@ static void open_manager_log(const char *manager_path) {
 
     // The app's media directory as well, because the two fail for different reasons: the
     // files directory is the natural place to put this, but another app's Android/data is
-    // exactly what the storage layer and SELinux are built to deny, and a system start
-    // arrives here from another app's process. Android/media/<package> exists to be
-    // reachable from outside the app, so it is the one that survives that.
+    // exactly what the storage layer and SELinux are built to deny. Android/media/<package>
+    // exists to be reachable from outside the app, so it is the one that survives that.
     char media_dir[PATH_MAX];
     snprintf(media_dir, sizeof(media_dir), "/storage/emulated/0/Android/media/%s",
              package.c_str());
     mkdir(media_dir, 0775);
     snprintf(candidates[1], sizeof(candidates[1]), "%s/starter.log", media_dir);
 
-    // Appended, not rewritten. A system start asks the agent to run the payload several
-    // times, so truncating on every run meant the account that survived was always the last
-    // one, and the first attempt which is the one that says what actually went wrong was
-    // thrown away by the second. Started over when it grows past a sane size instead.
+    // Appended, not rewritten, so the account of an earlier attempt survives the next one.
+    // Started over when it grows past a sane size instead.
     const char *chosen = nullptr;
     for (int i = 0; i < 2 && chosen == nullptr; i++) {
         chosen = open_log(candidates[i], true) ? candidates[i] : nullptr;
@@ -476,45 +365,9 @@ int main(int argc, char *argv[]) {
     }
 
     uid_t uid = getuid();
-    // 1000 as well: the system uid is what the device exploits that start this server
-    // without root or adb give it, and refusing it here is what made "Start (system)"
-    // report success while the server quietly exited with EXIT_FATAL_UID.
-    if (uid != 0 && uid != 1000 && uid != 2000) {
-        perrorf("fatal: run Shizuku from non root/system/adb user (uid=%d).\n", uid);
+    if (uid != 2000) {
+        perrorf("fatal: run Shizuku from the adb shell user (uid=%d).\n", uid);
         exit(EXIT_FATAL_UID);
-    }
-
-    se::init();
-
-    // The system uid gets what root gets here: a process left in an app cgroup can be
-    // killed as one, and a system process that cannot see the init mount namespace cannot
-    // reach what it was started to reach.
-    if (uid == 0 || uid == 1000) {
-        log_cgroup("before switch");
-        switch_cgroup(uid == 1000);
-        log_cgroup("after switch");
-
-        if (android_get_device_api_level() >= 29) {
-            printf("info: switching mount namespace to init...\n");
-            switch_mnt_ns(1);
-        }
-    }
-
-    if (uid == 0) {
-        char *context = nullptr;
-        if (se::getcon(&context) == 0) {
-            int res = 0;
-
-            res |= check_selinux("u:r:untrusted_app:s0", context, "binder", "call");
-            res |= check_selinux("u:r:untrusted_app:s0", context, "binder", "transfer");
-
-            if (res != 0) {
-                perrorf("fatal: the su you are using does not allow app (u:r:untrusted_app:s0) to connect to su (%s) with binder.\n",
-                        context);
-                exit(EXIT_FATAL_BINDER_BLOCKED_BY_SELINUX);
-            }
-            se::freecon(context);
-        }
     }
 
     info("info: starter begin\n");
@@ -535,12 +388,10 @@ int main(int argc, char *argv[]) {
             printf("info: killed process %d\n", pid);
             s_killed_count++;
         } else if (errno == EPERM) {
-            // A server this uid cannot kill is usually one another start made, root's
-            // included. Refusing to start because of it leaves the user with nothing at a
-            // point where nothing has been tried yet: the old one may be on its way out,
-            // and if it really is in the way the bind fails and says so. Note that this
-            // is reachable only on a device where the previous server is still running:
-            // "Start (system)" over a root server fails here otherwise, silently.
+            // A server this uid cannot kill is one an older build started as another uid.
+            // Refusing to start because of it leaves the user with nothing at a point where
+            // nothing has been tried yet: the old one may be on its way out, and if it really
+            // is in the way the bind fails and says so.
             perrorf("warn: can't kill %d (owned by another uid), starting anyway\n", pid);
         } else {
             printf("warn: failed to kill %d\n", pid);
