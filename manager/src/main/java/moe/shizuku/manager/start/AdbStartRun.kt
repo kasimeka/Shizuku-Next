@@ -22,6 +22,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.shizuku.manager.AppConstants
@@ -244,12 +245,20 @@ class AdbStartRun(
                 // Where the classic port carries this start, it exists only while adbd does, and USB
                 // debugging is what keeps adbd up with no wireless network. Only there: anywhere else
                 // the start goes over wireless debugging, and switching USB debugging on restarts adbd
-                // and drops the connection the start is making. Android 17 redacts the read and
-                // answers "on" for a phone that has it off, so there the write is what "off" means.
-                val classicPortCarries = classicFallback || EnvironmentUtils.isAdbWifiOverhauled()
+                // and drops the connection the start is making; here no connection is open yet. Android
+                // 17 redacts the read and answers "on" for a phone that has it off, so there the write is
+                // what "off" means.
+                val classicPortCarries = AdbPortPersistence.classicPortCarries(applicationContext)
                 if (classicPortCarries && (!EnvironmentUtils.isAdbEnabled() || Build.VERSION.SDK_INT >= 37)) {
                     if (applicationContext.writeGlobalSetting(Settings.Global.ADB_ENABLED, 1)) {
                         Diag.info(AppConstants.TAG, "Start without Wi-Fi: switched USB debugging on for adbd")
+                        // adbd starts again and listens on the classic port within a second or two; the
+                        // port is probed right below, so it is given that long to answer.
+                        val classicPort = EnvironmentUtils.getAdbTcpPort()
+                        val listening = withTimeoutOrNull(CLASSIC_PORT_WAIT_MS) {
+                            while (!AdbStarter.isPortListening(classicPort)) delay(CLASSIC_PORT_POLL_MS)
+                        } != null
+                        Diag.info(AppConstants.TAG, "Start without Wi-Fi: port $classicPort answers = $listening")
                     }
                 }
             } else if (wirelessAlreadyEnabled && !forcedWireless) {
@@ -1034,6 +1043,10 @@ class AdbStartRun(
          * both see it through rather than being cut off with the attempt.
          */
         private const val FORCED_DISCOVERY_TIMEOUT_MS = 130_000L
+
+        /** How long adbd gets to listen on the classic port again after a start switched USB debugging on. */
+        private const val CLASSIC_PORT_WAIT_MS = 5_000L
+        private const val CLASSIC_PORT_POLL_MS = 200L
 
         /**
          * How long an attempt begun before the unlock searches for a port. The long window above
